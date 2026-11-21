@@ -6,16 +6,19 @@
 - [x] Preserve the legacy command-name registry.
 - [x] Add mobile starter source and local task queue code.
 - [x] Add `Admin/` urgent routing to Atlas; it is not authentication.
-- [x] Add dependency validation, topological ordering and safe failure propagation (15 local tests pass across core modules).
-- [x] Add shared approval/path policy helpers (backend enforcement still required).
-- [x] Review legacy Python runtime source and document security gaps; its 22 offline tests and syntax compilation pass in the expected directory layout.
-- [x] Add GitHub Actions workflow for tests and mobile typecheck.
+- [x] Prioritize urgent Admin tasks in the local queue.
+- [x] Add dependency validation, topological ordering and safe failure propagation.
+- [x] Add optional independent-review contract with reviewer identity checks; absent reviewer remains pending.
+- [x] Add shared approval/path policy helpers; backend enforcement remains required.
+- [x] Add regression coverage for all nine agents, all command modes, orchestration and security.
+- [x] GitHub Actions: 26/26 agent-core tests passed.
+- [x] GitHub Actions: mobile TypeScript check and Android JavaScript bundle export passed.
+- [x] Review legacy Python runtime source; its 22 offline tests and syntax compilation pass in the expected directory layout.
 - [ ] Migrate and harden legacy Python runtime before enabling any provider or repository-writing tool.
-- [ ] Confirm branch CI passes and complete Expo typecheck in CI.
-- [ ] Install/run Expo and build Android APK in a real environment.
 
 ## Phase 1 — mobile MVP
-- [ ] Verify Home, Team Directory, task queue and Admin read-only preview on Android.
+- [ ] Install and run Expo app on a real Android device.
+- [ ] Build and test an Android APK.
 - [ ] Verify AsyncStorage persistence and malformed/corrupt local-history recovery.
 - [ ] Main conversational chat and per-agent chat.
 - [ ] Bangla/English switch and offline/error states.
