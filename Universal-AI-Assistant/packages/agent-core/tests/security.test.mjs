@@ -5,7 +5,8 @@ import { authorizeAction, validateRepositoryPath } from "../src/security.ts";
 test("repository paths reject traversal and absolute paths", () => {
   assert.equal(validateRepositoryPath("../secret").valid, false);
   assert.equal(validateRepositoryPath("/etc/passwd").valid, false);
-  assert.equal(validateRepositoryPath("C:/secret").valid, false);\n  assert.equal(validateRepositoryPath("%2e%2e/secret").valid, false);
+  assert.equal(validateRepositoryPath("C:/secret").valid, false);
+  assert.equal(validateRepositoryPath("%2e%2e/secret").valid, false);
   assert.equal(validateRepositoryPath("src/app.ts").normalized, "src/app.ts");
 });
 
