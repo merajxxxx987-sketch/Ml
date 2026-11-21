@@ -29,3 +29,9 @@ test("owner write requires explicit approval; approved owner write passes policy
 test("even owner cannot access blocked paths", () => {
   assert.equal(authorizeAction({ actorRole: "owner", kind: "read", targetPath: ".env" }).allowed, false);
 });
+
+test("encoded paths and malformed approval values are rejected",()=>{
+ assert.equal(validateRepositoryPath("%252e%252e/secret").valid,false);
+ assert.equal(authorizeAction({actorRole:"owner",kind:"write",ownerApproved:"yes"}).allowed,false);
+ assert.equal(authorizeAction({actorRole:"unknown",kind:"read"}).allowed,false);
+});
