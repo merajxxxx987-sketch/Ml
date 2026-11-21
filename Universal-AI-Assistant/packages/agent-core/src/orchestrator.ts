@@ -1,4 +1,4 @@
-import type { AgentId } from "./team";
+import { AGENTS, type AgentId } from "./team";
 export type TaskStatus = "queued" | "running" | "waiting" | "completed" | "failed" | "cancelled" | "blocked";
 export interface AgentTask { id:string; title:string; description:string; assignedTo:AgentId; status:TaskStatus; dependsOn?:string[]; }
 export interface AgentResult { taskId:string; agentId:AgentId; summary:string; details?:string; evidence?:Array<{label:string;url?:string;note?:string}>; warnings?:string[]; completedAt:string; }
@@ -15,14 +15,18 @@ export function validatePlan(plan:OrchestrationPlan):string[] {
   errors.push("A plan needs at least one task.");
   return errors;
  }
+ if(plan.tasks.length>100) return ["A plan cannot contain more than 100 tasks."];
+ const validAgents=new Set(AGENTS.map(agent=>agent.id));
  const ids=new Set<string>();
  for(const task of plan.tasks){
   if(!task || typeof task.id!=="string" || !task.id.trim()){errors.push("Every task needs an id.");continue;}
   if(ids.has(task.id)) errors.push("Duplicate task id: "+task.id);
   ids.add(task.id);
   if(typeof task.title!=="string" || !task.title.trim()) errors.push("Task "+task.id+" needs a title.");
-  if(typeof task.description!=="string" || !task.description.trim()) errors.push("Task "+task.id+" needs a description.");
-  if(task.dependsOn!==undefined && (!Array.isArray(task.dependsOn) || task.dependsOn.some((dep:unknown)=>typeof dep!=="string"))) errors.push("Task "+task.id+" has invalid dependencies.");
+  if(typeof task.title!=="string" || !task.title.trim() || task.title.length>200) errors.push("Task "+task.id+" needs a valid title (1–200 characters).");
+  if(typeof task.description!=="string" || !task.description.trim() || task.description.length>8000) errors.push("Task "+task.id+" needs a valid description (1–8000 characters).");
+  if(!validAgents.has(task.assignedTo)) errors.push("Task "+task.id+" has an unknown agent assignment.");
+  if(task.dependsOn!==undefined && (!Array.isArray(task.dependsOn) || task.dependsOn.length>20 || task.dependsOn.some((dep:unknown)=>typeof dep!=="string"))) errors.push("Task "+task.id+" has invalid dependencies (maximum 20).");
  }
  if(errors.length) return errors;
  for(const task of plan.tasks) for(const dep of task.dependsOn??[]){
