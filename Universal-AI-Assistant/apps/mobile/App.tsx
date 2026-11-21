@@ -1,0 +1,69 @@
+import React, { useEffect, useMemo, useState } from "react";
+import { ActivityIndicator, SafeAreaView, ScrollView, StatusBar, StyleSheet, Text, TextInput, TouchableOpacity, View } from "react-native";
+import AsyncStorage from "@react-native-async-storage/async-storage";
+import { StatusBar as ExpoStatusBar } from "expo-status-bar";
+import { AGENTS, type AgentId } from "../../packages/agent-core/src/team";
+import { parseAdminCommand, type TaskStatus } from "../../packages/agent-core/src/commands";
+
+type Tab = "home" | "team" | "tasks" | "admin";
+type Task = { id:string; title:string; mode:string; priority:"normal"|"urgent"; assignedTo:AgentId; status:TaskStatus; createdAt:string; requiresApproval:boolean };
+const KEY = "universal-ai-assistant.tasks.v1";
+const byId = Object.fromEntries(AGENTS.map(a => [a.id,a])) as Record<AgentId, typeof AGENTS[number]>;
+
+export default function App() {
+  const [tab,setTab] = useState<Tab>("home");
+  const [input,setInput] = useState("");
+  const [tasks,setTasks] = useState<Task[]>([]);
+  const [loaded,setLoaded] = useState(false);
+  const [warning,setWarning] = useState("");
+
+  useEffect(() => {
+    AsyncStorage.getItem(KEY).then(v => { if(v) setTasks(JSON.parse(v) as Task[]); })
+      .catch(() => setWarning("Local history could not be loaded."))
+      .finally(() => setLoaded(true));
+  },[]);
+  useEffect(() => { if(loaded) AsyncStorage.setItem(KEY,JSON.stringify(tasks)).catch(() => setWarning("Task history could not be saved.")); },[tasks,loaded]);
+
+  const urgent = useMemo(() => tasks.filter(t => t.priority === "urgent" && t.status === "queued").length,[tasks]);
+  function addTask() {
+    const parsed = parseAdminCommand(input);
+    if(!parsed.task.trim()) return;
+    setTasks(current => [{
+      id:String(Date.now()), title:parsed.task, mode:parsed.mode, priority:parsed.priority,
+      assignedTo:parsed.assignedTo, status:"queued", createdAt:new Date().toISOString(),
+      requiresApproval:parsed.requiresApproval
+    },...current]);
+    setInput(""); setTab("tasks");
+  }
+
+  return <SafeAreaView style={s.safe}>
+    <ExpoStatusBar style="light"/><StatusBar barStyle="light-content"/>
+    <View style={s.header}><View><Text style={s.eyebrow}>YOUR AI WORKSPACE</Text><Text style={s.brand}>Universal <Text style={s.accent}>AI</Text></Text></View><Text style={s.pill}>FOUNDATION</Text></View>
+    <View style={s.tabs}>{(["home","team","tasks","admin"] as Tab[]).map(t=><TouchableOpacity key={t} onPress={()=>setTab(t)} style={[s.tab,tab===t&&s.active]}><Text style={[s.tabText,tab===t&&s.tabTextActive]}>{t.toUpperCase()}{t==="tasks"&&tasks.length?" · "+String(tasks.length):""}</Text></TouchableOpacity>)}</View>
+    {!loaded ? <View style={s.loading}><ActivityIndicator color="#91aaff"/><Text style={s.muted}>Loading workspace…</Text></View> :
+    <ScrollView contentContainerStyle={s.content} keyboardShouldPersistTaps="handled">
+      {warning ? <Text style={s.warning}>{warning}</Text> : null}
+      {tab==="home" ? <>
+        <Text style={s.kicker}>COORDINATED INTELLIGENCE</Text><Text style={s.hero}>One assistant.{"\n"}Nine specialist minds.</Text>
+        <Text style={s.copy}>Mira coordinates your requests. Atlas leads engineering work. Agents will show as active only after a real runner is connected.</Text>
+        <View style={s.card}><Text style={s.label}>PROJECT STATUS</Text><Text style={s.cardTitle}>Foundation in progress</Text><Text style={s.copy}>The workspace and command routing are being prepared. Live AI execution is not connected yet.</Text><View style={s.metrics}><Text style={s.metric}>09{"\n"}<Text style={s.metricLabel}>AGENTS</Text></Text><Text style={s.metric}>{tasks.length}{"\n"}<Text style={s.metricLabel}>LOCAL TASKS</Text></Text><Text style={s.metric}>{urgent}{"\n"}<Text style={s.metricLabel}>ADMIN QUEUE</Text></Text></View></View>
+        <Text style={s.section}>Start a task</Text><Text style={s.hint}>Normal request: write normally. Highest priority: start with Admin/</Text>
+        <TextInput value={input} onChangeText={setInput} multiline placeholder="e.g. Admin/ fix Find and fix app bugs" placeholderTextColor="#71809d" style={s.input}/>
+        <TouchableOpacity disabled={!input.trim()} onPress={addTask} style={[s.button,!input.trim()&&s.disabled]}><Text style={s.buttonText}>ADD TO TASK QUEUE →</Text></TouchableOpacity>
+        <Text style={s.small}>Tasks are saved locally as queued. This does not mean an AI has started work.</Text>
+      </> : null}
+      {tab==="team" ? <><Text style={s.section}>Nine specialist agents</Text><Text style={s.hint}>Availability is unconfirmed until a live runner is connected.</Text>{(["personal-assistant","coding"] as const).map(team=><View key={team} style={s.card}><Text style={s.label}>{team==="coding"?"AI CODING TEAM":"PERSONAL ASSISTANT TEAM"}</Text>{AGENTS.filter(a=>a.team===team).map(a=><View key={a.id} style={s.agent}><View style={s.avatar}><Text style={s.avatarText}>{a.name[0]}</Text></View><View style={s.agentCopy}><Text style={s.agentName}>{a.name}{a.isAdmin?" · ADMIN / LEAD":""}</Text><Text style={s.agentRole}>{a.title}</Text><Text style={s.small}>{a.mission}</Text></View><View style={s.offline}/></View>)}</View>)}</> : null}
+      {tab==="tasks" ? <><Text style={s.section}>Task activity</Text><Text style={s.hint}>Local queue only — no live execution stream yet.</Text>{tasks.length===0?<View style={s.card}><Text style={s.cardTitle}>No tasks yet</Text><Text style={s.copy}>Create a task from Home.</Text></View>:tasks.map(t=><View key={t.id} style={s.card}><View style={s.taskTop}><Text style={s.label}>{t.mode.toUpperCase()}</Text><Text style={t.priority==="urgent"?s.urgent:s.small}>{t.priority==="urgent"?"HIGH PRIORITY":"NORMAL"}</Text></View><Text style={s.cardTitle}>{t.title}</Text><Text style={s.small}>First coordinator: {byId[t.assignedTo].name} · {new Date(t.createdAt).toLocaleString()}</Text><Text style={s.queued}>● QUEUED LOCALLY · NOT STARTED</Text>{t.requiresApproval?<Text style={s.small}>Implementation may require explicit owner approval.</Text>:null}</View>)}</> : null}
+      {tab==="admin" ? <><Text style={s.section}>Admin control center</Text><View style={s.card}><Text style={s.label}>ATLAS · TEAM LEAD</Text><Text style={s.cardTitle}>Priority is not permission</Text><Text style={s.copy}>Admin/ raises priority and routes work to Atlas. It does not unlock owner controls, bypass security checks or approve destructive actions.</Text></View><View style={s.card}><Text style={s.cardTitle}>Privileged controls are locked</Text><Text style={s.copy}>Owner verification is not configured. Login / registration remains paused as requested. Sensitive actions stay unavailable.</Text><Text style={s.urgent}>READ-ONLY PREVIEW</Text></View><Text style={s.section}>Special commands</Text>{["Admin/ask","Admin/research","Admin/security","Admin/build","Admin/fix","Admin/recover"].map(c=><View key={c} style={s.command}><Text style={s.commandText}>{c}</Text><Text style={s.small}>REGISTERED</Text></View>)}</> : null}
+      <Text style={s.footer}>Independent from SPIDER · Android-first · Bangla + English planned</Text>
+    </ScrollView>}
+  </SafeAreaView>;
+}
+
+const s=StyleSheet.create({
+ safe:{flex:1,backgroundColor:"#090f1e"},header:{padding:20,paddingBottom:12,flexDirection:"row",justifyContent:"space-between",alignItems:"center"},
+ eyebrow:{color:"#8294bc",fontSize:9,fontWeight:"800",letterSpacing:1.5},brand:{color:"#f4f6ff",fontSize:25,fontWeight:"900"},accent:{color:"#91aaff"},pill:{color:"#b9c8e8",backgroundColor:"#1b2942",overflow:"hidden",padding:8,borderRadius:18,fontSize:9,fontWeight:"800"},
+ tabs:{flexDirection:"row",borderTopWidth:1,borderBottomWidth:1,borderColor:"#1d2940"},tab:{flex:1,alignItems:"center",padding:13},active:{borderBottomWidth:2,borderBottomColor:"#91aaff"},tabText:{color:"#7282a2",fontSize:9,fontWeight:"800"},tabTextActive:{color:"#e4ebff"},
+ content:{padding:20,paddingBottom:40},loading:{flex:1,alignItems:"center",justifyContent:"center",gap:12},kicker:{color:"#91a8e8",fontSize:10,fontWeight:"900",letterSpacing:2,marginTop:12},hero:{color:"#f4f6ff",fontSize:35,lineHeight:39,fontWeight:"900",marginTop:12},copy:{color:"#aab7d1",fontSize:12,lineHeight:19,marginTop:8},card:{backgroundColor:"#141e34",borderColor:"#293958",borderWidth:1,borderRadius:16,padding:16,marginTop:13},label:{color:"#91a8e4",fontSize:9,fontWeight:"900",letterSpacing:1.2},cardTitle:{color:"#f3f5ff",fontSize:17,fontWeight:"800",marginTop:7},metrics:{flexDirection:"row",justifyContent:"space-between",borderTopWidth:1,borderColor:"#2a3852",marginTop:15,paddingTop:13},metric:{color:"#f2f5ff",fontSize:20,fontWeight:"900"},metricLabel:{color:"#8192b4",fontSize:8},
+ section:{color:"#f0f3ff",fontSize:20,fontWeight:"900",marginTop:25,marginBottom:6},hint:{color:"#8190ad",fontSize:11,lineHeight:17,marginBottom:11},input:{minHeight:88,backgroundColor:"#111a2d",borderWidth:1,borderColor:"#30415f",borderRadius:12,padding:13,color:"#fff",textAlignVertical:"top"},button:{backgroundColor:"#8ba6ed",borderRadius:11,padding:15,alignItems:"center",marginTop:10},disabled:{opacity:.4},buttonText:{color:"#10182b",fontWeight:"900",fontSize:11},small:{color:"#8090ae",fontSize:9,lineHeight:15,marginTop:7},agent:{flexDirection:"row",alignItems:"center",paddingVertical:12,borderBottomWidth:StyleSheet.hairlineWidth,borderBottomColor:"#2b3850"},avatar:{width:38,height:38,borderRadius:12,backgroundColor:"#2b3c60",alignItems:"center",justifyContent:"center"},avatarText:{color:"#fff",fontWeight:"900",fontSize:16},agentCopy:{flex:1,marginLeft:11},agentName:{color:"#f1f4ff",fontSize:13,fontWeight:"900"},agentRole:{color:"#b1bed7",fontSize:10,marginTop:3},offline:{width:7,height:7,borderRadius:5,backgroundColor:"#6e7d98",marginLeft:8},taskTop:{flexDirection:"row",justifyContent:"space-between"},urgent:{color:"#e7c37b",fontSize:9,fontWeight:"900",marginTop:10},queued:{color:"#d7b76e",fontSize:9,fontWeight:"900",marginTop:12},command:{flexDirection:"row",justifyContent:"space-between",paddingVertical:12,borderBottomWidth:1,borderBottomColor:"#25334b"},commandText:{color:"#e2e9fa",fontWeight:"700",fontSize:12},footer:{color:"#657492",fontSize:9,textAlign:"center",marginTop:28},warning:{color:"#f1c77a",fontSize:10}
+});
