@@ -11,7 +11,7 @@ test("repository paths reject traversal and absolute paths", () => {
 });
 
 test("repository paths block credentials and private profiles", () => {
-  for (const path of [".env", "config/.env.local", "UNIVERSAL_AGENT/USER_PROFILE.md", ".git/config", "keys/id_rsa"]) {
+  for (const path of [".env", "config/.env.local", "UNIVERSAL_AGENT/USER_PROFILE.md", ".git/config", "keys/id_rsa", ".env.development", "keys/private.pem", ".npmrc", "service-account-prod.json"]) {
     assert.equal(validateRepositoryPath(path).valid, false, path);
   }
 });
