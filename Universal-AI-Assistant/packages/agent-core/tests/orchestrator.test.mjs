@@ -35,3 +35,10 @@ test("malformed runtime input is rejected without throwing",()=>{
  assert.ok(validatePlan({goal:"",tasks:[null],requireIndependentReview:false}).length>0);
  assert.ok(validatePlan({goal:"x",tasks:"not-an-array",requireIndependentReview:false}).length>0);
 });
+
+test("unknown agent assignments and oversized plans are rejected",()=>{
+ const unknown=plan([task("bad")]); unknown.tasks[0].assignedTo="admin";
+ assert.ok(validatePlan(unknown).some(x=>x.includes("unknown agent")));
+ const many=plan(Array.from({length:101},(_,i)=>task("t"+i)));
+ assert.ok(validatePlan(many).some(x=>x.includes("100 tasks")));
+});
