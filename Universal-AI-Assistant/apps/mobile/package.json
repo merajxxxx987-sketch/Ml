@@ -7,7 +7,8 @@
     "start": "expo start",
     "android": "expo start --android",
     "typecheck": "tsc --noEmit",
-    "test:commands": "node --experimental-strip-types --test ../../packages/agent-core/tests/commands.test.mjs"
+    "test:commands": "node --experimental-strip-types --test ../../packages/agent-core/tests/*.test.mjs",
+    "test": "npm run test:commands"
   },
   "dependencies": {
     "expo": "~54.0.0",
@@ -20,4 +21,4 @@
     "@types/react": "~19.1.0",
     "typescript": "~5.9.2"
   }
-}
+}\n
