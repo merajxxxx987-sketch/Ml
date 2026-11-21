@@ -74,6 +74,7 @@ export function topologicalOrder(plan:OrchestrationPlan):AgentTask[] {
  * unless a separate reviewer is explicitly injected and passes identity checks.
  */
 export async function executePlan(plan:OrchestrationPlan,runner:AgentRunner,signal?:AbortSignal):Promise<ExecutionReport>{
+ if(!runner || typeof runner.run!=="function") return {accepted:false,executions:[],errors:["A trusted task runner must be configured."],reviewStatus:"failed"};
  const errors=validatePlan(plan);
  if(errors.length) return {accepted:false,executions:[],errors,reviewStatus:"failed"};
  const executions:TaskExecution[]=[];
