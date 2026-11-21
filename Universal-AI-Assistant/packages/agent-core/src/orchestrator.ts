@@ -2,15 +2,22 @@ import { AGENTS, type AgentId } from "./team";
 export type TaskStatus = "queued" | "running" | "waiting" | "completed" | "failed" | "cancelled" | "blocked";
 export interface AgentTask { id:string; title:string; description:string; assignedTo:AgentId; status:TaskStatus; dependsOn?:string[]; }
 export interface AgentResult { taskId:string; agentId:AgentId; summary:string; details?:string; evidence?:Array<{label:string;url?:string;note?:string}>; warnings?:string[]; completedAt:string; }
-export interface AgentRunner { run(task:AgentTask,signal?:AbortSignal):Promise<AgentResult>; }
+export interface AgentReview { reviewerId:AgentId; approved:boolean; summary:string; findings?:string[]; }
+export interface AgentRunner {
+ run(task:AgentTask,signal?:AbortSignal):Promise<AgentResult>;
+ /** Optional, separately executed reviewer. Must be independent from task assignees. */
+ review?(plan:OrchestrationPlan,results:AgentResult[],signal?:AbortSignal):Promise<AgentReview>;
+}
 export interface OrchestrationPlan { goal:string; tasks:AgentTask[]; requireIndependentReview:boolean; }
 export interface TaskExecution { taskId:string; status:TaskStatus; result?:AgentResult; error?:string; }
-export interface ExecutionReport { accepted:boolean; executions:TaskExecution[]; errors:string[]; }
+export type ReviewStatus = "not-required" | "pending" | "passed" | "changes-requested" | "failed";
+export interface ExecutionReport { accepted:boolean; executions:TaskExecution[]; errors:string[]; reviewStatus:ReviewStatus; review?:AgentReview; }
 
-/** Validate IDs, references and dependency cycles before any agent is called. */
+/** Validate IDs, references, sizes and dependency cycles before any agent is called. */
 export function validatePlan(plan:OrchestrationPlan):string[] {
  const errors:string[]=[];
- if(!plan || typeof plan.goal!=="string" || !plan.goal.trim()) errors.push("A plan needs a goal.");
+ if(!plan || typeof plan.goal!=="string" || !plan.goal.trim() || plan.goal.length>2000) errors.push("A plan needs a valid goal (1–2000 characters).");
+ if(!plan || typeof plan.requireIndependentReview!=="boolean") errors.push("Review requirement must be explicit.");
  if(!plan || !Array.isArray(plan.tasks) || plan.tasks.length===0) {
   errors.push("A plan needs at least one task.");
   return errors;
@@ -19,10 +26,9 @@ export function validatePlan(plan:OrchestrationPlan):string[] {
  const validAgents=new Set(AGENTS.map(agent=>agent.id));
  const ids=new Set<string>();
  for(const task of plan.tasks){
-  if(!task || typeof task.id!=="string" || !task.id.trim()){errors.push("Every task needs an id.");continue;}
+  if(!task || typeof task.id!=="string" || !task.id.trim() || task.id.length>128){errors.push("Every task needs a valid id (1–128 characters).");continue;}
   if(ids.has(task.id)) errors.push("Duplicate task id: "+task.id);
   ids.add(task.id);
-  if(typeof task.title!=="string" || !task.title.trim()) errors.push("Task "+task.id+" needs a title.");
   if(typeof task.title!=="string" || !task.title.trim() || task.title.length>200) errors.push("Task "+task.id+" needs a valid title (1–200 characters).");
   if(typeof task.description!=="string" || !task.description.trim() || task.description.length>8000) errors.push("Task "+task.id+" needs a valid description (1–8000 characters).");
   if(!validAgents.has(task.assignedTo)) errors.push("Task "+task.id+" has an unknown agent assignment.");
@@ -63,13 +69,13 @@ export function topologicalOrder(plan:OrchestrationPlan):AgentTask[] {
 }
 
 /**
- * Execute through an injected trusted runner only. This helper does not provide
- * authentication, persistence, provider credentials, or independent AI review.
- * A failed prerequisite blocks its dependants; unrelated tasks may continue.
+ * Execute through an injected trusted runner only. No authentication, persistence,
+ * provider credentials or sandbox are supplied here. Required review stays pending
+ * unless a separate reviewer is explicitly injected and passes identity checks.
  */
 export async function executePlan(plan:OrchestrationPlan,runner:AgentRunner,signal?:AbortSignal):Promise<ExecutionReport>{
  const errors=validatePlan(plan);
- if(errors.length) return {accepted:false,executions:[],errors};
+ if(errors.length) return {accepted:false,executions:[],errors,reviewStatus:"failed"};
  const executions:TaskExecution[]=[];
  const statusById=new Map<string,TaskStatus>();
  for(const task of topologicalOrder(plan)){
@@ -79,7 +85,7 @@ export async function executePlan(plan:OrchestrationPlan,runner:AgentRunner,sign
   statusById.set(task.id,"running");
   try{
    const result=await runner.run(task,signal);
-   if(result.taskId!==task.id || result.agentId!==task.assignedTo) throw new Error("Runner returned a result for the wrong task or agent.");
+   if(!result || result.taskId!==task.id || result.agentId!==task.assignedTo) throw new Error("Runner returned a result for the wrong task or agent.");
    statusById.set(task.id,"completed"); executions.push({taskId:task.id,status:"completed",result});
   }catch(error){
    const message=error instanceof Error?error.message:"Unknown runner error";
@@ -87,5 +93,18 @@ export async function executePlan(plan:OrchestrationPlan,runner:AgentRunner,sign
    executions.push({taskId:task.id,status:signal?.aborted?"cancelled":"failed",error:message});
   }
  }
- return {accepted:true,executions,errors:[]};
+ if(!plan.requireIndependentReview) return {accepted:true,executions,errors:[],reviewStatus:"not-required"};
+ if(executions.some(item=>item.status!=="completed")) return {accepted:true,executions,errors:[],reviewStatus:"pending"};
+ if(!runner.review) return {accepted:true,executions,errors:[],reviewStatus:"pending"};
+ try{
+  const results=executions.flatMap(item=>item.result?[item.result]:[]);
+  const review=await runner.review(plan,results,signal);
+  const assigned=new Set(plan.tasks.map(task=>task.assignedTo));
+  const validAgents=new Set(AGENTS.map(agent=>agent.id));
+  if(!review || !validAgents.has(review.reviewerId) || assigned.has(review.reviewerId) || typeof review.approved!=="boolean" || typeof review.summary!=="string" || !review.summary.trim())
+   return {accepted:true,executions,errors:["Independent reviewer identity or review result is invalid."],reviewStatus:"failed"};
+  return {accepted:true,executions,errors:[],reviewStatus:review.approved?"passed":"changes-requested",review};
+ }catch(error){
+  return {accepted:true,executions,errors:[error instanceof Error?error.message:"Independent review failed."],reviewStatus:"failed"};
+ }
 }
