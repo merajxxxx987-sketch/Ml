@@ -4,13 +4,13 @@
 - [x] Confirm separate repository and product rules.
 - [x] Define nine-agent registry and responsibilities.
 - [x] Add provider-neutral task/orchestration contracts.
-- [x] Add mobile starter.
-- [x] Add Admin/ urgent routing to Atlas; it is not authentication.
+- [x] Add mobile starter source.
+- [x] Add Admin/ urgent routing to Atlas; it is not authentication (parser tests passed).
 - [ ] Run dependency install, typecheck and Android build in a real environment.
 
 ## Phase 1 — mobile MVP
-- [x] Home, Team Directory, task queue and Admin read-only preview.
-- [x] Local task persistence.
+- [ ] Home, Team Directory, task queue and Admin read-only preview (UI code committed; runtime verification pending).
+- [ ] Local task persistence (AsyncStorage code committed; device verification pending).
 - [ ] Main conversational chat and per-agent chat.
 - [ ] Bangla/English switch and offline/error states.
 - [ ] Live task activity after a real backend runner exists.
