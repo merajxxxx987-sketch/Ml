@@ -1,0 +1,11 @@
+{
+  "expo": {
+    "name": "Universal AI Assistant",
+    "slug": "universal-ai-assistant",
+    "version": "0.1.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "automatic",
+    "android": { "package": "com.rxmeraj.universalaiassistant" },
+    "plugins": []
+  }
+}
