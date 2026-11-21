@@ -42,3 +42,32 @@ test("unknown agent assignments and oversized plans are rejected",()=>{
  const many=plan(Array.from({length:101},(_,i)=>task("t"+i)));
  assert.ok(validatePlan(many).some(x=>x.includes("100 tasks")));
 });
+
+test("required independent review stays pending until a separate reviewer is configured",async()=>{
+ const p=plan([task("one")]);
+ const pending=await executePlan(p,{run:async t=>({taskId:t.id,agentId:t.assignedTo,summary:"done",completedAt:"now"})});
+ assert.equal(pending.reviewStatus,"pending");
+ const passed=await executePlan(p,{
+  run:async t=>({taskId:t.id,agentId:t.assignedTo,summary:"done",completedAt:"now"}),
+  review:async()=>({reviewerId:"skeptic",approved:true,summary:"Independent review passed."})
+ });
+ assert.equal(passed.reviewStatus,"passed");
+});
+
+test("reviewer cannot be the same agent that executed the task",async()=>{
+ const p=plan([task("one")]);
+ const report=await executePlan(p,{
+  run:async t=>({taskId:t.id,agentId:t.assignedTo,summary:"done",completedAt:"now"}),
+  review:async()=>({reviewerId:"atlas",approved:true,summary:"Not independent."})
+ });
+ assert.equal(report.reviewStatus,"failed");
+});
+
+test("review can request changes without falsifying task execution",async()=>{
+ const p=plan([task("one")]);
+ const report=await executePlan(p,{
+  run:async t=>({taskId:t.id,agentId:t.assignedTo,summary:"done",completedAt:"now"}),
+  review:async()=>({reviewerId:"skeptic",approved:false,summary:"Needs another pass.",findings:["Missing edge case"]})
+ });
+ assert.equal(report.reviewStatus,"changes-requested");
+});
