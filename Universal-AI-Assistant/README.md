@@ -6,20 +6,28 @@ Standalone Android-first assistant with nine coordinated specialist agents. This
 - Personal Assistant: Mira, Scout, Echo, Verity
 - AI Coding: Atlas (Admin/Lead), Pixel, Forge, Sentinel, Skeptic
 
-## Foundation code committed
+## Implemented foundation
 - Expo / React Native workspace with Home, Team, Tasks and Admin sections.
-- Nine-agent directory with distinct roles.
-- Admin/ parser with urgent priority and Atlas-first routing.
-- AsyncStorage-backed local task queue code.
-- Admin preview keeps privileged controls locked; Admin/ is not an authentication token.
-- Earlier Universal Agent archive is retained for careful recovery.
+- Nine-agent directory and the preserved legacy command-name registry.
+- `Admin/` urgent-priority parser with Atlas-first routing; it is not authentication or permission.
+- AsyncStorage-backed local task queue (queued locally, not a live AI job runner).
+- Dependency-aware orchestration: validates task IDs/references/cycles, orders prerequisites, blocks dependants after failure and isolates unrelated tasks.
+- Shared policy helpers for owner approval and repository-relative path restrictions.
+- Offline regression tests for command routing, orchestration failures and security policy.
+- GitHub Actions workflow for agent-core tests and mobile TypeScript checking.
 
-## Verification status
-Five offline command-parser tests pass. The mobile dependencies could not be installed in this run, so app typecheck, Expo launch, Android build and device verification are still pending. The local queue is not a live AI task runner.
+## Verification
+The agent-core test suite was run locally with Node 22: **15/15 tests passed**. GitHub Actions and mobile typecheck still need to complete on the branch. Expo launch, Android build and physical-device testing have not been verified.
 
-AI providers, web search, YouTube search, remote-agent execution, widget sessions, file uploads, approvals and real agent-to-agent execution require a secure backend and end-to-end verification.
+## Not connected yet
+AI providers, web/YouTube search, remote-agent execution, agent-to-agent review, persistent server history, widget sessions, file uploads, owner verification and real-time task updates still require a trusted backend and end-to-end tests. The orchestration runner is injected; no provider or AI execution is faked.
 
-Provider secrets must remain server-side. Never commit .env, API keys or a personal USER_PROFILE.md.
+## Security
+- Provider secrets must remain server-side.
+- Never commit `.env`, API keys, signing keys or a personal `USER_PROFILE.md`.
+- `Admin/` never grants permissions.
+- Client-side policy helpers are not a substitute for backend authentication, owner checks, approval records, workspace isolation or symlink-safe path canonicalization.
+- See [Security Model](docs/SECURITY_MODEL.md) and [Development Checklist](docs/DEVELOPMENT_CHECKLIST.md).
 
 ## Run mobile starter
 ```bash
