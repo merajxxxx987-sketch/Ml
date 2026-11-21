@@ -71,3 +71,15 @@ test("review can request changes without falsifying task execution",async()=>{
  });
  assert.equal(report.reviewStatus,"changes-requested");
 });
+
+test("execution refuses to run without an injected task runner",async()=>{
+ const report=await executePlan(plan([task("one")]),null);
+ assert.equal(report.accepted,false);
+ assert.equal(report.reviewStatus,"failed");
+});
+
+test("plans that do not require peer review report that state explicitly",async()=>{
+ const p=plan([task("one")]); p.requireIndependentReview=false;
+ const report=await executePlan(p,{run:async t=>({taskId:t.id,agentId:t.assignedTo,summary:"done",completedAt:"now"})});
+ assert.equal(report.reviewStatus,"not-required");
+});
