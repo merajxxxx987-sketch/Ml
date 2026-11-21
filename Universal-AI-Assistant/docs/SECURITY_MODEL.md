@@ -20,3 +20,6 @@ The `security.ts` helpers are deterministic policy utilities for shared tests an
 
 ## Privacy
 Do not import the legacy `USER_PROFILE.md`. Keep private user context outside source control and outside logs. Uploaded files need per-user access control, size/type limits, malware scanning and expiry policy.
+
+## Existing root archive warning
+The original `SPIDER-Android-main.zip` remains in the repository root and contains a `UNIVERSAL_AGENT/USER_PROFILE.md` file. The new project does not copy that profile, but the existing archive is still part of this public repository and can be downloaded. Before sharing the repository publicly, either make the repository private or remove/replace the archive with a sanitized copy that excludes personal profile data. `.gitignore` does not protect files that are already committed.
