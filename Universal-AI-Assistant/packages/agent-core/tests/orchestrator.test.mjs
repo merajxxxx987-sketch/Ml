@@ -30,3 +30,8 @@ test("mismatched runner result is rejected",async()=>{
  const report=await executePlan(plan([task("one")]),{run:async()=>({taskId:"other",agentId:"atlas",summary:"fake",completedAt:"now"})});
  assert.equal(report.executions[0].status,"failed");
 });
+
+test("malformed runtime input is rejected without throwing",()=>{
+ assert.ok(validatePlan({goal:"",tasks:[null],requireIndependentReview:false}).length>0);
+ assert.ok(validatePlan({goal:"x",tasks:"not-an-array",requireIndependentReview:false}).length>0);
+});
