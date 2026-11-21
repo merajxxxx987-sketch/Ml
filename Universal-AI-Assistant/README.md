@@ -17,7 +17,7 @@ Standalone Android-first assistant with nine coordinated specialist agents. This
 - GitHub Actions workflow for agent-core tests and mobile TypeScript checking.
 
 ## Verification
-The agent-core test suite was run locally with Node 22: **15/15 tests passed**. GitHub Actions and mobile typecheck still need to complete on the branch. Expo launch, Android build and physical-device testing have not been verified.
+The agent-core test suite was run locally with Node 22: **15/15 tests passed**. The separately extracted legacy Python suite also passed **22/22 offline tests**, and Python syntax compilation passed. GitHub Actions and mobile typecheck still need to complete on the branch. Expo launch, Android build and physical-device testing have not been verified.
 
 ## Not connected yet
 AI providers, web/YouTube search, remote-agent execution, agent-to-agent review, persistent server history, widget sessions, file uploads, owner verification and real-time task updates still require a trusted backend and end-to-end tests. The orchestration runner is injected; no provider or AI execution is faked.
