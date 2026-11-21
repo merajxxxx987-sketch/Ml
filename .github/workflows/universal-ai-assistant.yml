@@ -3,11 +3,27 @@ on:
   push:
     paths:
       - "Universal-AI-Assistant/**"
+      - ".github/workflows/universal-ai-assistant.yml"
   pull_request:
     paths:
       - "Universal-AI-Assistant/**"
+      - ".github/workflows/universal-ai-assistant.yml"
   workflow_dispatch:
 jobs:
+  mobile-typecheck:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: Universal-AI-Assistant/apps/mobile
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install mobile dependencies
+        run: npm install --no-audit --no-fund
+      - name: Typecheck mobile app
+        run: npm run typecheck
   unit-tests:
     runs-on: ubuntu-latest
     defaults:
