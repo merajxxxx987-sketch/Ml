@@ -7,7 +7,7 @@ test("repository paths reject traversal and absolute paths", () => {
   assert.equal(validateRepositoryPath("/etc/passwd").valid, false);
   assert.equal(validateRepositoryPath("C:/secret").valid, false);
   assert.equal(validateRepositoryPath("%2e%2e/secret").valid, false);
-  assert.equal(validateRepositoryPath("src/app.ts").normalized, "src/app.ts");
+  assert.equal(validateRepositoryPath("src/app.ts").normalized, "src/app.ts");\n  assert.equal(validateRepositoryPath(".env.example").valid, true);
 });
 
 test("repository paths block credentials and private profiles", () => {
