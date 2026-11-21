@@ -1,0 +1,12 @@
+node_modules/
+.expo/
+dist/
+build/
+coverage/
+__pycache__/
+*.py[cod]
+.env
+.env.*
+!.env.example
+UNIVERSAL_AGENT/USER_PROFILE.md
+UNIVERSAL_AGENT/runs/
