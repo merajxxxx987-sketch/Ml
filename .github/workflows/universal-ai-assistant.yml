@@ -1,0 +1,22 @@
+name: Agent core checks
+on:
+  push:
+    paths:
+      - "Universal-AI-Assistant/**"
+  pull_request:
+    paths:
+      - "Universal-AI-Assistant/**"
+  workflow_dispatch:
+jobs:
+  unit-tests:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: Universal-AI-Assistant
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Run agent-core tests
+        run: node --experimental-strip-types --test packages/agent-core/tests/*.test.mjs
