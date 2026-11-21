@@ -8,7 +8,9 @@
 - [x] Add `Admin/` urgent routing to Atlas; it is not authentication.
 - [x] Add dependency validation, topological ordering and safe failure propagation (15 local tests pass across core modules).
 - [x] Add shared approval/path policy helpers (backend enforcement still required).
+- [x] Review legacy Python runtime source and document security gaps; its 22 offline tests and syntax compilation pass in the expected directory layout.
 - [x] Add GitHub Actions workflow for tests and mobile typecheck.
+- [ ] Migrate and harden legacy Python runtime before enabling any provider or repository-writing tool.
 - [ ] Confirm branch CI passes and complete Expo typecheck in CI.
 - [ ] Install/run Expo and build Android APK in a real environment.
 
