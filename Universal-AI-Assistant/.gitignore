@@ -10,3 +10,7 @@ __pycache__/
 !.env.example
 UNIVERSAL_AGENT/USER_PROFILE.md
 UNIVERSAL_AGENT/runs/
+android/
+ios/
+*.apk
+*.aab
