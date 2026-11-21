@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { parseAdminCommand } from "../src/commands.ts";
+import { ADMIN_COMMANDS, parseAdminCommand } from "../src/commands.ts";
 
 test("normal requests stay normal and route to Mira", () => {
   const parsed = parseAdminCommand("Explain Python");
@@ -34,4 +34,14 @@ test("Admin/ alone never grants permissions", () => {
   assert.equal(parsed.assignedTo, "atlas");
   assert.equal(parsed.priority, "urgent");
   assert.equal(parsed.requiresApproval, false);
+});
+
+test("the full legacy command registry remains available", () => {
+  const expected = ["auto","assistant","chat","search","web","youtube","music","ask","explain","research","plan","brainstorm","compare","doctor","audit","security","perf","accessibility","database","migrate","docs","automate","build","fix","debug","optimize","ui","api","test","refactor","release","recover"];
+  assert.deepEqual(Object.keys(ADMIN_COMMANDS).sort(), expected.sort());
+});
+
+test("recovery and release retain their distinct approval behavior", () => {
+  assert.equal(parseAdminCommand("Admin/recover restore project files").requiresApproval, true);
+  assert.equal(parseAdminCommand("Admin/release review readiness").requiresApproval, false);
 });
