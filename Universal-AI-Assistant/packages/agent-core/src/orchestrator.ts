@@ -10,17 +10,21 @@ export interface ExecutionReport { accepted:boolean; executions:TaskExecution[];
 /** Validate IDs, references and dependency cycles before any agent is called. */
 export function validatePlan(plan:OrchestrationPlan):string[] {
  const errors:string[]=[];
- if(!plan.goal.trim()) errors.push("A plan needs a goal.");
- if(!Array.isArray(plan.tasks) || plan.tasks.length===0) errors.push("A plan needs at least one task.");
+ if(!plan || typeof plan.goal!=="string" || !plan.goal.trim()) errors.push("A plan needs a goal.");
+ if(!plan || !Array.isArray(plan.tasks) || plan.tasks.length===0) {
+  errors.push("A plan needs at least one task.");
+  return errors;
+ }
  const ids=new Set<string>();
- for(const task of plan.tasks??[]){
-  if(!task.id.trim()) errors.push("Every task needs an id.");
+ for(const task of plan.tasks){
+  if(!task || typeof task.id!=="string" || !task.id.trim()){errors.push("Every task needs an id.");continue;}
   if(ids.has(task.id)) errors.push("Duplicate task id: "+task.id);
   ids.add(task.id);
-  if(!task.title.trim()) errors.push("Task "+task.id+" needs a title.");
-  if(!task.description.trim()) errors.push("Task "+task.id+" needs a description.");
+  if(typeof task.title!=="string" || !task.title.trim()) errors.push("Task "+task.id+" needs a title.");
+  if(typeof task.description!=="string" || !task.description.trim()) errors.push("Task "+task.id+" needs a description.");
+  if(task.dependsOn!==undefined && (!Array.isArray(task.dependsOn) || task.dependsOn.some((dep:unknown)=>typeof dep!=="string"))) errors.push("Task "+task.id+" has invalid dependencies.");
  }
- for(const task of plan.tasks??[]) for(const dep of task.dependsOn??[]){
+ for(const task of plan.tasks) for(const dep of task.dependsOn??[]){
   if(!ids.has(dep)) errors.push("Task "+task.id+" depends on unknown task "+dep+".");
   if(dep===task.id) errors.push("Task "+task.id+" cannot depend on itself.");
  }
