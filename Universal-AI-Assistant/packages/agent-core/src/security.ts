@@ -13,7 +13,7 @@ export function validateRepositoryPath(input: string): { valid: boolean; normali
   return {valid:false,reason:"Only safe repository-relative POSIX paths are allowed."};
  const parts=raw.split("/");
  if(parts.some(part=>!part || part==="." || part==="..")) return {valid:false,reason:"Path traversal or ambiguous path segment rejected."};
- if(parts.some(part=>{const name=part.toLowerCase();return name===".git" || BLOCKED_NAMES.has(name) || (name.startsWith(".env.") && name!==".env.example") || /^service[-_]?account.*\\.json$/i.test(name) || /\\.(pem|key|p12|pfx|jks|keystore)$/i.test(name);}))
+ if(parts.some(part=>{const name=part.toLowerCase();return name===".git" || BLOCKED_NAMES.has(name) || (name.startsWith(".env.") && name!==".env.example") || /^service[-_]?account.*\.json$/i.test(name) || /\.(pem|key|p12|pfx|jks|keystore)$/i.test(name);}))
   return {valid:false,reason:"Sensitive repository path is blocked."};
  return {valid:true,normalized:parts.join("/")};
 }
