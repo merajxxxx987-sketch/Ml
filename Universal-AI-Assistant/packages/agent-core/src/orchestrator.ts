@@ -24,6 +24,7 @@ export function validatePlan(plan:OrchestrationPlan):string[] {
   if(typeof task.description!=="string" || !task.description.trim()) errors.push("Task "+task.id+" needs a description.");
   if(task.dependsOn!==undefined && (!Array.isArray(task.dependsOn) || task.dependsOn.some((dep:unknown)=>typeof dep!=="string"))) errors.push("Task "+task.id+" has invalid dependencies.");
  }
+ if(errors.length) return errors;
  for(const task of plan.tasks) for(const dep of task.dependsOn??[]){
   if(!ids.has(dep)) errors.push("Task "+task.id+" depends on unknown task "+dep+".");
   if(dep===task.id) errors.push("Task "+task.id+" cannot depend on itself.");
