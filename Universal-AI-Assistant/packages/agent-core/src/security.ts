@@ -3,7 +3,7 @@ export type ActionKind = "read" | "write" | "delete" | "deploy" | "manage-agents
 export type ActorRole = "guest" | "member" | "owner";
 export interface ActionRequest { actorRole: ActorRole; kind: ActionKind; ownerApproved?: boolean; targetPath?: string; }
 export interface AuthorizationDecision { allowed: boolean; reason: string; requiresOwnerApproval: boolean; }
-const BLOCKED_NAMES = new Set([".env",".env.local",".env.production","user_profile.md","id_rsa","id_ed25519","credentials.json","secrets.json"]);
+const BLOCKED_NAMES = new Set([".env",".npmrc",".pypirc",".netrc",".ssh",".aws",".azure",".gnupg",".kube","user_profile.md","id_rsa","id_ed25519","id_ecdsa","credentials.json","secrets.json"]);
 
 /** Accepts repository-relative POSIX paths only. Server must also resolve symlinks after canonicalization. */
 export function validateRepositoryPath(input: string): { valid: boolean; normalized?: string; reason?: string } {
@@ -13,7 +13,7 @@ export function validateRepositoryPath(input: string): { valid: boolean; normali
   return {valid:false,reason:"Only safe repository-relative POSIX paths are allowed."};
  const parts=raw.split("/");
  if(parts.some(part=>!part || part==="." || part==="..")) return {valid:false,reason:"Path traversal or ambiguous path segment rejected."};
- if(parts.some(part=>part.toLowerCase()===".git" || BLOCKED_NAMES.has(part.toLowerCase())))
+ if(parts.some(part=>{const name=part.toLowerCase();return name===".git" || BLOCKED_NAMES.has(name) || (name.startsWith(".env.") && name!==".env.example") || /^service[-_]?account.*\\.json$/i.test(name) || /\\.(pem|key|p12|pfx|jks|keystore)$/i.test(name);}))
   return {valid:false,reason:"Sensitive repository path is blocked."};
  return {valid:true,normalized:parts.join("/")};
 }
