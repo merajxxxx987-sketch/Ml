@@ -491,8 +491,11 @@ async def _run_agent(agent_id: str, request: AgentRunRequest) -> dict:
         tool_audit.record_event(request.task_id, agent_id, "task.failed", status="no_provider")
         raise HTTPException(status_code=503, detail="No configured AI provider is available for this agent.")
     if isinstance(last_error, httpx.HTTPStatusError) and last_error.response.status_code in (401, 403):
+        tool_audit.record_event(request.task_id, agent_id, "task.failed", status="provider_auth_error",
+                                metadata={"errorCode": str(last_error.response.status_code)})
         raise HTTPException(status_code=502, detail="Configured AI provider rejected its server credential.")
     if rate_limits:
+        tool_audit.record_event(request.task_id, agent_id, "task.failed", status="provider_rate_limited")
         raise HTTPException(status_code=429, detail={
             "code": "provider_rate_limited",
             "message": "The configured AI provider quota or rate limit has been reached.",
