@@ -21,7 +21,8 @@ class MobSFConfigurationTests(unittest.TestCase):
         from mobsf_config import load_mobsf_verdict_policy
         with self.assertRaises(MobSFConfigurationError):
             load_mobsf_verdict_policy({})
-        module = type(__import__("types").ModuleType)("uaa_test_policy")
+        from types import ModuleType
+        module = ModuleType("uaa_test_policy")
         module.decide = lambda report: "rejected"
         import sys
         sys.modules["uaa_test_policy"] = module
