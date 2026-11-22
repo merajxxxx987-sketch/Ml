@@ -80,6 +80,14 @@ def _database():
         )
     """)
     connection.execute("""
+        CREATE TRIGGER IF NOT EXISTS owner_passkeys_limit
+        BEFORE INSERT ON owner_passkeys
+        WHEN (SELECT COUNT(*) FROM owner_passkeys) >= 5
+        BEGIN
+            SELECT RAISE(ABORT, 'maximum owner passkeys reached');
+        END
+    """)
+    connection.execute("""
         CREATE TABLE IF NOT EXISTS passkey_challenges (
             challenge_id TEXT PRIMARY KEY,
             ceremony TEXT NOT NULL,
@@ -104,9 +112,10 @@ def _b64encode(value: bytes) -> str:
 
 
 def _b64decode(value: str) -> bytes:
-    if not isinstance(value, str) or len(value) > 8192:
+    if (not isinstance(value, str) or len(value) > 8192 or len(value) % 4 == 1
+            or not re.fullmatch(r"[A-Za-z0-9_-]+", value)):
         raise ValueError("Invalid WebAuthn binary value")
-    return base64.urlsafe_b64decode(value + "=" * (-len(value) % 4))
+    return base64.b64decode(value + "=" * (-len(value) % 4), altchars=b"-_", validate=True)
 
 
 def _save_challenge(ceremony: str, challenge: str) -> str:
@@ -189,6 +198,8 @@ def verify_registration(challenge_id: str, credential: dict) -> dict:
             transports = []
         transports = [item for item in transports if item in {"internal", "hybrid", "usb", "nfc", "ble"}]
         with _database() as db:
+            # Serialize the count-and-insert pair so concurrent enrollment cannot exceed the cap.
+            db.execute("BEGIN IMMEDIATE")
             existing = db.execute("SELECT COUNT(*) AS count FROM owner_passkeys").fetchone()["count"]
             if int(existing) >= 5:
                 raise HTTPException(status_code=409, detail="The maximum of five owner passkeys is already registered.")
@@ -198,6 +209,8 @@ def verify_registration(challenge_id: str, credential: dict) -> dict:
             )
     except HTTPException:
         raise
+    except sqlite3.IntegrityError as error:
+        raise HTTPException(status_code=409, detail="The passkey is already registered or the owner passkey limit was reached.") from error
     except Exception as error:
         raise HTTPException(status_code=401, detail="Passkey registration could not be verified.") from error
     return {"registered": True, "registeredPasskeys": int(existing) + 1, "maximumPasskeys": 5}
