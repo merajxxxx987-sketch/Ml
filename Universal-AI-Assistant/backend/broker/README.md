@@ -28,3 +28,16 @@ Worker identity and lease tokens must be delivered only over a private authentic
 - No event stream, remote cancellation signal or mobile UI integration.
 
 The app gateway must remain disabled until the identity provider and server-side authorization are configured. Read-only operations are currently allowlisted; rebuild, edits, install, signing, device control, release, deployment, deletion and outbound network operations are not in this broker allowlist and will require a separate owner-approval design.
+
+## Private artifact ingestion
+
+`artifact_store.py` adds a backend-only upload-storage primitive for APKs and ZIP source archives.
+
+- Streams data in 1 MiB chunks; computes SHA-256 while enforcing configurable size limits.
+- Accepts only APK/ZIP container signatures; APKs must contain `AndroidManifest.xml`.
+- Uses a server-generated UUID storage key, restrictive file permissions, atomic temporary-file replacement, and metadata ownership scoped to actor + workspace.
+- Does not extract archives at ingestion time. Original filenames are display metadata only and never become storage paths.
+- Every upload starts in `quarantined` state. Workers cannot open it until a trusted malware/type scanner marks it `approved`; rejected items remain unavailable.
+- Metadata lookups require the owning actor and workspace. Storage is outside the web root.
+
+The current module is not an HTTP upload/download endpoint. A future gateway must authenticate the session, enforce workspace membership, stream into this store, invoke isolated scanning, and only then schedule analysis. The scanner status setter is trusted-internal only and must never be exposed to clients. Add retention/deletion policy, encrypted persistent volume, backups, archive-bomb inspection and malware scanning before production deployment.
