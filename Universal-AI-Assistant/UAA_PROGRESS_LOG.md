@@ -45,3 +45,14 @@
 - Never place recovery phrase, provider keys, GitHub tokens, worker tokens or signing keys in source, APK, docs, logs or chat.
 - Do not request the user's secrets in chat.
 - Do not merge PR #1 or publish a production release without explicit approval.
+
+
+## Follow-up security hardening — persistent unlock throttle
+- Fixed session JWT validation to accept URL-safe Base64 JTI values beginning with `-` or `_`; added deterministic regression coverage for both leading characters.
+- Added atomic persistent unlock-attempt tracking to the shared session SQLite database, with a 5-attempt / 15-minute window, independent client buckets, expiry cleanup and reset after successful unlock.
+- Kept the original in-memory throttle only as a local-development fallback when `UAA_SESSION_DB_PATH` is not configured. The production Docker configuration sets the shared DB path; production edge rate limiting is still required across multiple hosts.
+- Added `test_session_store_unlock_limit.py` for shared-connection behavior, expiry and independent client buckets.
+- CI run 45019512929 exposed two test-environment failures because legacy unit tests intentionally clear environment variables, including the configured database path. Added the local-development fallback in commit 9a58808d5e347327785759bf25b9a422e8bebbf2.
+- Fresh Agent Core run 45019613781: Gateway tests passed (71 tests), gateway Docker image build and /health smoke test passed, agent-core unit tests passed. Mobile job is still building the debug APK at last check.
+- Fresh Tool Worker run 45019613783: worker safety tests, broker tests, Android SDK image, security scanner image, JADX/APKTool image and MobSF compose validation passed; base worker image build is still running.
+- No live worker, hosted gateway, provider API call, DNS record verification, TLS deployment or physical Redmi 13C test is claimed.
