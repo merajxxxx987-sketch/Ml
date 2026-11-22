@@ -77,9 +77,8 @@ def probe_tools() -> dict:
     # The caller must not infer device access or end-to-end job readiness.
     executables = {
         "git": "git", "python": "python3", "node": "node", "java": "java",
-        "adb": "adb", "gradle": "gradle", "jadx": "jadx", "apktool": "apktool",
+        "adb": "adb", "android-sdk": "sdkmanager", "gradle": "gradle", "jadx": "jadx", "apktool": "apktool",
         "semgrep": "semgrep", "gitleaks": "gitleaks", "trivy": "trivy",
-        "mobsf": "mobsf",
     }
     results = {}
     for tool_id, executable in executables.items():
