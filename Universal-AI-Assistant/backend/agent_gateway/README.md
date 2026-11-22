@@ -19,6 +19,22 @@ Copy `.env.example` into the hosting provider's secret/environment settings. Con
 
 Never commit actual keys, place them in `app.json`, Expo public variables, Android resources, or send them through chat.
 
+## Android device-lock owner authentication (migration in progress)
+
+The selected passwordless login is Android's own system authentication prompt: fingerprint or the device's existing PIN/pattern/password. The phone credential and biometric data never leave Android. The gateway now has P-256 public-key enrollment, single-use 120-second challenge verification, persistent device records, device revocation and a persistent per-client attempt limit. Device keys are stored in a private SQLite database at `UAA_DEVICE_LOCK_DB_PATH` (default `/data/uaa-device-lock.sqlite3`).
+
+Owner-authenticated enrollment:
+- `POST /v1/admin/device-lock/registration/challenge`
+- `POST /v1/admin/device-lock/registration/verify`
+- `GET /v1/admin/device-lock/devices`
+- `DELETE /v1/admin/device-lock/devices/{device_id}`
+
+Passwordless device unlock:
+- `POST /v1/admin/device-lock/authentication/challenge`
+- `POST /v1/admin/device-lock/authentication/verify`
+
+The Android native Keystore + BiometricPrompt module and mobile integration are not implemented yet. Until they are built and tested on the Redmi 13C, keep the existing owner recovery command. Legacy WebAuthn endpoints/dependency remain temporarily but must not be activated; do not configure RP IDs, Digital Asset Links or APK signing fingerprints. See `docs/ANDROID_DEVICE_LOCK_AUTH.md`.
+
 ## API
 
 - `GET /health`: liveness only; reveals no provider configuration.
