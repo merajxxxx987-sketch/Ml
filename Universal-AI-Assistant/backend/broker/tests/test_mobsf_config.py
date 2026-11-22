@@ -17,6 +17,22 @@ BASE = {
 
 
 class MobSFConfigurationTests(unittest.TestCase):
+    def test_policy_loader_requires_explicit_trusted_module_callable(self):
+        from mobsf_config import load_mobsf_verdict_policy
+        with self.assertRaises(MobSFConfigurationError):
+            load_mobsf_verdict_policy({})
+        module = type(__import__("types").ModuleType)("uaa_test_policy")
+        module.decide = lambda report: "rejected"
+        import sys
+        sys.modules["uaa_test_policy"] = module
+        try:
+            policy = load_mobsf_verdict_policy({
+                "MOBSF_VERDICT_POLICY": "uaa_test_policy:decide"
+            })
+            self.assertEqual(policy({"score": 99}), "rejected")
+        finally:
+            sys.modules.pop("uaa_test_policy", None)
+
     def test_builds_backend_from_server_environment(self):
         backend = build_mobsf_scanner(
             verdict_policy=lambda report: "rejected",
