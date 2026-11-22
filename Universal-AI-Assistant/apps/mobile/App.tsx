@@ -318,9 +318,13 @@ export default function App() {
     if (!ownerToken || !gatewayBaseUrl) return;
     setToolAuditMessage("Requesting cancellation for the selected worker job…");
     try {
-      await cancelAgentToolJob({baseUrl:gatewayBaseUrl,accessToken:ownerToken}, jobId);
+      const cancellation = await cancelAgentToolJob({baseUrl:gatewayBaseUrl,accessToken:ownerToken}, jobId);
+      const job = await fetchBrokerArtifactJob({baseUrl:gatewayBaseUrl,accessToken:ownerToken}, jobId);
+      setArtifactJob(job);
+      setBrokerJobs(current=>[job,...current.filter(item=>item.jobId!==job.jobId)].slice(0,50));
       await refreshToolAudit();
-      setToolAuditMessage("Cancellation accepted by the private worker. Refresh again to confirm the terminal event.");
+      setToolAuditMessage("Broker cancellation result: " + cancellation.status.toUpperCase() +
+        ". The private consumer relays cancellation to the correct specialist worker.");
     } catch (error) {
       setToolAuditMessage(error instanceof Error ? error.message : "Worker cancellation failed.");
       await refreshToolAudit();
