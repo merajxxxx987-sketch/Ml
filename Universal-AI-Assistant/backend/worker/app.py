@@ -6,6 +6,7 @@ import hmac
 import os
 import shutil
 import subprocess
+import tempfile
 import uuid
 import zipfile
 from pathlib import Path
@@ -152,17 +153,24 @@ def run_apk_tool(source: Path, request: JobRequest) -> dict:
     output_dir.mkdir(mode=0o700)
     command = [binary, "--output-dir", str(output_dir), str(source)] if tool_id == "jadx" else [binary, "d", "-f", "-o", str(output_dir), str(source)]
     try:
-        result = subprocess.run(command, cwd=str(job_root), capture_output=True, text=True,
-            timeout=MAX_TOOL_SECONDS, check=False,
-            env={"PATH": os.environ.get("PATH", ""), "HOME": str(job_root), "LANG": "C.UTF-8"})
+        with tempfile.TemporaryFile() as stdout_file, tempfile.TemporaryFile() as stderr_file:
+            result = subprocess.run(command, cwd=str(job_root), stdout=stdout_file, stderr=stderr_file,
+                timeout=MAX_TOOL_SECONDS, check=False,
+                env={"PATH": os.environ.get("PATH", ""), "HOME": str(job_root), "LANG": "C.UTF-8"})
+            stdout_file.seek(0, os.SEEK_END)
+            stdout_size = stdout_file.tell()
+            stdout_file.seek(max(0, stdout_size - MAX_TOOL_OUTPUT))
+            stdout = stdout_file.read(MAX_TOOL_OUTPUT).decode("utf-8", errors="replace")
+            stderr_file.seek(0, os.SEEK_END)
+            stderr_size = stderr_file.tell()
+            stderr_file.seek(max(0, stderr_size - MAX_TOOL_OUTPUT))
+            stderr = stderr_file.read(MAX_TOOL_OUTPUT).decode("utf-8", errors="replace")
     except subprocess.TimeoutExpired:
         shutil.rmtree(output_dir, ignore_errors=True)
         raise HTTPException(status_code=408, detail=f"{tool_id} timed out")
     except OSError:
         shutil.rmtree(output_dir, ignore_errors=True)
         raise HTTPException(status_code=500, detail=f"{tool_id} could not be started")
-    stdout = (result.stdout or "")[-MAX_TOOL_OUTPUT:]
-    stderr = (result.stderr or "")[-MAX_TOOL_OUTPUT:]
     if result.returncode != 0:
         shutil.rmtree(output_dir, ignore_errors=True)
         raise HTTPException(status_code=422, detail={"tool": tool_id, "exit_code": result.returncode, "stdout": stdout, "stderr": stderr})
