@@ -12,7 +12,8 @@ COPY backend/agent_gateway/passkey_auth.py ./passkey_auth.py
 COPY backend/agent_gateway/github_bridge.py ./github_bridge.py
 COPY packages/agent-core/agent-playbooks.json ./agent-playbooks.json
 RUN sed -i 's|Path(__file__).resolve().parents\[2\] / "packages" / "agent-core" / "agent-playbooks.json"|Path(__file__).resolve().parent / "agent-playbooks.json"|' app.py \
-    && chown -R gateway:gateway /app
+    && mkdir -p /data \
+    && chown -R gateway:gateway /app /data
 
 USER 10001:10001
 EXPOSE 8080
