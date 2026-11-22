@@ -782,3 +782,14 @@ This section is the authoritative handoff point. If the user opens a new chat/ta
 - The earlier Android debug APK build on run `45028952217` completed and artifact upload succeeded. It is not a final release and has not been physically installed/tested on Redmi 13C. Do not share APK link until all product work and release tests are complete.
 - Important limits unchanged: no live provider credentials, worker host/token, upload quarantine/staging endpoint, production hosting, database or object bucket. The tool-call loop and audit path are code foundations; real worker jobs still need deployment and device/E2E validation.
 - Progress estimate: approximately 41% (planning estimate only). Next: re-run CI; add durable worker job lifecycle (queued/running/completed/failed/cancelled), cancellation and retry policy; then implement upload quarantine and sandbox enforcement. Keep free-first, no paid resources without explicit approval, and never merge PR #1.
+
+
+## UAA Resume Checkpoint — 2026-11-22 (job cancellation extension)
+- Added owner-only cancellation for in-flight typed tool jobs: `POST /v1/admin/tools/jobs/{job_id}/cancel`.
+- Gateway cancellation first verifies that the UUID belongs to an audited `tool.requested` event and has no terminal audit event; then it calls the private worker's authenticated cancellation endpoint. Completed/failed/already-cancel-requested jobs are rejected.
+- Added private worker bridge `cancel_job`, maps worker HTTP 409 to a cancellation result for the active tool loop, and records `tool.cancel_requested` / `tool.cancelled` audit events. No public worker token or direct worker URL is exposed.
+- Added tests for worker cancellation request shape, audit cancellability before/after terminal events, and owner-only gateway cancellation behavior.
+- Current latest code commit before this checkpoint update: `0a42d772549af4a8c82e62a8f984867f1385df78`.
+- CI continues to report immediate job failures with no runner assignment and no steps (for example Agent Core run `45032196957`); prior fully executed tests on run `45030672234` showed Gateway and unit tests passing, but its APK job was cancelled. Tool Worker run `45030672274` completed all six jobs successfully. Latest cancellation/audit changes have not yet had a full test execution due to GitHub runner allocation failure; rerun when a runner is available.
+- Latest feature scope still does not include a live worker deployment, provider key, artifact upload/staging, production database/hosting, or Redmi 13C physical test. APK download remains withheld until all requested features and release tests are complete.
+- Updated rough progress estimate: ~42%. Keep PR #1 Draft/unmerged, use free-only resources, and do not create external paid resources.
