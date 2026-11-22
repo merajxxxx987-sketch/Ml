@@ -76,6 +76,13 @@ export default function App() {
   }, [ownerToken, gatewayBaseUrl]);
 
   useEffect(() => {
+    if (!ownerToken || !gatewayBaseUrl || !artifactJob ||
+        !["queued", "leased", "running"].includes(artifactJob.status)) return;
+    const interval = setInterval(() => { void refreshArtifactJob(); }, 5000);
+    return () => clearInterval(interval);
+  }, [ownerToken, gatewayBaseUrl, artifactJob?.jobId, artifactJob?.status]);
+
+  useEffect(() => {
     AsyncStorage.getItem(KEY).then(v => {
       if (!v) { setCanPersist(true); return; }
       const parsed: unknown = JSON.parse(v);
