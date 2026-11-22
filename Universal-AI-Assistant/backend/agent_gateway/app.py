@@ -449,8 +449,10 @@ async def _run_agent(agent_id: str, request: AgentRunRequest) -> dict:
                         "summary": (result.get("result") or {}).get("summary", (result.get("result") or {}).get("message", "Typed worker job finished.")),
                     }
                 except tool_dispatcher.ToolDispatchError as error:
-                    failure_status = "unavailable" if error.status_code >= 500 else "rejected"
-                    tool_audit.record_event(request.task_id, agent_id, "tool.failed",
+                    failure_status = ("cancelled" if error.status_code == 409 else
+                                       "unavailable" if error.status_code >= 500 else "rejected")
+                    event_type = "tool.cancelled" if failure_status == "cancelled" else "tool.failed"
+                    tool_audit.record_event(request.task_id, agent_id, event_type,
                                             operation=operation, job_id=job_id, status=failure_status,
                                             metadata={"provider": provider, "errorCode": str(error.status_code)})
                     return {
@@ -732,6 +734,25 @@ async def dispatch_agent_tool(payload: ToolDispatchRequest) -> dict:
         )
     except tool_dispatcher.ToolDispatchError as error:
         raise HTTPException(status_code=error.status_code, detail=error.public_message) from error
+
+
+@app.post("/v1/admin/tools/jobs/{job_id}/cancel", dependencies=[Depends(require_owner_session)])
+async def cancel_agent_tool_job(job_id: str) -> dict:
+    try:
+        pending = tool_audit.get_cancellable_job(job_id)
+    except ValueError as error:
+        raise HTTPException(status_code=400, detail=str(error)) from error
+    if pending is None:
+        raise HTTPException(status_code=409, detail="Tool job is not pending or has already reached a terminal state.")
+    try:
+        result = await worker_bridge.cancel_job(job_id)
+    except HTTPException:
+        raise
+    if not result.get("cancelled"):
+        raise HTTPException(status_code=409, detail="Tool worker reports that this job is not currently running.")
+    tool_audit.record_event(pending["task_id"], pending["agent_id"], "tool.cancel_requested",
+                            operation=pending["operation"], job_id=job_id, status="cancel_requested")
+    return {"jobId": job_id, "status": "cancel_requested"}
 
 
 @app.get("/v1/admin/tool-audit", dependencies=[Depends(require_owner_session)])
