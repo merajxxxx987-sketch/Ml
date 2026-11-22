@@ -12,7 +12,8 @@
     "./tool-execution": "./src/tool-execution.ts",
     "./toolkit": "./src/toolkit.ts",
     "./agent-playbooks": "./src/agent-playbooks.ts",
-    "./gateway-client": "./src/gateway-client.ts"
+    "./gateway-client": "./src/gateway-client.ts",
+    "./gateway-runner": "./src/gateway-runner.ts"
   },
   "types": "./src/index.ts"
 }
