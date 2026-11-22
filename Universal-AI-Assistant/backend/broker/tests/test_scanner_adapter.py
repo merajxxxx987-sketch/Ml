@@ -88,6 +88,14 @@ class ArtifactScannerAdapterTests(unittest.TestCase):
             artifact_id=self.item.artifact_id, scan_job_id="scan-job-4")
         self.assertEqual(next_result.artifact.status, "approved")
 
+    def test_cleanup_failure_does_not_mask_original_scanner_error(self):
+        from unittest.mock import patch
+        scanner = FakeScanner(failure=RuntimeError("scanner unavailable"))
+        adapter = ArtifactScannerAdapter(self.store, scanner)
+        with patch.object(self.store, "abort_scan", side_effect=OSError("audit unavailable")):
+            with self.assertRaisesRegex(RuntimeError, "scanner unavailable"):
+                adapter.scan(artifact_id=self.item.artifact_id, scan_job_id="scan-job-cleanup")
+
     def test_rejected_verdict_never_approves_artifact(self):
         scanner = FakeScanner(result="rejected")
         result = ArtifactScannerAdapter(self.store, scanner).scan(
