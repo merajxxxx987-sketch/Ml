@@ -149,12 +149,16 @@ class JobStore:
         if not all(isinstance(v, str) and v.strip() for v in
                    (actor_id, workspace_id, artifact_id, idempotency_key)):
             raise ValueError("actor, workspace, artifact and idempotency key are required")
+        if len(actor_id) > 256 or len(workspace_id) > 256:
+            raise ValueError("actor or workspace identifier exceeds 256 characters")
         if operation not in ALLOWED_OPERATIONS:
             raise ValueError("operation is not allowlisted")
         if len(idempotency_key) > 128 or len(artifact_id) > 256:
             raise ValueError("identifier exceeds allowed length")
-        if len(input_sha256) != 64 or any(c not in "0123456789abcdef" for c in input_sha256.lower()):
+        if not isinstance(input_sha256, str) or len(input_sha256) != 64 or any(
+                char not in "0123456789abcdef" for char in input_sha256.lower()):
             raise ValueError("input_sha256 must be a SHA-256 hex digest")
+        input_sha256 = input_sha256.lower()
         now = _iso(_now())
         job_id = str(uuid.uuid4())
         with self._connect() as db:
@@ -179,7 +183,7 @@ class JobStore:
             return self._job(row)
 
     def claim_next(self, *, worker_id: str, lease_seconds: int = 90) -> Lease | None:
-        if not worker_id.strip() or len(worker_id) > 128:
+        if not isinstance(worker_id, str) or not worker_id.strip() or len(worker_id) > 128:
             raise ValueError("valid worker_id is required")
         if not 5 <= lease_seconds <= 600:
             raise ValueError("lease_seconds must be between 5 and 600")
@@ -221,19 +225,24 @@ class JobStore:
                  result: dict[str, Any]) -> Job:
         if not isinstance(result, dict):
             raise ValueError("result must be an object")
-        encoded = json.dumps(result, separators=(",", ":"), ensure_ascii=False)
+        try:
+            encoded = json.dumps(result, separators=(",", ":"), ensure_ascii=False, allow_nan=False)
+        except (TypeError, ValueError) as exc:
+            raise ValueError("result must contain only finite JSON values") from exc
         if len(encoded.encode("utf-8")) > 256 * 1024:
             raise ValueError("result exceeds 256 KiB")
         return self._finish_worker(job_id, worker_id, lease_token, "succeeded", encoded, None)
 
     def fail(self, *, job_id: str, worker_id: str, lease_token: str,
              error_code: str) -> Job:
-        if not error_code or len(error_code) > 100:
+        if not isinstance(error_code, str) or not error_code.strip() or len(error_code) > 100:
             raise ValueError("invalid error_code")
         return self._finish_worker(job_id, worker_id, lease_token, "failed", None, error_code)
 
     def _authorized_lease(self, db: sqlite3.Connection, job_id: str,
                           worker_id: str, lease_token: str) -> sqlite3.Row:
+        if not all(isinstance(value, str) and value for value in (job_id, worker_id, lease_token)):
+            raise Unauthorized("worker lease identity is invalid")
         row = db.execute("SELECT * FROM jobs WHERE job_id=?", (job_id,)).fetchone()
         if row is None:
             raise NotFound("job not found")
