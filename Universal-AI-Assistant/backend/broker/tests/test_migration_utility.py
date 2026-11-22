@@ -1,5 +1,6 @@
 import hashlib
 import json
+import os
 import sqlite3
 import tempfile
 import unittest
@@ -42,6 +43,7 @@ class MigrationUtilityTests(unittest.TestCase):
             key = artifact_id + ".zip"
             payload = b"verified archive bytes"
             (root / key).write_bytes(payload)
+            os.chmod(root / key, 0o600)
             db = sqlite3.connect(":memory:")
             db.row_factory = sqlite3.Row
             db.execute("CREATE TABLE item (artifact_id TEXT, storage_key TEXT, size_bytes INTEGER, sha256 TEXT)")
