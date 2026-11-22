@@ -8,6 +8,7 @@ import shutil
 import subprocess
 import tempfile
 import uuid
+from datetime import datetime, timezone
 import zipfile
 from pathlib import Path
 from typing import Literal
@@ -81,6 +82,7 @@ def probe_tools() -> dict:
         "semgrep": "semgrep", "gitleaks": "gitleaks", "trivy": "trivy",
     }
     results = {}
+    checked_at = datetime.now(timezone.utc).isoformat()
     for tool_id, executable in executables.items():
         location = shutil.which(executable)
         version = None
@@ -93,8 +95,9 @@ def probe_tools() -> dict:
                 version = (result.stdout or result.stderr).strip()[:200] or None
             except (OSError, subprocess.TimeoutExpired):
                 version = None
-        results[tool_id] = {"availability": "available" if location else "missing", "version": version}
-    return {"tools": results}
+        results[tool_id] = {"toolId": tool_id, "availability": "available" if location else "missing",
+            "version": version, "checkedAt": checked_at}
+    return {"tools": results, "checkedAt": checked_at}
 
 
 @app.post("/v1/jobs", dependencies=[Depends(require_worker_token)])
