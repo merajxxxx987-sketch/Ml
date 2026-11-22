@@ -11,10 +11,12 @@ This package is a trusted-backend Python library only: **there are no HTTP route
 - Actor ownership checks for job lookup/cancellation. Gateway must separately enforce workspace membership.
 
 ## Private artifact ingestion and scanning
-- Streams APK/ZIP uploads in 1 MiB chunks, computes SHA-256, enforces limits, uses server UUID storage keys and restrictive file permissions.
+- Streams APK/ZIP uploads in 1 MiB chunks, computes SHA-256, enforces limits, and uses server UUID storage keys. SQLite/local mode stores files under a private `0700` directory with `0600` files; managed mode stores bytes in a configured private S3-compatible bucket and keeps only metadata/scan leases in PostgreSQL.
+- When `UAA_DATABASE_URL` is set, the artifact store fails closed unless `UAA_OBJECT_STORAGE_BUCKET`, `UAA_OBJECT_STORAGE_ACCESS_KEY_ID` and `UAA_OBJECT_STORAGE_SECRET_ACCESS_KEY` are present and both `psycopg` and `boto3` are installed. Optional settings: `UAA_OBJECT_STORAGE_ENDPOINT` and `UAA_OBJECT_STORAGE_REGION` (default `auto`). Keep the bucket private, enable provider-side encryption at rest, and scope the access key to this bucket only. The broker uses S3 upload/download/delete operations and temporary local scratch files only; it does not expose public object URLs.
 - APKs must contain `AndroidManifest.xml`. ZIP metadata is checked without extraction for unsafe paths, symlinks and other special files, encrypted/duplicate entries, entry count, expanded size, compression ratio and path depth.
 - Every upload starts quarantined. A one-use scan lease binds artifact ID, trusted scan-job ID, SHA-256, random token and expiry. Wrong job/token/digest or expired leases cannot approve.
-- Worker reads require approval, reject expired artifacts even before the cleanup scheduler runs, and re-hash stored bytes before opening. Expired artifacts cannot start or complete a scan. Original filenames are display metadata only.
+- Worker reads require approval, reject expired artifacts even before the cleanup scheduler runs, and re-hash stored bytes after reading from local disk or private object storage. Expired artifacts cannot start or complete a scan. Original filenames are display metadata only.
+- PostgreSQL metadata and S3-compatible object storage are selected together by `UAA_DATABASE_URL`; SQLite + local files remain the development fallback. Existing SQLite metadata and local objects are not automatically migrated. Export/import metadata, verify each SHA-256, copy objects into the private bucket, then switch configuration as a separately reviewed maintenance operation.
 - Scanner lease methods are trusted-internal primitives, not client-facing APIs. `scanner_adapter.py` now obtains a one-use lease, opens only the exact quarantined bytes for that job, requires the trusted scanner to return a measured SHA-256 plus engine/version and a strict verdict, then consumes the lease. Invalid digest or scanner exceptions revoke the lease and append `artifact.scan_failed`; the artifact stays quarantined for safe retry. The backend implementation is injected at trusted service composition time, never supplied by an HTTP/mobile client.
 
 ## Append-only audit foundation
@@ -27,7 +29,7 @@ This package is a trusted-backend Python library only: **there are no HTTP route
 - SQLite triggers reject ordinary UPDATE/DELETE; `verify_chain()` detects tampering.
 - Workspace-scoped pagination and test coverage.
 - Job and artifact lifecycle transitions now append their audit events inside the same SQLite transaction as the state change: job create/lease/start/success/failure/cancel/lease-expiry and artifact ingest/scan-start/approve/reject/owner-revoke/retention-expiry.
-- This remains a backend library, not exported through an API. Events in each store are chained within that store's database; artifact metadata still uses its private SQLite database until its metadata and object bytes are migrated together to managed PostgreSQL and private object storage. There is not yet a unified cross-database event stream. Production still needs off-host immutable backups/WORM storage and monitoring because a privileged database administrator can alter the database and triggers.
+- This remains a backend library, not exported through an API. Events in each store are chained within its database. There is not yet a unified cross-database event stream. Production still needs off-host immutable backups/WORM storage and monitoring because a privileged database administrator can alter the database and triggers.
 
 ## Trust boundary
 The future gateway must verify a real signed user session (issuer, audience, signature and expiry), derive actor/workspace IDs from trusted identity and enforce workspace membership. Actor equality checks are not a substitute for workspace ACL authorization. Worker/scanner tokens must travel only over a private authenticated channel and never reach mobile clients.
@@ -35,7 +37,7 @@ The future gateway must verify a real signed user session (issuer, audience, sig
 ## Still required before production
 - Identity provider/session validation, workspace ACL database and authenticated API gateway.
 - Public upload/download service, scanner executable adapter/callback, worker launcher and mobile connection.
-- Migrate artifact metadata and private object bytes together to managed PostgreSQL + private object storage; do not point the current filesystem artifact store at an ephemeral host.
+- Deploy and verify the managed PostgreSQL database and private S3-compatible bucket; migrate existing SQLite metadata/local objects with a reviewed, digest-verified export/import before switching. Configure least-privilege bucket credentials and provider-side encryption.
 - Deployment/monitoring of the trusted retention scheduler, stronger secure-deletion guarantees, audit export/unification across databases, off-host immutable audit storage, encrypted volumes, backups and restore tests.
 - Disposable per-job container/VM, deny-by-default egress, enforced CPU/RAM/disk/time quotas and operational monitoring.
 
@@ -45,9 +47,9 @@ Keep the app gateway disabled until identity and authorization are configured. R
 ## Artifact lifecycle and retention
 - New artifacts receive a configurable expiry timestamp (30 days by default); the database migration adds the expiry column to existing installations.
 - Trusted owners can revoke an artifact within their actor + workspace scope. Revocation marks a durable `deleted` tombstone and removes any active scan lease before unlinking the private object.
-- `retention_scheduler.py` wraps `purge_expired` in a SQLite single-runner lease, bounded batch count and explicit run summary. An expired lease permits crash recovery; overlapping runs are rejected. It is a trusted-backend library, not a public endpoint or deployed cron job.
+- `retention_scheduler.py` wraps `purge_expired` in a SQLite single-runner lease, bounded batch count and explicit run summary. Its scheduler lease remains SQLite-backed and must be migrated or run with a durable single-runner mechanism before multi-instance production deployment. An expired lease permits crash recovery; overlapping runs are rejected. It is a trusted-backend library, not a public endpoint or deployed cron job.
 - Successfully unlinked objects receive a unique `deleted:<artifact_id>` storage-key sentinel (preserving the database UNIQUE constraint) while tombstone metadata remains. If unlink fails or the process crashes first, the key remains and the next run retries cleanup. Completed tombstones no longer occupy every future purge batch.
-- On every worker open, the stored file is opened with `O_NOFOLLOW` where supported, checked as a regular file, and re-hashed against the scanner-approved SHA-256 before bytes are returned. This detects post-approval mutation and blocks symlink replacement; it is defense in depth, not a substitute for private volume permissions and a hardened host.
+- On every worker open, local files are opened with `O_NOFOLLOW` where supported and checked as regular files; both local and object-storage bytes are re-hashed against the scanner-approved SHA-256 before return. This detects post-approval mutation; it is defense in depth, not a substitute for private bucket policies and a hardened host.
 - Worker access is denied immediately after revocation. Tombstone metadata remains for audit correlation; this is not a promise of forensic/physical erasure on SSD, snapshots or backups.
 - No scheduler deployment, API endpoint or user-facing deletion screen is enabled yet; deployment must schedule the method from trusted backend code and separately audit the action.
 
