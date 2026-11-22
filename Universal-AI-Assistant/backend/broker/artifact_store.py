@@ -11,6 +11,11 @@ import stat
 import tempfile
 import uuid
 import zipfile
+
+try:
+    import boto3
+except ImportError:  # S3-compatible storage is optional for local SQLite development.
+    boto3 = None
 from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
@@ -18,9 +23,9 @@ from pathlib import Path, PurePosixPath
 from typing import BinaryIO, Iterator, Literal
 
 try:
-    from .audit_log import AuditLog
+    from .audit_log import AuditLog, _PostgresConnection, _postgres_url, psycopg, dict_row
 except ImportError:  # Support direct imports in the broker's standalone test runner.
-    from audit_log import AuditLog
+    from audit_log import AuditLog, _PostgresConnection, _postgres_url, psycopg, dict_row
 
 ArtifactKind = Literal["apk", "source_archive"]
 ScanResult = Literal["approved", "rejected"]
@@ -90,6 +95,24 @@ class ArtifactStore:
             raise ValueError("artifact root must not be a symlink")
         self.root = raw_root.resolve()
         self.database = str(database)
+        self._postgres = bool(_postgres_url())
+        self._s3 = None
+        if self._postgres:
+            required = ("UAA_OBJECT_STORAGE_BUCKET", "UAA_OBJECT_STORAGE_ACCESS_KEY_ID",
+                        "UAA_OBJECT_STORAGE_SECRET_ACCESS_KEY")
+            missing = [name for name in required if not os.environ.get(name, "").strip()]
+            if missing:
+                raise RuntimeError("PostgreSQL artifact metadata requires private object storage configuration")
+            if psycopg is None or boto3 is None:
+                raise RuntimeError("psycopg and boto3 are required for managed artifact storage")
+            self._bucket = os.environ["UAA_OBJECT_STORAGE_BUCKET"].strip()
+            self._s3 = boto3.client(
+                "s3",
+                endpoint_url=os.environ.get("UAA_OBJECT_STORAGE_ENDPOINT") or None,
+                aws_access_key_id=os.environ["UAA_OBJECT_STORAGE_ACCESS_KEY_ID"],
+                aws_secret_access_key=os.environ["UAA_OBJECT_STORAGE_SECRET_ACCESS_KEY"],
+                region_name=os.environ.get("UAA_OBJECT_STORAGE_REGION", "auto"),
+            )
         self.max_apk_bytes = max_apk_bytes
         self.max_archive_bytes = max_archive_bytes
         self.max_expanded_bytes = max_expanded_bytes
@@ -109,13 +132,16 @@ class ArtifactStore:
                     artifact_id TEXT PRIMARY KEY, actor_id TEXT NOT NULL,
                     workspace_id TEXT NOT NULL, kind TEXT NOT NULL,
                     original_name TEXT NOT NULL, storage_key TEXT NOT NULL UNIQUE,
-                    size_bytes INTEGER NOT NULL, sha256 TEXT NOT NULL,
+                    size_bytes BIGINT NOT NULL, sha256 TEXT NOT NULL,
                     status TEXT NOT NULL, created_at TEXT NOT NULL, expires_at TEXT NOT NULL DEFAULT ''
                 )
             """)
-            columns = {row["name"] for row in db.execute("PRAGMA table_info(artifacts)")}
-            if "expires_at" not in columns:
-                db.execute("ALTER TABLE artifacts ADD COLUMN expires_at TEXT NOT NULL DEFAULT ''")
+            if self._postgres:
+                db.execute("ALTER TABLE artifacts ADD COLUMN IF NOT EXISTS expires_at TEXT NOT NULL DEFAULT ''")
+            else:
+                columns = {row["name"] for row in db.execute("PRAGMA table_info(artifacts)")}
+                if "expires_at" not in columns:
+                    db.execute("ALTER TABLE artifacts ADD COLUMN expires_at TEXT NOT NULL DEFAULT ''")
             # Backfill legacy rows so upgrading does not silently exempt old objects from retention.
             legacy = db.execute(
                 "SELECT artifact_id, created_at FROM artifacts WHERE expires_at=''"
@@ -145,11 +171,18 @@ class ArtifactStore:
             os.chmod(self.database, 0o600)
 
     @contextmanager
-    def _connect(self) -> Iterator[sqlite3.Connection]:
-        db = sqlite3.connect(self.database, timeout=10, isolation_level="IMMEDIATE")
-        db.row_factory = sqlite3.Row
+    def _connect(self):
+        if self._postgres:
+            raw = psycopg.connect(_postgres_url(), row_factory=dict_row, connect_timeout=5)
+            db = _PostgresConnection(raw)
+        else:
+            raw = sqlite3.connect(self.database, timeout=10, isolation_level="IMMEDIATE")
+            raw.row_factory = sqlite3.Row
+            raw.execute("PRAGMA foreign_keys = ON")
+            db = raw
         try:
-            db.execute("PRAGMA foreign_keys = ON")
+            if self._postgres:
+                db.execute("SELECT pg_advisory_xact_lock(hashtext('uaa-artifact-store'))")
             yield db
             db.commit()
         except Exception:
@@ -157,6 +190,52 @@ class ArtifactStore:
             raise
         finally:
             db.close()
+
+    def _put_object(self, key: str, source: Path) -> None:
+        if self._s3 is not None:
+            self._s3.upload_file(str(source), self._bucket, key,
+                                 ExtraArgs={"ServerSideEncryption": "AES256"})
+            return
+        destination = self.root / key
+        if destination.parent != self.root:
+            raise ArtifactError("artifact storage key is invalid")
+        os.replace(source, destination)
+
+    def _delete_object(self, key: str) -> None:
+        if self._s3 is not None:
+            self._s3.delete_object(Bucket=self._bucket, Key=key)
+            return
+        if not key or key.startswith("deleted:"):
+            return
+        path = self.root / key
+        if path.parent != self.root or path.is_symlink():
+            raise ArtifactError("artifact storage path is invalid")
+        path.unlink(missing_ok=True)
+
+    def _open_object(self, key: str) -> BinaryIO:
+        if self._s3 is not None:
+            handle = tempfile.NamedTemporaryFile(mode="w+b", prefix=".download-", dir=self.root)
+            try:
+                self._s3.download_fileobj(self._bucket, key, handle)
+                handle.flush()
+                handle.seek(0)
+                return handle
+            except Exception:
+                handle.close()
+                raise ArtifactError("private object storage read failed")
+        path = self.root / key
+        if path.parent != self.root:
+            raise ArtifactError("artifact storage path is invalid")
+        flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0)
+        try:
+            descriptor = os.open(path, flags)
+        except OSError as exc:
+            raise ArtifactError("artifact storage object cannot be opened safely") from exc
+        source = os.fdopen(descriptor, "rb")
+        if not stat.S_ISREG(os.fstat(source.fileno()).st_mode):
+            source.close()
+            raise ArtifactError("artifact storage object is not a regular file")
+        return source
 
     @staticmethod
     def _identity(actor_id: str, workspace_id: str) -> None:
@@ -263,14 +342,15 @@ class ArtifactStore:
                     workspace_id=workspace_id, resource_id=artifact_id,
                     details={"kind": kind, "sha256": digest.hexdigest(),
                              "size_bytes": size, "expires_at": expires})
-                os.replace(temp_path, final_path)
+                self._put_object(storage_key, temp_path)
+                temp_path.unlink(missing_ok=True)
                 temp_path = None
                 stored = True
             return Artifact(artifact_id, actor_id, workspace_id, kind, display_name,
                             size, digest.hexdigest(), "quarantined", created, expires)
         except (zipfile.BadZipFile, OSError) as exc:
             if stored:
-                final_path.unlink(missing_ok=True)
+                self._delete_object(storage_key)
             raise ArtifactError("artifact validation or storage failed") from exc
         except Exception:
             if stored:
@@ -365,15 +445,10 @@ class ArtifactStore:
             storage_key, expected_digest = artifact["storage_key"], artifact["sha256"]
         if not storage_key or storage_key.startswith("deleted:"):
             raise ArtifactAccessDenied("artifact object is no longer available")
-        path = self.root / storage_key
-        if path.parent != self.root:
-            raise ArtifactError("artifact storage path is invalid")
-        flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0)
         try:
-            descriptor = os.open(path, flags)
-        except OSError as exc:
+            source = self._open_object(storage_key)
+        except Exception as exc:
             raise ArtifactError("quarantined artifact cannot be opened safely") from exc
-        source = os.fdopen(descriptor, "rb")
         digest = hashlib.sha256()
         try:
             if not stat.S_ISREG(os.fstat(source.fileno()).st_mode):
@@ -490,10 +565,7 @@ class ArtifactStore:
                     workspace_id=owner["workspace_id"], resource_id=artifact_id,
                     details={"reason": "owner_revocation"})
         if row["storage_key"] and not row["storage_key"].startswith("deleted:"):
-            path = self.root / row["storage_key"]
-            if path.parent != self.root or path.is_symlink():
-                raise ArtifactError("artifact storage path is invalid")
-            path.unlink(missing_ok=True)
+            self._delete_object(row["storage_key"])
             # A unique tombstone key preserves the schema's UNIQUE constraint.
             # If the process crashes before this update, the original key remains
             # and the trusted scheduler can retry the unlink.
@@ -533,10 +605,7 @@ class ArtifactStore:
                            (row["artifact_id"],))
         deleted: list[str] = []
         for row in rows:
-            path = self.root / row["storage_key"]
-            if path.parent != self.root or path.is_symlink():
-                raise ArtifactError("artifact storage path is invalid")
-            path.unlink(missing_ok=True)
+            self._delete_object(row["storage_key"])
             # Idempotent crash recovery: missing files are successful unlinks;
             # only then clear the key so completed tombstones leave the queue.
             with self._connect() as db:
@@ -563,16 +632,10 @@ class ArtifactStore:
         with self._connect() as db:
             row = db.execute("SELECT storage_key FROM artifacts WHERE artifact_id=?",
                              (artifact_id,)).fetchone()
-        path = self.root / row["storage_key"]
-        if path.parent != self.root:
-            raise ArtifactError("artifact storage path is invalid")
-        # O_NOFOLLOW closes the symlink-swap window between checking the path and opening it.
-        flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0)
         try:
-            descriptor = os.open(path, flags)
-        except OSError as exc:
+            source = self._open_object(row["storage_key"])
+        except Exception as exc:
             raise ArtifactError("artifact storage path cannot be opened safely") from exc
-        source = os.fdopen(descriptor, "rb")
         digest = hashlib.sha256()
         try:
             if not stat.S_ISREG(os.fstat(source.fileno()).st_mode):
