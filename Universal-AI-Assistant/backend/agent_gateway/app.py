@@ -842,7 +842,9 @@ async def scan_owned_artifact(
                 max_entries=store.max_archive_entries,
                 max_compression_ratio=store.max_compression_ratio,
             )
-            scanner = ArtifactScannerAdapter(store, backend)
+            # Three specialist scans can each consume the worker's 300-second ceiling.
+            # Keep the one-use artifact lease valid across the full bounded sequence.
+            scanner = ArtifactScannerAdapter(store, backend, lease_seconds=1200)
     except (MobSFConfigurationError, SourceScannerConfigurationError) as error:
         raise HTTPException(status_code=503, detail="Trusted artifact scanner is not configured.") from error
     scan_job_id = "owner-scan-" + str(uuid.uuid4())
