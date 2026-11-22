@@ -122,9 +122,22 @@ def run_job(request: JobRequest) -> dict:
         raise HTTPException(status_code=415, detail="APK operations accept APK files only")
     if source.stat().st_size > MAX_APK_BYTES:
         raise HTTPException(status_code=413, detail="APK exceeds configured size limit")
+    _validate_apk_container(source)
     if request.operation == "apk.inspect":
         return inspect_apk(source, request.job_id, request.operation)
     return run_apk_tool(source, request)
+
+
+def _validate_apk_container(source: Path) -> None:
+    try:
+        with zipfile.ZipFile(source) as archive:
+            entries = archive.infolist()
+            if len(entries) > MAX_ENTRIES:
+                raise HTTPException(status_code=413, detail="APK contains too many ZIP entries")
+            if not any(entry.filename == "AndroidManifest.xml" for entry in entries):
+                raise HTTPException(status_code=422, detail="APK is missing AndroidManifest.xml")
+    except zipfile.BadZipFile:
+        raise HTTPException(status_code=422, detail="Input is not a valid APK/ZIP archive")
 
 
 def inspect_apk(source: Path, job_id: uuid.UUID, operation: str) -> dict:
