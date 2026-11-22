@@ -28,7 +28,7 @@ This package is a trusted-backend Python library only: **there are no HTTP route
 - Hash-chained events with previous-event hash and per-event SHA-256.
 - SQLite triggers reject ordinary UPDATE/DELETE; `verify_chain()` detects tampering.
 - Workspace-scoped pagination and test coverage.
-- Job and artifact lifecycle transitions now append their audit events inside the same SQLite transaction as the state change: job create/lease/start/success/failure/cancel/lease-expiry and artifact ingest/scan-start/approve/reject/owner-revoke/retention-expiry.
+- Job and artifact lifecycle transitions append their audit events inside the same database transaction as the state change (SQLite locally, PostgreSQL in managed mode): job create/lease/start/success/failure/cancel/lease-expiry and artifact ingest/scan-start/approve/reject/owner-revoke/retention-expiry.
 - This remains a backend library, not exported through an API. Events in each store are chained within its database. There is not yet a unified cross-database event stream. Production still needs off-host immutable backups/WORM storage and monitoring because a privileged database administrator can alter the database and triggers.
 
 ## Trust boundary
@@ -82,7 +82,7 @@ Keep the app gateway disabled until identity and authorization are configured. R
 - `UAA_OBJECT_STORAGE_ACCESS_KEY_ID` and `UAA_OBJECT_STORAGE_SECRET_ACCESS_KEY`: server-side credentials; never commit them or expose them to mobile clients.
 - `UAA_OBJECT_STORAGE_ENDPOINT`: optional provider S3 endpoint URL. `UAA_OBJECT_STORAGE_REGION`: optional region (defaults to `auto`).
 - The bucket must have public access blocked and provider-side encryption enabled. Restrict the key to only the required bucket operations. Do not configure public-read ACLs or create public download URLs.
-- No live database or object bucket is provisioned by this repository. Once credentials are configured in the server environment, run `python managed_storage_preflight.py` from this directory. It checks PostgreSQL connectivity/schema and performs a random short-lived private-bucket put/get/delete canary without printing credentials. It does not verify public-access policy, encryption, backups or restore; check those independently before production.
+- No live database or object bucket is provisioned by this repository. Once credentials are configured in the server environment, run `python managed_storage_preflight.py` from this directory. It performs read-only PostgreSQL connectivity/schema checks and a random short-lived private-bucket put/get/delete canary without printing credentials. It does not verify public-access policy, encryption, backups or restore; check those independently before production.
 
 ### MobSF server configuration
 The trusted backend composition factory is `mobsf_config.py`:
