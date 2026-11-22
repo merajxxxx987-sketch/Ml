@@ -3,3 +3,4 @@ export * from "./orchestrator";
 export * from "./commands";
 export * from "./provider-contract";
 export * from "./agent-playbooks";
+export * from "./gateway-client";
