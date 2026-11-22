@@ -819,41 +819,25 @@ class AgentGatewayTests(unittest.TestCase):
         self.assertEqual(denied.status_code, 401)
         app._PROVIDER_RATE_LIMITS.clear()
 
-    def test_agent_run_automatically_dispatches_only_allowlisted_tool_calls(self):
-        import asyncio
-        import uuid
-
+    def test_agent_run_rejects_model_generated_workspace_paths(self):
         responses = [
-            {"provider": "gemini", "model": "test-model", "text": json.dumps({
+            {"text": json.dumps({
                 "type": "tool_call", "operation": "apk.inspect", "inputPath": "uploads/test.apk"
-            }), "finishReason": "stop", "usage": {}},
-            {"provider": "gemini", "model": "test-model", "text": json.dumps({
-                "type": "final", "text": "APK inspection completed."
-            }), "finishReason": "stop", "usage": {}},
+            })},
         ]
         async def fake_call(config, prompt, request):
             self.assertIn("TOOL EXECUTION PROTOCOL", prompt)
             return responses.pop(0)
-
-        async def fake_dispatch(playbooks, agent_id, operation, job_id, input_path):
-            self.assertEqual((agent_id, operation, input_path), ("atlas", "apk.inspect", "uploads/test.apk"))
-            uuid.UUID(job_id)
-            return {"agentId": agent_id, "operation": operation, "jobId": job_id,
-                    "status": "completed", "result": {"summary": "Manifest checked"}}
-
         with patch.dict(os.environ, {"UAA_FREE_ONLY": "false", "GEMINI_API_KEY": "server-test-key",
                                      "GEMINI_MODEL": "test-model"}):
             with patch.object(app, "_call_provider", new=AsyncMock(side_effect=fake_call)):
-                with patch.object(app.tool_dispatcher, "dispatch", new=AsyncMock(side_effect=fake_dispatch)) as dispatch:
-                    response = self.client.post(
-                        "/v1/agents/atlas/run", headers=self.headers(),
-                        json={"taskId": "task-tool-loop", "messages": [{"role": "user", "content": "Inspect this APK"}]},
-                    )
-        self.assertEqual(response.status_code, 200, response.text)
-        self.assertEqual(response.json()["text"], "APK inspection completed.")
-        self.assertEqual(len(response.json()["toolCalls"]), 1)
-        self.assertEqual(response.json()["toolCalls"][0]["status"], "completed")
-        dispatch.assert_awaited_once()
+                response = self.client.post(
+                    "/v1/agents/atlas/run", headers=self.headers(),
+                    json={"taskId": "task-tool-path-rejected",
+                          "messages": [{"role": "user", "content": "Inspect this APK"}]},
+                )
+        self.assertEqual(response.status_code, 502)
+        self.assertIn("provider configuration", response.json()["detail"])
 
 
     def test_agent_prompt_exposes_tool_scope_without_claiming_tool_execution(self):
