@@ -156,6 +156,11 @@ class ArtifactStore:
             return Artifact(artifact_id, actor_id, workspace_id, kind, display_name,
                             size, digest.hexdigest(), "quarantined", created)
         except (zipfile.BadZipFile, OSError) as exc:
+            if stored:
+                try:
+                    final_path.unlink(missing_ok=True)
+                except OSError:
+                    pass
             raise ArtifactError("artifact validation or storage failed") from exc
         except Exception:
             if stored:
