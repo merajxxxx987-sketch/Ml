@@ -32,3 +32,11 @@ The future gateway must verify a real signed user session (issuer, audience, sig
 - Disposable per-job container/VM, deny-by-default egress, enforced CPU/RAM/disk/time quotas and operational monitoring.
 
 Keep the app gateway disabled until identity and authorization are configured. Rebuild, edits, install, signing, device control, release, deployment, deletion and outbound network operations require separate server-side owner approval.
+
+
+## Artifact lifecycle and retention
+- New artifacts receive a configurable expiry timestamp (30 days by default); the database migration adds the expiry column to existing installations.
+- Trusted owners can revoke an artifact within their actor + workspace scope. Revocation marks a durable `deleted` tombstone and removes any active scan lease before unlinking the private object.
+- A trusted scheduler can call `purge_expired(now=..., limit=...)` in bounded batches. It also retries file cleanup for tombstones left behind by an interrupted filesystem unlink.
+- Worker access is denied immediately after revocation. Tombstone metadata remains for audit correlation; this is not a promise of forensic/physical erasure on SSD, snapshots or backups.
+- No scheduler, API endpoint or user-facing deletion screen is enabled yet; deployment must schedule the method from trusted backend code and separately audit the action.
