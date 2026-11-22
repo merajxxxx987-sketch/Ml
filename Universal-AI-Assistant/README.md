@@ -7,7 +7,7 @@ Standalone Android-first assistant with nine coordinated specialist agents. This
 - AI Coding: Atlas (Admin/Lead), Pixel, Forge, Sentinel, Skeptic
 
 ## Implemented foundation
-- Expo / React Native workspace with Home, Team, Tasks, Admin and a Developer Tool Library screen.
+- Expo / React Native workspace with Home, Team, Tasks, Admin and a Developer Tool Library screen; the Team tab now has a signed-session specialist chat for all nine agents and can bind a selected approved artifact to the request.
 - Curated tool catalog for JADX, APKTool, Android SDK/Gradle, ADB/Logcat, MobSF, Semgrep, Gitleaks, Trivy, Git, Python, Node.js, JDK and Maestro; catalog entries are not proof of installation or execution.
 - Internal Python/FastAPI tool-worker foundation with authenticated probes, APK metadata inspection, and typed JADX/APKTool operations.
 - Separate Android SDK/Gradle, reverse-engineering and security-scanner Docker image definitions; specialist images have not yet been built or deployed.
@@ -24,7 +24,7 @@ Standalone Android-first assistant with nine coordinated specialist agents. This
 - Mobile-safe gateway client contract requiring a short-lived signed session; it never accepts or ships provider keys.
 - Owner-reviewed GitHub source changes: proposals are stored privately for 24 hours, shown in the Tools tab for preview, and require an explicit owner approval before a fixed-feature-branch commit; stale file changes fail closed.
 - Remote orchestration adapter that runs assigned agents through the gateway and sends completed results to a distinct Skeptic reviewer when independent review is required.
-- Model tool calls are pathless: the gateway binds them to a signed owner's exact scanner-approved artifact, verifies the agent playbook allowlist, creates idempotent durable broker jobs, and returns only bounded structured results. The old direct worker dispatch endpoint is retired; cancellation now marks the broker job for the private consumer to relay.
+- Model tool calls are pathless: the gateway binds them to a signed owner's exact scanner-approved artifact, verifies the agent playbook allowlist, creates idempotent durable broker jobs, and returns only bounded structured results. The old direct worker dispatch endpoint is retired; cancellation now marks the broker job for the private consumer to relay. Live Gemini and OpenAI-compatible provider adapters are implemented with bounded responses, no redirects/proxy inheritance, and provider-supplied rate-limit reset parsing.
 - Regression tests for command routing, all nine agents, orchestration/review lifecycle, gateway authentication, provider routing and security policy.
 - GitHub Actions checks for agent-core tests, mobile TypeScript and Android JavaScript bundle export.
 
