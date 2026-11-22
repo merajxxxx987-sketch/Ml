@@ -1,7 +1,4 @@
-const path = require("path");
 const { getDefaultConfig } = require("expo/metro-config");
 
-const config = getDefaultConfig(__dirname);
-config.watchFolders = [path.resolve(__dirname, "../../packages")];
-
-module.exports = config;
+// Expo SDK 54 detects npm workspaces and configures monorepo resolution automatically.
+module.exports = getDefaultConfig(__dirname);
