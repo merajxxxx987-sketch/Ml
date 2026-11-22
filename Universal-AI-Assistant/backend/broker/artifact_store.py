@@ -401,23 +401,33 @@ class ArtifactStore:
         if path.parent != self.root or path.is_symlink():
             raise ArtifactError("artifact storage path is invalid")
         path.unlink(missing_ok=True)
+        # Clear the private object key only after unlink succeeds. If the process
+        # crashes first, the tombstone retains the key so the scheduler can retry.
+        with self._connect() as db:
+            db.execute("UPDATE artifacts SET storage_key='' WHERE artifact_id=? AND status='deleted'",
+                       (artifact_id,))
         return was_active
 
     def purge_expired(self, *, now: datetime | None = None,
                       limit: int = 100) -> list[str]:
-        """Expire artifacts in bounded batches; callers must run this from a trusted scheduler."""
+        """Expire artifacts in bounded batches; invoke only from a trusted scheduler."""
         if not 1 <= limit <= 1000:
             raise ValueError("purge limit must be between 1 and 1000")
         cutoff = (now or datetime.now(timezone.utc)).astimezone(timezone.utc).isoformat()
         with self._connect() as db:
+            # A blank storage_key means the object was already unlinked. Keeping
+            # tombstone metadata must not make it reappear in every future batch.
             rows = db.execute("""
                 SELECT artifact_id, storage_key FROM artifacts
-                WHERE status = 'deleted' OR (expires_at != '' AND expires_at <= ?)
+                WHERE storage_key != '' AND (
+                    status = 'deleted' OR (expires_at != '' AND expires_at <= ?)
+                )
                 ORDER BY expires_at, artifact_id LIMIT ?
             """, (cutoff, limit)).fetchall()
             for row in rows:
-                current = db.execute("SELECT actor_id, workspace_id, status FROM artifacts WHERE artifact_id=?",
-                                     (row["artifact_id"],)).fetchone()
+                current = db.execute(
+                    "SELECT actor_id, workspace_id, status FROM artifacts WHERE artifact_id=?",
+                    (row["artifact_id"],)).fetchone()
                 if current["status"] != "deleted":
                     db.execute("UPDATE artifacts SET status='deleted' WHERE artifact_id=?",
                                (row["artifact_id"],))
@@ -433,6 +443,12 @@ class ArtifactStore:
             if path.parent != self.root or path.is_symlink():
                 raise ArtifactError("artifact storage path is invalid")
             path.unlink(missing_ok=True)
+            # Idempotent crash recovery: missing files are successful unlinks;
+            # only then clear the key so completed tombstones leave the queue.
+            with self._connect() as db:
+                db.execute(
+                    "UPDATE artifacts SET storage_key='' WHERE artifact_id=? AND status='deleted' AND storage_key=?",
+                    (row["artifact_id"], row["storage_key"]))
             deleted.append(row["artifact_id"])
         return deleted
 
