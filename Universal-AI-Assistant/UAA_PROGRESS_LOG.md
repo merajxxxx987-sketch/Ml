@@ -159,3 +159,11 @@
 - Boundary: this connects durable queue creation and owner lifecycle APIs, but not a live scanner service or worker polling/dispatch loop. Scanner approval must come from the trusted ArtifactStore attestation path; the gateway never fabricates approval. No job has been deployed or executed by a live worker.
 - CI runner allocation must be checked; this code is not marked tested until workflow steps actually run.
 - Estimated overall project progress: approximately 47%.
+
+
+## Verification after durable broker integration — 2026-11-22
+- Latest CI runs triggered by broker integration: Tool Worker run 45035436208 and Agent Core run 45035436250 both ended in failure before any job steps were assigned (steps=null for every job). This is consistent with the known GitHub runner-allocation failure; it is not evidence that tests passed or that a test assertion failed.
+- Static source review confirms the gateway imports JobStore from the broker module, the gateway Dockerfile copies both job_store.py and audit_log.py, and the new API derives actor/workspace exclusively from the signed owner session.
+- The gateway integration tests are committed but remain unexecuted. Do not mark this change CI-tested until a runner executes the workflow steps.
+- New UAA_JOB_DB_PATH=/data/uaa-jobs.sqlite3 setting is documented in the gateway .env.example; deployment must mount a persistent private volume or configure managed PostgreSQL.
+- Overall estimate approximately 47%. Scanner engine orchestration, worker dispatch/polling and artifact staging remain the next blocking implementation items; no live execution or deployment is claimed.
