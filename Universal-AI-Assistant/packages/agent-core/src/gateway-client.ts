@@ -1,6 +1,5 @@
 import type { AgentId } from "./team.ts";
 import type { ProviderId } from "./provider-contract.ts";
-import * as Passkeys from "react-native-passkeys";
 
 export interface AgentGatewaySession {
   /** Private HTTPS gateway URL supplied by trusted app configuration. */
@@ -160,6 +159,7 @@ export async function fetchOwnerPasskeyStatus(session: AgentGatewaySession): Pro
   return requestJson<OwnerPasskeyStatus>(session, "/v1/admin/passkeys/status", { method: "GET" });
 }
 export async function registerOwnerPasskey(session: AgentGatewaySession): Promise<OwnerPasskeyStatus> {
+  const Passkeys = await import("react-native-passkeys");
   if (!Passkeys.isSupported()) throw new Error("This device does not currently support the native passkey service.");
   const start = await requestJson<PasskeyOptionsResponse>(session, "/v1/admin/passkeys/registration/options", { method: "POST", body: "{}" });
   const credential = await Passkeys.create(start.options as Parameters<typeof Passkeys.create>[0]);
@@ -171,6 +171,7 @@ export async function registerOwnerPasskey(session: AgentGatewaySession): Promis
   return result;
 }
 export async function authenticateOwnerWithPasskey(baseUrl: string): Promise<OwnerUnlockResult> {
+  const Passkeys = await import("react-native-passkeys");
   if (!Passkeys.isSupported()) throw new Error("This device does not currently support the native passkey service.");
   const start = await publicPasskeyRequest<PasskeyOptionsResponse>(baseUrl, "/v1/admin/passkeys/authentication/options");
   const credential = await Passkeys.get(start.options as Parameters<typeof Passkeys.get>[0]);
