@@ -11,6 +11,8 @@ from dataclasses import dataclass
 
 from fastapi import HTTPException
 
+import session_store
+
 
 _ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:@/-]{0,127}$")
 
@@ -69,6 +71,12 @@ def verify_session_token(token: str, *, now: int | None = None) -> SessionPrinci
             raise ValueError("Missing identity scope")
         if role != "owner" or subject != "owner" or workspace != "personal":
             raise ValueError("Only the single owner identity is accepted")
+        try:
+            active = session_store.is_session_active(token_id, issued, exp, now=current)
+        except Exception as error:
+            raise HTTPException(status_code=503, detail="Owner session registry is unavailable.") from error
+        if not active:
+            raise ValueError("Owner session is unknown or revoked")
         return SessionPrincipal(subject, workspace, role, token_id)
     except HTTPException:
         raise
@@ -101,4 +109,6 @@ def issue_owner_session(*, now: int | None = None, lifetime_seconds: int = 3600)
     payload = encode(claims)
     signing_input = f"{header}.{payload}".encode("ascii")
     signature = hmac.new(secret.encode("utf-8"), signing_input, hashlib.sha256).digest()
-    return f"{header}.{payload}." + base64.urlsafe_b64encode(signature).decode("ascii").rstrip("=")
+    token = f"{header}.{payload}." + base64.urlsafe_b64encode(signature).decode("ascii").rstrip("=")
+    session_store.register_session(claims["jti"], claims["iat"], claims["exp"])
+    return token
