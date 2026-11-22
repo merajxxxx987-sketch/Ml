@@ -32,7 +32,7 @@ export async function unlockOwner(baseUrl: string, command: string): Promise<Own
   if (parsed.username || parsed.password || parsed.search || parsed.hash) {
     throw new Error("The agent gateway URL contains unsupported components.");
   }
-  const response = await fetch(baseUrl.replace(/\\/+$/, "") + "/v1/admin/unlock", {
+  const response = await fetch(baseUrl.replace(/\/+$/, "") + "/v1/admin/unlock", {
     method: "POST",
     headers: { Accept: "application/json", "Content-Type": "application/json" },
     body: JSON.stringify({ command })
