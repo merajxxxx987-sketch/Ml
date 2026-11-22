@@ -9,6 +9,11 @@ on:
       - "Universal-AI-Assistant/**"
       - ".github/workflows/universal-ai-assistant.yml"
   workflow_dispatch:
+# Avoid spending runners on superseded commits from the same PR/branch.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.head.ref || github.ref }}
+  cancel-in-progress: true
+
 jobs:
   mobile-typecheck:
     runs-on: ubuntu-latest
