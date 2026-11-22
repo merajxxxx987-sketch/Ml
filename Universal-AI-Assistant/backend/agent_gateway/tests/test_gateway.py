@@ -85,6 +85,76 @@ class AgentGatewayTests(unittest.TestCase):
             self.assertEqual(deleted.status_code, 200)
             self.assertTrue(deleted.json()["deleted"])
 
+    def test_broker_job_requires_approved_owned_artifact_and_is_idempotent(self):
+        import zipfile
+        from io import BytesIO
+        secret = "owner-session-signing-secret-at-least-32-bytes"
+        token = self.make_session(secret)
+        archive = BytesIO()
+        with zipfile.ZipFile(archive, "w") as output:
+            output.writestr("AndroidManifest.xml", b"manifest")
+        payload = archive.getvalue()
+        with patch.dict(os.environ, {
+            "UAA_SESSION_SIGNING_SECRET": secret,
+            "UAA_ARTIFACT_ROOT": self.temp.name + "/broker-artifacts",
+            "UAA_ARTIFACT_DB_PATH": self.temp.name + "/broker-artifacts.sqlite3",
+            "UAA_JOB_DB_PATH": self.temp.name + "/broker-jobs.sqlite3",
+        }, clear=False):
+            headers = {"Authorization": "Bearer " + token, "Content-Type": "application/octet-stream"}
+            uploaded = self.client.post("/v1/admin/artifacts?kind=apk&filename=sample.apk",
+                                        content=payload, headers=headers)
+            self.assertEqual(uploaded.status_code, 200, uploaded.text)
+            artifact_id = uploaded.json()["artifactId"]
+            job_url = f"/v1/admin/artifacts/{artifact_id}/jobs"
+            job_body = {"operation": "apk.inspect", "idempotencyKey": "request-1"}
+            blocked = self.client.post(job_url, json=job_body, headers=headers)
+            self.assertEqual(blocked.status_code, 409)
+            from artifact_store import ArtifactStore
+            store = ArtifactStore(self.temp.name + "/broker-artifacts",
+                                  self.temp.name + "/broker-artifacts.sqlite3")
+            item = store.get_metadata(artifact_id=artifact_id, actor_id="owner", workspace_id="personal")
+            lease = store.begin_scan(artifact_id=artifact_id, scan_job_id="trusted-test-scan")
+            store.finish_scan(artifact_id=artifact_id, scan_job_id="trusted-test-scan",
+                              token=lease.token, scanned_sha256=item.sha256, result="approved",
+                              scanner_engine="test-fixture", scanner_version="1.0")
+            created = self.client.post(job_url, json=job_body, headers=headers)
+            repeated = self.client.post(job_url, json=job_body, headers=headers)
+            self.assertEqual(created.status_code, 200, created.text)
+            self.assertEqual(repeated.status_code, 200, repeated.text)
+            self.assertEqual(created.json()["jobId"], repeated.json()["jobId"])
+            self.assertEqual(created.json()["status"], "queued")
+            job_id = created.json()["jobId"]
+            fetched = self.client.get("/v1/admin/jobs/" + job_id, headers=headers)
+            self.assertEqual(fetched.status_code, 200)
+            self.assertEqual(fetched.json()["inputSha256"], item.sha256)
+            cancelled = self.client.post("/v1/admin/jobs/" + job_id + "/cancel", headers=headers)
+            self.assertEqual(cancelled.status_code, 200)
+            self.assertEqual(cancelled.json()["status"], "cancelled")
+
+    def test_broker_job_rejects_wrong_artifact_kind(self):
+        import zipfile
+        from io import BytesIO
+        secret = "owner-session-signing-secret-at-least-32-bytes"
+        token = self.make_session(secret)
+        archive = BytesIO()
+        with zipfile.ZipFile(archive, "w") as output:
+            output.writestr("readme.txt", b"source")
+        with patch.dict(os.environ, {
+            "UAA_SESSION_SIGNING_SECRET": secret,
+            "UAA_ARTIFACT_ROOT": self.temp.name + "/source-artifacts",
+            "UAA_ARTIFACT_DB_PATH": self.temp.name + "/source-artifacts.sqlite3",
+            "UAA_JOB_DB_PATH": self.temp.name + "/source-jobs.sqlite3",
+        }, clear=False):
+            headers = {"Authorization": "Bearer " + token, "Content-Type": "application/octet-stream"}
+            uploaded = self.client.post("/v1/admin/artifacts?kind=source_archive&filename=source.zip",
+                                        content=archive.getvalue(), headers=headers)
+            self.assertEqual(uploaded.status_code, 200, uploaded.text)
+            wrong_kind = self.client.post(
+                f"/v1/admin/artifacts/{uploaded.json()['artifactId']}/jobs",
+                json={"operation": "apk.inspect", "idempotencyKey": "wrong-kind"},
+                headers=headers)
+            self.assertEqual(wrong_kind.status_code, 422)
+
     def test_quarantine_upload_rejects_invalid_container_and_oversize(self):
         secret = "owner-session-signing-secret-at-least-32-bytes"
         token = self.make_session(secret)
