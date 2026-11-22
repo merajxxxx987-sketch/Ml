@@ -6,6 +6,7 @@ signature, expiry and revocation. Never construct it from request JSON/headers.
 """
 from __future__ import annotations
 
+import os
 import sqlite3
 from contextlib import contextmanager
 from dataclasses import dataclass
@@ -92,6 +93,7 @@ class WorkspaceACL:
                 )
             """)
             db.execute("CREATE INDEX IF NOT EXISTS workspace_members_subject_idx ON workspace_members(subject_id, workspace_id)")
+        os.chmod(self.database, 0o600)
 
     def _connect(self):
         db = sqlite3.connect(self.database, timeout=10, isolation_level="IMMEDIATE")
