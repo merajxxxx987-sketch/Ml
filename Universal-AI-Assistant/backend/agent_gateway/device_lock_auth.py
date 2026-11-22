@@ -282,6 +282,8 @@ def list_devices() -> dict:
              "lastUsedAt": row["last_used_at"], "revoked": row["revoked_at"] is not None}
             for row in rows
         ], "maximumDevices": _MAX_DEVICES}
+    finally:
+        db.close()
 
 
 def revoke_device(device_id: str) -> dict:
