@@ -1,7 +1,7 @@
 # Android SDK worker image. The upstream command-line-tools archive hash is mandatory.
 FROM python:3.12-slim-bookworm
 
-ARG ANDROID_CMDLINE_TOOLS_SHA256
+ARG ANDROID_CMDLINE_TOOLS_SHA256=2d2d50857e4eb553af5a6dc3ad507a17adf43d115264b1afc116f95c92e5e258
 ARG ANDROID_API_LEVEL=35
 ARG ANDROID_BUILD_TOOLS=35.0.0
 ARG GRADLE_VERSION=9.9.2
