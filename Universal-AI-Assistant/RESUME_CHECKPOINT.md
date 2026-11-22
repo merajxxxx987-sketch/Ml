@@ -748,3 +748,11 @@ This section is the authoritative handoff point. If the user opens a new chat/ta
 - Neon Free: current official docs state 1 GB Postgres storage/project, 100 compute-hours/project/month, 5 GB public network transfer, 5-minute scale-to-zero; Neon Object Storage includes 5 GB/project and is S3-compatible. See https://neon.com/docs/introduction/plans and https://neon.com/blog/neon-backend-is-ga.
 - This is only a candidate, not a deployment. All SQLite-backed session/device/proposal/broker/audit stores need a tested durable database adapter/migration; artifact files need private object storage; Render Free cannot run the long-lived worker service. Do not deploy the existing gateway unchanged.
 - A Render-provided HTTPS hostname may be sufficient; custom DuckDNS use is optional and DNS verification remains pending. Do not ask for the DuckDNS token.
+
+
+## Latest CI verification — 2026-11-22 10:04 UTC
+- Latest code commit: c590cb04b75ffb4396634576e9b408f347de9e99.
+- Agent Core run 45010295578: unit-tests SUCCESS; gateway-tests SUCCESS, including device-lock, session registry/revocation, worker bridge and route tests; gateway Docker image build SUCCESS; gateway liveness smoke test SUCCESS. Mobile typecheck SUCCESS; Android JS export SUCCESS; Expo native prebuild SUCCESS; Gradle assembleDebug was still running at last poll. No APK artifact is confirmed yet.
+- Tool Worker run 45010295576: worker-tests SUCCESS; broker-tests SUCCESS; Android SDK image SUCCESS; JADX/APKTool image SUCCESS; security scanner image SUCCESS; MobSF compose validation SUCCESS. These are CI test/image-build results only; no live worker host is deployed.
+- The previous gateway run 45010160245 failed because a test fixture JTI began with a value rejected by the original overly strict session-ID validator. Validator now accepts the base64url alphabet and production-length identifiers; test fixture is 24 characters. The latest gateway run passed.
+- If resuming in another tab, first check whether run 45010295578 finished and whether it uploaded a debug APK. Then update this checkpoint before further coding.
