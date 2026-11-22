@@ -1,0 +1,45 @@
+from __future__ import annotations
+
+import os
+import tempfile
+import unittest
+from unittest.mock import patch
+
+import tool_audit
+
+
+class ToolAuditTests(unittest.TestCase):
+    def test_persists_safe_events_and_lists_by_task(self):
+        with tempfile.TemporaryDirectory() as directory, patch.dict(os.environ, {
+            "UAA_TOOL_AUDIT_DB_PATH": os.path.join(directory, "audit.sqlite3"),
+            "UAA_DATABASE_URL": "",
+        }):
+            job = "12345678-1234-1234-1234-123456789012"
+            tool_audit.record_event("task_1", "atlas", "tool.completed", operation="apk.inspect",
+                                    job_id=job, status="completed",
+                                    metadata={"provider": "gemini", "secret": "must-not-persist"}, now=100)
+            rows = tool_audit.list_events(limit=10, task_id="task_1")
+            self.assertEqual(len(rows), 1)
+            self.assertEqual(rows[0]["jobId"], job)
+            self.assertEqual(rows[0]["metadata"], {"provider": "gemini"})
+            self.assertNotIn("secret", rows[0]["metadata"])
+
+    def test_rejects_invalid_event_and_bad_job_id(self):
+        with self.assertRaises(ValueError):
+            tool_audit.record_event("task", "atlas", "shell.executed")
+        with self.assertRaises(ValueError):
+            tool_audit.record_event("task", "atlas", "tool.completed", operation="apk.inspect", job_id="not-a-uuid")
+
+    def test_retention_prunes_old_events(self):
+        with tempfile.TemporaryDirectory() as directory, patch.dict(os.environ, {
+            "UAA_TOOL_AUDIT_DB_PATH": os.path.join(directory, "audit.sqlite3"),
+            "UAA_DATABASE_URL": "",
+        }):
+            tool_audit.record_event("task", "atlas", "task.started", now=1)
+            tool_audit.record_event("task", "atlas", "task.completed", now=31 * 86400)
+            self.assertEqual(len(tool_audit.list_events()), 1)
+            self.assertEqual(tool_audit.list_events()[0]["eventType"], "task.completed")
+
+
+if __name__ == "__main__":
+    unittest.main()
