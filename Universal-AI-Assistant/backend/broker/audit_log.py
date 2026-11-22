@@ -13,8 +13,9 @@ from typing import Any, Iterator
 GENESIS = "0" * 64
 _ALLOWED_EVENTS = {
     "artifact.ingested", "artifact.scan_started", "artifact.approved",
-    "artifact.rejected", "artifact.deleted", "job.created", "job.leased",
-    "job.started", "job.succeeded", "job.failed", "job.cancelled",
+    "artifact.rejected", "artifact.deleted", "artifact.expired", "artifact.purged",
+    "job.created", "job.leased", "job.started", "job.succeeded", "job.failed",
+    "job.cancelled", "job.lease_expired",
     "owner.approval.granted", "owner.approval.denied",
 }
 
@@ -26,37 +27,41 @@ class AuditIntegrityError(RuntimeError):
 class AuditLog:
     """Append-only SQLite log; triggers prevent ordinary UPDATE/DELETE mutation."""
 
+    @staticmethod
+    def ensure_schema(db: sqlite3.Connection) -> None:
+        db.execute("""
+            CREATE TABLE IF NOT EXISTS audit_events (
+                sequence INTEGER PRIMARY KEY AUTOINCREMENT,
+                event_id TEXT NOT NULL UNIQUE,
+                occurred_at TEXT NOT NULL,
+                event_type TEXT NOT NULL,
+                actor_id TEXT NOT NULL,
+                workspace_id TEXT NOT NULL,
+                resource_id TEXT,
+                details_json TEXT NOT NULL,
+                previous_hash TEXT NOT NULL,
+                event_hash TEXT NOT NULL UNIQUE
+            )
+        """)
+        db.execute("""
+            CREATE TRIGGER IF NOT EXISTS audit_events_no_update
+            BEFORE UPDATE ON audit_events BEGIN
+                SELECT RAISE(ABORT, 'audit events are append-only');
+            END
+        """)
+        db.execute("""
+            CREATE TRIGGER IF NOT EXISTS audit_events_no_delete
+            BEFORE DELETE ON audit_events BEGIN
+                SELECT RAISE(ABORT, 'audit events are append-only');
+            END
+        """)
+
     def __init__(self, database: str | Path):
         self.database = str(database)
         if self.database != ":memory:":
             Path(self.database).parent.mkdir(parents=True, exist_ok=True)
         with self._connect() as db:
-            db.execute("""
-                CREATE TABLE IF NOT EXISTS audit_events (
-                    sequence INTEGER PRIMARY KEY AUTOINCREMENT,
-                    event_id TEXT NOT NULL UNIQUE,
-                    occurred_at TEXT NOT NULL,
-                    event_type TEXT NOT NULL,
-                    actor_id TEXT NOT NULL,
-                    workspace_id TEXT NOT NULL,
-                    resource_id TEXT,
-                    details_json TEXT NOT NULL,
-                    previous_hash TEXT NOT NULL,
-                    event_hash TEXT NOT NULL UNIQUE
-                )
-            """)
-            db.execute("""
-                CREATE TRIGGER IF NOT EXISTS audit_events_no_update
-                BEFORE UPDATE ON audit_events BEGIN
-                    SELECT RAISE(ABORT, 'audit events are append-only');
-                END
-            """)
-            db.execute("""
-                CREATE TRIGGER IF NOT EXISTS audit_events_no_delete
-                BEFORE DELETE ON audit_events BEGIN
-                    SELECT RAISE(ABORT, 'audit events are append-only');
-                END
-            """)
+            self.ensure_schema(db)
         if self.database != ":memory:":
             Path(self.database).chmod(0o600)
 
@@ -78,9 +83,11 @@ class AuditLog:
         return json.dumps(value, sort_keys=True, separators=(",", ":"),
                           ensure_ascii=False, allow_nan=False)
 
-    def append(self, *, event_type: str, actor_id: str, workspace_id: str,
-               resource_id: str | None = None,
-               details: dict[str, Any] | None = None) -> dict[str, Any]:
+    @classmethod
+    def append_in_transaction(cls, db: sqlite3.Connection, *, event_type: str,
+                              actor_id: str, workspace_id: str,
+                              resource_id: str | None = None,
+                              details: dict[str, Any] | None = None) -> dict[str, Any]:
         if event_type not in _ALLOWED_EVENTS:
             raise ValueError("event type is not allowlisted")
         if not all(isinstance(v, str) and v.strip() and len(v) <= 256
@@ -92,30 +99,37 @@ class AuditLog:
             details = {}
         if not isinstance(details, dict):
             raise ValueError("event details must be an object")
-        details_json = self._canonical(details)
+        details_json = cls._canonical(details)
         if len(details_json.encode("utf-8")) > 16 * 1024:
             raise ValueError("audit details exceed 16 KiB")
         occurred = datetime.now(timezone.utc).isoformat()
         event_id = str(uuid.uuid4())
+        previous = db.execute(
+            "SELECT event_hash FROM audit_events ORDER BY sequence DESC LIMIT 1"
+        ).fetchone()
+        previous_hash = previous["event_hash"] if previous else GENESIS
+        payload = {
+            "event_id": event_id, "occurred_at": occurred,
+            "event_type": event_type, "actor_id": actor_id,
+            "workspace_id": workspace_id, "resource_id": resource_id,
+            "details_json": details_json, "previous_hash": previous_hash,
+        }
+        event_hash = hashlib.sha256(cls._canonical(payload).encode("utf-8")).hexdigest()
+        db.execute("""
+            INSERT INTO audit_events(event_id, occurred_at, event_type, actor_id,
+                workspace_id, resource_id, details_json, previous_hash, event_hash)
+            VALUES(?,?,?,?,?,?,?,?,?)
+        """, (event_id, occurred, event_type, actor_id, workspace_id,
+              resource_id, details_json, previous_hash, event_hash))
+        return {**payload, "event_hash": event_hash}
+
+    def append(self, *, event_type: str, actor_id: str, workspace_id: str,
+               resource_id: str | None = None,
+               details: dict[str, Any] | None = None) -> dict[str, Any]:
         with self._connect() as db:
-            previous = db.execute(
-                "SELECT event_hash FROM audit_events ORDER BY sequence DESC LIMIT 1"
-            ).fetchone()
-            previous_hash = previous["event_hash"] if previous else GENESIS
-            payload = {
-                "event_id": event_id, "occurred_at": occurred,
-                "event_type": event_type, "actor_id": actor_id,
-                "workspace_id": workspace_id, "resource_id": resource_id,
-                "details_json": details_json, "previous_hash": previous_hash,
-            }
-            event_hash = hashlib.sha256(self._canonical(payload).encode("utf-8")).hexdigest()
-            db.execute("""
-                INSERT INTO audit_events(event_id, occurred_at, event_type, actor_id,
-                    workspace_id, resource_id, details_json, previous_hash, event_hash)
-                VALUES(?,?,?,?,?,?,?,?,?)
-            """, (event_id, occurred, event_type, actor_id, workspace_id,
-                  resource_id, details_json, previous_hash, event_hash))
-            return {**payload, "event_hash": event_hash}
+            return self.append_in_transaction(
+                db, event_type=event_type, actor_id=actor_id,
+                workspace_id=workspace_id, resource_id=resource_id, details=details)
 
     def list_events(self, *, actor_id: str, workspace_id: str,
                     after_sequence: int = 0, limit: int = 100) -> list[dict[str, Any]]:
