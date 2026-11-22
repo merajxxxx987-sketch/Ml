@@ -35,6 +35,7 @@ MAX_SCAN_FINDINGS = 200
 MAX_PROCESS_MEMORY_BYTES = int(os.getenv("MAX_PROCESS_MEMORY_BYTES", str(4 * 1024 * 1024 * 1024)))
 MAX_PROCESS_FILE_BYTES = int(os.getenv("MAX_PROCESS_FILE_BYTES", str(256 * 1024 * 1024)))
 _ACTIVE_PROCESSES: dict[str, subprocess.Popen] = {}
+_CANCELLED_JOBS: set[str] = set()
 _PROCESS_LOCK = threading.Lock()
 
 
@@ -79,6 +80,10 @@ def _run_limited(job_id: uuid.UUID, command: list[str], *, cwd: str, env: dict[s
     deadline = time.monotonic() + MAX_TOOL_SECONDS
     try:
         while process.poll() is None:
+            with _PROCESS_LOCK:
+                cancelled = key in _CANCELLED_JOBS
+            if cancelled:
+                raise HTTPException(status_code=409, detail="Job was cancelled")
             if time.monotonic() >= deadline:
                 _terminate_process(process)
                 raise subprocess.TimeoutExpired(command, MAX_TOOL_SECONDS)
@@ -88,6 +93,7 @@ def _run_limited(job_id: uuid.UUID, command: list[str], *, cwd: str, env: dict[s
         with _PROCESS_LOCK:
             if _ACTIVE_PROCESSES.get(key) is process:
                 _ACTIVE_PROCESSES.pop(key, None)
+            _CANCELLED_JOBS.discard(key)
 
 
 class JobRequest(BaseModel):
@@ -176,6 +182,8 @@ def cancel_running_job(job_id: uuid.UUID) -> dict:
         process = _ACTIVE_PROCESSES.get(str(job_id))
     if process is None:
         return {"job_id": str(job_id), "running": False, "cancelled": False}
+    with _PROCESS_LOCK:
+        _CANCELLED_JOBS.add(str(job_id))
     _terminate_process(process)
     return {"job_id": str(job_id), "running": False, "cancelled": True}
 
