@@ -443,15 +443,17 @@ async def unlock_owner(request: Request, payload: OwnerUnlockRequest) -> dict:
     if not encoded_hash.startswith("$argon2id$"):
         raise HTTPException(status_code=503, detail="Owner unlock is not configured on the private gateway.")
 
-    # Per-process throttle is an additional guard; hosted deployments must also
-    # enforce edge rate limits because multiple workers do not share this memory.
+    # Shared SQLite throttling is atomic across gateway processes that share this DB.
+    # A trusted edge rate limit is still required when deployed behind multiple hosts.
     host = request.client.host if request.client else "unknown"
-    now = time.monotonic()
-    attempts = [stamp for stamp in _UNLOCK_ATTEMPTS.get(host, []) if now - stamp < _UNLOCK_WINDOW_SECONDS]
-    if len(attempts) >= _UNLOCK_MAX_ATTEMPTS:
+    try:
+        allowed = session_store.record_unlock_attempt(
+            host, max_attempts=_UNLOCK_MAX_ATTEMPTS, window_seconds=_UNLOCK_WINDOW_SECONDS
+        )
+    except Exception as error:
+        raise HTTPException(status_code=503, detail="Owner unlock protection is unavailable.") from error
+    if not allowed:
         raise HTTPException(status_code=429, detail="Too many unlock attempts. Try again later.")
-    attempts.append(now)
-    _UNLOCK_ATTEMPTS[host] = attempts
 
     try:
         valid = _PASSWORD_HASHER.verify(encoded_hash, payload.command)
@@ -460,7 +462,7 @@ async def unlock_owner(request: Request, payload: OwnerUnlockRequest) -> dict:
     if not valid:
         raise HTTPException(status_code=401, detail="Owner unlock command was not accepted.")
 
-    _UNLOCK_ATTEMPTS.pop(host, None)
+    session_store.clear_unlock_attempts(host)
     return {"accessToken": issue_owner_session(), "tokenType": "Bearer", "expiresIn": 3600, "role": "owner"}
 
 
