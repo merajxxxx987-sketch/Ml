@@ -12,6 +12,8 @@ import httpx
 from fastapi import Depends, FastAPI, Header, HTTPException
 from pydantic import BaseModel, ConfigDict, Field
 
+from session_auth import SessionPrincipal, verify_session_token
+
 PLAYBOOK_FILE = Path(__file__).resolve().parent.parent.parent / "packages" / "agent-core" / "agent-playbooks.json"
 if not PLAYBOOK_FILE.is_file():
     PLAYBOOK_FILE = Path(__file__).resolve().with_name("agent-playbooks.json")
@@ -65,11 +67,20 @@ def _gateway_token() -> str:
     return token
 
 
-def require_gateway_auth(authorization: str | None = Header(default=None)) -> None:
-    expected = _gateway_token()
+def require_gateway_auth(authorization: str | None = Header(default=None)) -> SessionPrincipal | None:
     supplied = authorization[7:].strip() if authorization and authorization.startswith("Bearer ") else ""
-    if not supplied or not hmac.compare_digest(supplied, expected):
-        raise HTTPException(status_code=401, detail="Valid signed gateway authorization is required.")
+    if not supplied:
+        raise HTTPException(status_code=401, detail="A valid signed user session is required.")
+
+    # Explicitly opt-in compatibility mode for isolated local development only.
+    # Production defaults to signed, expiring, workspace-scoped user sessions.
+    allow_legacy = os.getenv("UAA_ALLOW_LEGACY_GATEWAY_TOKEN", "false").strip().lower() in ("1", "true", "yes")
+    if allow_legacy:
+        expected = os.getenv("UAA_GATEWAY_TOKEN", "")
+        if len(expected) >= 32 and hmac.compare_digest(supplied, expected):
+            return None
+
+    return verify_session_token(supplied)
 
 
 def _provider_config(provider: str) -> dict | None:
