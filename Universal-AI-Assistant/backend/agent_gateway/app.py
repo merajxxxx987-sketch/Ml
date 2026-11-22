@@ -22,6 +22,7 @@ import github_bridge
 import github_proposals
 import passkey_auth
 import device_lock_auth
+import session_store
 
 PLAYBOOK_FILE = Path(__file__).resolve().parent.parent.parent / "packages" / "agent-core" / "agent-playbooks.json"
 if not PLAYBOOK_FILE.is_file():
@@ -460,6 +461,12 @@ async def unlock_owner(request: Request, payload: OwnerUnlockRequest) -> dict:
 
     _UNLOCK_ATTEMPTS.pop(host, None)
     return {"accessToken": issue_owner_session(), "tokenType": "Bearer", "expiresIn": 3600, "role": "owner"}
+
+
+@app.post("/v1/admin/session/logout", dependencies=[Depends(require_owner_session)])
+async def owner_session_logout(principal: SessionPrincipal = Depends(require_owner_session)) -> dict:
+    revoked = session_store.revoke_session(principal.token_id)
+    return {"revoked": revoked}
 
 
 @app.post("/v1/admin/device-lock/registration/challenge", dependencies=[Depends(require_owner_session)])
