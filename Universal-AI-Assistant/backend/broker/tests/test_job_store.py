@@ -2,6 +2,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
+from audit_log import AuditLog
 from job_store import Conflict, JobStore, Unauthorized, _iso, _now
 
 
@@ -123,6 +124,29 @@ class JobStoreTests(unittest.TestCase):
                 job_id=job.job_id, worker_id="worker-a", lease_token=lease.lease_token,
                 result={"payload": "x" * (256 * 1024)},
             )
+
+    def test_job_lifecycle_audit_is_atomic_and_hash_chained(self):
+        job = self.create()
+        lease = self.store.claim_next(worker_id="worker-a")
+        self.store.mark_running(job_id=job.job_id, worker_id="worker-a",
+                                lease_token=lease.lease_token)
+        self.store.complete(job_id=job.job_id, worker_id="worker-a",
+                            lease_token=lease.lease_token, result={"ok": True})
+        audit = AuditLog(self.store.database)
+        events = audit.list_events(actor_id="owner-1", workspace_id="workspace-1")
+        self.assertEqual(
+            [event["event_type"] for event in events],
+            ["job.created", "job.leased", "job.started", "job.succeeded"],
+        )
+        self.assertTrue(audit.verify_chain())
+
+    def test_cancel_event_is_written_in_same_database(self):
+        job = self.create()
+        self.store.cancel(job_id=job.job_id, actor_id="owner-1")
+        audit = AuditLog(self.store.database)
+        events = audit.list_events(actor_id="owner-1", workspace_id="workspace-1")
+        self.assertEqual(events[-1]["event_type"], "job.cancelled")
+        self.assertEqual(events[-1]["resource_id"], job.job_id)
 
 
 if __name__ == "__main__":
