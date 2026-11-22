@@ -16,6 +16,7 @@ from cryptography.hazmat.primitives.asymmetric import ec
 from fastapi.testclient import TestClient
 
 import app
+import session_store
 
 
 def b64(value: bytes) -> str:
@@ -28,6 +29,7 @@ class DeviceLockRouteTests(unittest.TestCase):
         self.secret = "test-device-lock-session-signing-secret-32-bytes"
         self.env = patch.dict(os.environ, {
             "UAA_DEVICE_LOCK_DB_PATH": str(Path(self.temp.name) / "device-lock.sqlite3"),
+            "UAA_SESSION_DB_PATH": str(Path(self.temp.name) / "sessions.sqlite3"),
             "UAA_SESSION_SIGNING_SECRET": self.secret,
             "UAA_SESSION_ISSUER": "uaa-session-issuer",
             "UAA_SESSION_AUDIENCE": "uaa-agent-gateway",
@@ -45,6 +47,7 @@ class DeviceLockRouteTests(unittest.TestCase):
         header, payload = encode({"alg": "HS256", "typ": "JWT"}), encode(claims)
         signing = f"{header}.{payload}"
         signature = b64(hmac.new(self.secret.encode(), signing.encode(), hashlib.sha256).digest())
+        session_store.register_session(claims["jti"], claims["iat"], claims["exp"])
         self.owner_headers = {"Authorization": f"Bearer {signing}.{signature}"}
         self.device_id = "a" * 32
         self.key = ec.generate_private_key(ec.SECP256R1())
