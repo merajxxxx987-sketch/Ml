@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import hmac
 import json
 import os
 import re
@@ -46,7 +47,7 @@ def _verify_source_audit(rows: list[sqlite3.Row]) -> None:
             "details_json": row["details_json"], "previous_hash": row["previous_hash"],
         }
         expected = hashlib.sha256(_canonical(payload).encode("utf-8")).hexdigest()
-        if row["previous_hash"] != previous or not hashlib.compare_digest(row["event_hash"], expected):
+        if row["previous_hash"] != previous or not hmac.compare_digest(row["event_hash"], expected):
             raise RuntimeError(f"source audit chain failed at sequence {row['sequence']}")
         previous = row["event_hash"]
 
@@ -97,6 +98,7 @@ def _migrate_artifacts(source: sqlite3.Connection, store: ArtifactStore,
     if "artifacts" not in _tables(source):
         return 0
     rows = source.execute("SELECT * FROM artifacts ORDER BY created_at, artifact_id").fetchall()
+    columns = {item["name"] for item in source.execute("PRAGMA table_info(artifacts)")}
     copied = 0
     for row in rows:
         deleted = str(row["storage_key"]).startswith("deleted:")
@@ -155,12 +157,13 @@ def _migrate_jobs(source: sqlite3.Connection, apply: bool) -> int:
     rows = source.execute("SELECT * FROM jobs ORDER BY created_at, job_id").fetchall()
     if not apply:
         return len(rows)
+    job_store = JobStore(":memory:")
     columns = ("job_id", "actor_id", "workspace_id", "operation", "artifact_id",
                "input_sha256", "idempotency_key", "status", "attempt", "worker_id",
                "lease_token_hash", "lease_expires_at", "result_json", "error_code",
                "created_at", "updated_at")
     for row in rows:
-        with JobStore(":memory:")._connect() as target:
+        with job_store._connect() as target:
             existing = target.execute("""
                 SELECT job_id, operation, artifact_id, input_sha256 FROM jobs
                 WHERE job_id=? OR (actor_id=? AND workspace_id=? AND idempotency_key=?)
@@ -232,16 +235,23 @@ def migrate(source_db: Path, source_root: Path, source_name: str, apply: bool) -
     try:
         tables = _tables(source)
         audit_count = 0
-        if "audit_events" in tables:
-            audit_count = _migrate_audit(source, source_name, apply)
         artifact_count = 0
         job_count = 0
         if apply:
-            # The constructor provisions target schemas and validates the private bucket config.
+            # Provision all target tables before moving any data.
             scratch = Path(tempfile.mkdtemp(prefix="uaa-migration-scratch-"))
             try:
                 artifact_store = ArtifactStore(scratch, ":memory:")
                 JobStore(":memory:")
+                with artifact_store._connect() as target:
+                    target.execute("""
+                        CREATE TABLE IF NOT EXISTS audit_event_migration_provenance (
+                            event_id TEXT PRIMARY KEY, source_name TEXT NOT NULL,
+                            source_sequence BIGINT NOT NULL, source_event_hash TEXT NOT NULL
+                        )
+                    """)
+                if "audit_events" in tables:
+                    audit_count = _migrate_audit(source, source_name, True)
                 artifact_count = _migrate_artifacts(source, artifact_store, source_root, True)
                 job_count = _migrate_jobs(source, True)
                 with artifact_store._connect() as target:
@@ -258,16 +268,12 @@ def migrate(source_db: Path, source_root: Path, source_name: str, apply: bool) -
                         VALUES(1, NULL, ?) ON CONFLICT(singleton) DO UPDATE
                         SET owner_token=NULL, lease_until=excluded.lease_until
                     """, (datetime.now(timezone.utc).isoformat(),))
-                    target.execute("""
-                        CREATE TABLE IF NOT EXISTS audit_event_migration_provenance (
-                            event_id TEXT PRIMARY KEY, source_name TEXT NOT NULL,
-                            source_sequence BIGINT NOT NULL, source_event_hash TEXT NOT NULL
-                        )
-                    """)
             finally:
                 import shutil
                 shutil.rmtree(scratch, ignore_errors=True)
         else:
+            if "audit_events" in tables:
+                audit_count = _migrate_audit(source, source_name, False)
             artifact_count = len(source.execute("SELECT * FROM artifacts").fetchall()) if "artifacts" in tables else 0
             job_count = len(source.execute("SELECT * FROM jobs").fetchall()) if "jobs" in tables else 0
             if "artifacts" in tables:
