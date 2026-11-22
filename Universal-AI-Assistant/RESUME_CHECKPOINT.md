@@ -466,3 +466,33 @@ This section is the authoritative handoff point. If the user opens a new chat/ta
 - Latest code commit before this documentation-only checkpoint: `3e590ce7097b83f66b32fa572f07d1264b54d0f0`.
 - Latest observed CI for that code commit: Agent Core run `44996945575` (unit tests successful; mobile typecheck in progress at last poll); Tool Worker run `44996945515` (broker tests, MobSF compose validation and reverse-engineering image passed; worker tests, Android SDK and security-scanner image still in progress at last poll). Do not claim full CI green until both runs finish successfully.
 - Current feature branch remains `work/universal-ai-assistant-foundation`; Draft PR #1 remains open and unmerged. Main branch was not changed. Do not merge, deploy, publish a release APK or enable a public gateway without separate explicit approval.
+
+
+## Agent API gateway + workspace integration milestone — 2026-11-22
+
+- Confirmed repository visibility is Private.
+- Added root npm workspace configuration at `package.json`; added `packages/agent-core/package.json` and package `tsconfig.json`. The mobile app now declares `@uaa/agent-core` as a workspace dependency and imports its exported package entry points. Metro is configured to resolve the shared package and root/app node_modules.
+- Removed the duplicate React Native + Expo StatusBar rendering. No unused `.map(([name, role, skills], index)` pattern exists in the current App.tsx; Team data is registry-driven. App icon/splash remain intentionally deferred to the visual-branding/release phase.
+- Moved all nine agent playbooks into one canonical `packages/agent-core/agent-playbooks.json`, consumed by TypeScript and the Python gateway. The mobile Team screen reads from the shared registry rather than maintaining a second hardcoded agent list.
+- Cloud review note #3 was already resolved in `orchestrator.ts`: dependency cycles are rejected and `requireIndependentReview` is enforced; independent reviewer identity cannot match an assignee. Existing regression tests cover these behaviors.
+- Added `backend/agent_gateway`: authenticated private-development FastAPI gateway, server-injected agent system prompts, bounded user/assistant input, provider routing, transient-only fallback, sanitized errors, provider readiness metadata and server-only credentials.
+- Provider adapters in source:
+  - Gemini Interactions API, using `/v1beta/interactions`, stateless `store:false`, and server-injected `system_instruction`.
+  - Qwen OpenAI-compatible Chat Completions with a workspace-specific HTTPS Model Studio endpoint and same-region key.
+  - Groq OpenAI-compatible Chat Completions.
+  - OpenRouter Chat Completions.
+- Added `gateway-client.ts` and `gateway-runner.ts`: signed-session client contract, remote task delegation to the assigned specialist, and optional independent Skeptic review. The reviewer result is parsed strictly and fails closed if invalid.
+- Agent prompts now include recommended tool catalog and each agent's allowed typed worker operations. They explicitly state that tool dispatch is not yet connected; no agent may pretend a tool ran.
+- Added Python gateway tests for auth, no-key fail-closed behavior, nine-agent directory, tool awareness, Qwen endpoint allowlisting, Gemini Interactions request format, Qwen request format, Groq/OpenRouter fixed endpoints, transient fallback and mocked provider responses. Added TypeScript tests for gateway session handling and remote orchestration/review.
+- Important live-connection blockers: no provider API keys have been supplied/configured, no private gateway host has been deployed, no signed per-user session issuer/workspace ACL has been connected, and the mobile app does not yet call the gateway. The shared `UAA_GATEWAY_TOKEN` is strictly for private development/testing; never embed it in the APK. Real provider calls have not been made.
+- Worker tool execution remains disconnected from the gateway. The worker and broker are still separate foundations; disposable per-job isolation, secure identity, upload/ACL, tool dispatch, cancellation relay and audit/result persistence must be completed before agents can run JADX/APKTool/Semgrep/Gitleaks/Trivy or other tools. Scout/Verity web/YouTube connectors are also not wired.
+- Cloud review notes:
+  1. Root npm workspace + agent-core package manifests/config now added.
+  2. App reads registry data; canonical shared playbook JSON is used by mobile and backend.
+  3. Already fixed before this pass: cycles rejected; independent review flag enforced.
+  4. Duplicate StatusBar removed; no unused tuple-destructuring index pattern found.
+  5. Icon/splash deferred until branding/release phase.
+  6. Earlier Phase 0 install/typecheck/Android debug build had passed CI; current workspace/package/gateway changes are being revalidated.
+- Latest observed current-head CI for `79cabcbfe10da9ddfb7ee85c856ac4e8927047a6`: Agent Core run `44999041035` remained pending; Tool Worker run `44999041043` was in progress with broker tests and MobSF compose validation passed, worker tests and image builds still running. Do not mark current-head CI green until both workflows finish successfully.
+- `Admin/` remains urgent-priority routing to Atlas, not authentication. The separate owner-only special-letter + email OTP + approval flow remains planned but unimplemented; login/registration remain paused.
+- Draft PR #1 remains open and unmerged. No release, deployment, public gateway, or main-branch merge was performed.
