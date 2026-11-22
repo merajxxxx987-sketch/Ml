@@ -236,30 +236,77 @@ def _provider_rate_limit_info(provider: str, response: httpx.Response) -> dict:
     checked = datetime.now(timezone.utc)
     retry_at = None
     retry_seconds = None
-    raw = response.headers.get("retry-after", "").strip()
-    if raw:
+
+    def duration(value: object) -> float | None:
+        if not isinstance(value, str):
+            return None
+        raw = value.strip().lower()
+        if raw.endswith("s"):
+            raw = raw[:-1].strip()
         try:
-            seconds = float(raw)
-            if seconds >= 0:
-                retry_seconds = min(seconds, 7 * 24 * 60 * 60)
-                retry_at = checked + timedelta(seconds=retry_seconds)
+            parsed = float(raw)
+            return min(parsed, 7 * 24 * 60 * 60) if parsed >= 0 else None
         except ValueError:
+            return None
+
+    headers = response.headers
+    raw_retry = headers.get("retry-after", "").strip()
+    if raw_retry:
+        retry_seconds = duration(raw_retry)
+        if retry_seconds is None:
             try:
-                parsed = parsedate_to_datetime(raw)
+                parsed = parsedate_to_datetime(raw_retry)
                 if parsed.tzinfo is None:
                     parsed = parsed.replace(tzinfo=timezone.utc)
                 retry_at = parsed.astimezone(timezone.utc)
                 retry_seconds = max(0.0, min((retry_at - checked).total_seconds(), 7 * 24 * 60 * 60))
             except (TypeError, ValueError, OverflowError):
                 pass
+
+    if retry_seconds is None and retry_at is None:
+        # Some providers publish an absolute Unix reset timestamp.
+        raw_epoch = headers.get("x-ratelimit-reset", "").strip()
+        if raw_epoch:
+            try:
+                epoch = float(raw_epoch)
+                if epoch >= 1_000_000_000:
+                    retry_at = datetime.fromtimestamp(epoch, tz=timezone.utc)
+                    retry_seconds = max(0.0, min((retry_at - checked).total_seconds(), 7 * 24 * 60 * 60))
+                else:
+                    retry_seconds = duration(raw_epoch)
+            except (ValueError, OverflowError, OSError):
+                pass
+
+    if retry_seconds is None and retry_at is None:
+        for header in ("x-ratelimit-reset-requests", "x-ratelimit-reset-tokens"):
+            retry_seconds = duration(headers.get(header, ""))
+            if retry_seconds is not None:
+                break
+
+    if retry_seconds is None and retry_at is None:
+        try:
+            payload = response.json()
+            details = payload.get("error", {}).get("details", []) if isinstance(payload, dict) else []
+            if isinstance(details, list):
+                for detail_item in details:
+                    if isinstance(detail_item, dict):
+                        retry_seconds = duration(detail_item.get("retryDelay"))
+                        if retry_seconds is not None:
+                            break
+        except (ValueError, TypeError, AttributeError):
+            pass
+
+    if retry_at is None and retry_seconds is not None:
+        retry_at = checked + timedelta(seconds=retry_seconds)
     return {
         "provider": provider,
         "limited": True,
-        "retryAt": retry_at.isoformat() if retry_at is not None else None,
+        "retryAt": retry_at.astimezone(timezone.utc).isoformat().replace("+00:00", "Z") if retry_at is not None else None,
         "retryAfterSeconds": round(retry_seconds, 3) if retry_seconds is not None else None,
         "resetKnown": retry_at is not None,
-        "checkedAt": checked.isoformat(),
+        "checkedAt": checked.isoformat().replace("+00:00", "Z"),
     }
+
 
 
 async def _call_provider(config: dict, system_prompt: str, request: AgentRunRequest) -> dict:
