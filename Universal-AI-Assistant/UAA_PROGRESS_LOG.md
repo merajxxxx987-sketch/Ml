@@ -175,3 +175,11 @@
 - Added regression tests for valid renewal, token continuity, audit-chain integrity, and rejection of expired lease renewal.
 - Not yet a live worker loop; the next step is trusted scanner composition plus durable broker worker execution/staging. CI and runtime execution remain unverified until runners execute actual steps.
 - Estimated overall progress approximately 49%.
+
+
+## Trusted APK scanner orchestration API — 2026-11-22
+- Added an owner-authenticated artifact scan endpoint for quarantined APKs. It composes the existing MobSF client + ArtifactScannerAdapter and runs off the event loop.
+- Approval requires an operator-installed `MOBSF_VERDICT_POLICY=module:function` callable. The gateway does not infer approval from MobSF score or findings; missing/invalid policy or scanner settings fail closed and keep the artifact quarantined.
+- The gateway image now includes scanner adapter/MobSF client/backend/config modules. Added policy-loader and gateway regression coverage for missing-policy fail-closed behavior.
+- Source archives intentionally remain unsupported by this MobSF APK route; no automatic source-archive approval is created. No live MobSF service or policy has been configured or tested.
+- Approximate overall progress: 50%. CI remains blocked before runner steps; all new code is committed but unverified by CI.
