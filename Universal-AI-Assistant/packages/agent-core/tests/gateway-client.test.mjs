@@ -21,19 +21,28 @@ test("gateway client sends signed session and a user-only request body", async (
   };
   try {
     const result = await runRemoteAgent(session, "mira", {
-      taskId: "task-1", messages: [{ role: "user", content: "Hello" }]
+      taskId: "task-1", artifactId: "12345678-1234-4234-8234-123456789012",
+      messages: [{ role: "user", content: "Hello" }]
     });
     assert.equal(result.text, "Hello");
     assert.equal(captured.url, "https://gateway.example.test/v1/agents/mira/run");
     assert.equal(captured.init.headers.Authorization, "Bearer " + session.accessToken);
     const body = JSON.parse(captured.init.body);
     assert.equal(body.messages[0].role, "user");
+    assert.equal(body.artifactId, "12345678-1234-4234-8234-123456789012");
     assert.equal("providerPreference" in body, false);
     assert.equal("apiKey" in body, false);
     assert.equal(body.messages.some(message => message.role === "system"), false);
   } finally {
     globalThis.fetch = originalFetch;
   }
+});
+
+test("gateway client rejects malformed attached artifact identifiers before network access", () => {
+  assert.throws(() => runRemoteAgent(session, "mira", {
+    taskId: "task-3", artifactId: "../not-an-artifact",
+    messages: [{role:"user",content:"Inspect"}]
+  }), /artifact identifier is invalid/);
 });
 
 test("gateway client rejects malformed agent messages before network access", async () => {
