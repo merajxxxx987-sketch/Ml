@@ -343,10 +343,17 @@ class DurableWorkerConsumer:
                             except (httpx.HTTPError, ValueError, ConsumerError):
                                 pass
                             return True
-                        self.jobs.renew_lease(
-                            job_id=lease.job.job_id, worker_id=lease.worker_id,
-                            lease_token=lease.lease_token, lease_seconds=self.lease_seconds,
-                        )
+                        try:
+                            self.jobs.renew_lease(
+                                job_id=lease.job.job_id, worker_id=lease.worker_id,
+                                lease_token=lease.lease_token, lease_seconds=self.lease_seconds,
+                            )
+                        except BrokerError:
+                            try:
+                                self._relay_cancel(lease.job.job_id, lease.job.operation)
+                            except (httpx.HTTPError, ValueError, ConsumerError):
+                                pass
+                            raise
             if self._job_is_cancelled(lease):
                 return True
             status = payload["status"]
@@ -362,6 +369,10 @@ class DurableWorkerConsumer:
                 )
         except (ArtifactError, ArtifactNotFound, BrokerError, ConsumerError, OSError,
                 httpx.HTTPError, ValueError):
+            try:
+                self._relay_cancel(lease.job.job_id, lease.job.operation)
+            except (httpx.HTTPError, ValueError, ConsumerError):
+                pass
             self._finish_failure(lease, "worker_execution_failed")
         finally:
             _cleanup_workspace(self.workspace_root, lease.job.job_id)
