@@ -65,24 +65,7 @@ def record_event(task_id: str, agent_id: str, event_type: str, *, operation: str
                 safe_metadata[key] = value[:120]
     event_id = str(uuid.uuid4())
     created_at = int(time.time()) if now is None else int(now)
-    # Keep per-job events strictly ordered even when transitions share a second.
-    if job_id is not None:
-        normalized_job = str(uuid.UUID(job_id))
-        if os.getenv("UAA_DATABASE_URL", "").strip():
-            import psycopg
-            dsn = os.getenv("UAA_DATABASE_URL", "").strip()
-            with psycopg.connect(dsn, connect_timeout=5) as db:
-                latest = db.execute("SELECT MAX(created_at) FROM uaa_tool_audit WHERE job_id=%s", (normalized_job,)).fetchone()[0]
-                if latest is not None:
-                    created_at = max(created_at, int(latest) + 1)
-        else:
-            db = _sqlite_connect()
-            try:
-                latest = db.execute("SELECT MAX(created_at) FROM uaa_tool_audit WHERE job_id=?", (normalized_job,)).fetchone()[0]
-                if latest is not None:
-                    created_at = max(created_at, int(latest) + 1)
-            finally:
-                db.close()
+    normalized_job = str(uuid.UUID(job_id)) if job_id is not None else None
     metadata_json = json.dumps(safe_metadata, separators=(",", ":"), sort_keys=True)
     if os.getenv("UAA_DATABASE_URL", "").strip():
         import psycopg
@@ -96,6 +79,11 @@ def record_event(task_id: str, agent_id: str, event_type: str, *, operation: str
                 created_at BIGINT NOT NULL, metadata_json JSONB NOT NULL
             )""")
             db.execute("CREATE INDEX IF NOT EXISTS uaa_tool_audit_task_time ON uaa_tool_audit(task_id,created_at)")
+            if normalized_job is not None:
+                latest = db.execute("SELECT MAX(created_at) FROM uaa_tool_audit WHERE job_id=%s",
+                                    (normalized_job,)).fetchone()[0]
+                if latest is not None:
+                    created_at = max(created_at, int(latest) + 1)
             db.execute("CREATE INDEX IF NOT EXISTS uaa_tool_audit_time ON uaa_tool_audit(created_at)")
             db.execute("""INSERT INTO uaa_tool_audit
                 (event_id,task_id,agent_id,event_type,operation,job_id,status,created_at,metadata_json)
@@ -105,6 +93,12 @@ def record_event(task_id: str, agent_id: str, event_type: str, *, operation: str
     else:
         db = _sqlite_connect()
         try:
+            db.execute("BEGIN IMMEDIATE")
+            if normalized_job is not None:
+                latest = db.execute("SELECT MAX(created_at) FROM uaa_tool_audit WHERE job_id=?",
+                                    (normalized_job,)).fetchone()[0]
+                if latest is not None:
+                    created_at = max(created_at, int(latest) + 1)
             db.execute("""INSERT INTO uaa_tool_audit
                 (event_id,task_id,agent_id,event_type,operation,job_id,status,created_at,metadata_json)
                 VALUES(?,?,?,?,?,?,?,?,?)""",
