@@ -13,8 +13,9 @@ class ToolLoopTests(unittest.TestCase):
 
     def test_rejects_unknown_fields_and_path_traversal(self):
         for raw in (
-            '{"type":"tool_call","operation":"apk.inspect","inputPath":"../secret"}',
-            '{"type":"tool_call","operation":"shell.exec","inputPath":"workspace/a.apk","extra":true}',
+            '{"type":"tool_call","operation":"apk.inspect","artifactId":"../secret"}',
+            '{"type":"tool_call","operation":"shell.exec","extra":true}',
+            '{"type":"tool_call","operation":"apk.inspect","inputPath":"workspace/a.apk"}',
             '{"type":"final","text":"ok","tool":"shell"}',
         ):
             with self.subTest(raw=raw), self.assertRaises(ToolLoopProtocolError):
@@ -25,10 +26,10 @@ class ToolLoopTests(unittest.TestCase):
         async def model(messages):
             calls.append(messages[-1]["content"] if messages else "")
             if len(calls) == 1:
-                return {"text": json.dumps({"type":"tool_call","operation":"apk.inspect","inputPath":"uploads/a.apk"})}
+                return {"text": json.dumps({"type":"tool_call","operation":"apk.inspect"})}
             return {"text": json.dumps({"type":"final","text":"Inspection finished."})}
-        async def execute(operation, path):
-            self.assertEqual((operation, path), ("apk.inspect", "uploads/a.apk"))
+        async def execute(operation, call_index):
+            self.assertEqual((operation, call_index), ("apk.inspect", 1))
             return {"job_id":"12345678-1234-1234-1234-123456789012","status":"completed","summary":"Manifest inspected"}
         result = asyncio.run(run_tool_loop([{"role":"user","content":"Inspect"}], model, execute))
         self.assertEqual(result["text"], "Inspection finished.")
@@ -39,7 +40,8 @@ class ToolLoopTests(unittest.TestCase):
         count = {"tools":0}
         async def model(messages):
             return {"text": json.dumps({"type":"tool_call","operation":"apk.inspect","inputPath":"uploads/a.apk"})}
-        async def execute(operation, path):
+        async def execute(operation, call_index):
+            self.assertEqual(call_index, count["tools"] + 1)
             count["tools"] += 1
             return {"status":"completed"}
         result = asyncio.run(run_tool_loop([], model, execute, max_tool_calls=1))
