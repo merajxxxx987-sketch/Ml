@@ -100,6 +100,23 @@ export function fetchGitHubBuildStatus(session: AgentGatewaySession, runId: numb
   return requestJson<GitHubBuildStatus>(session, "/v1/github/builds/" + String(runId), { method: "GET" });
 }
 
+export interface ProviderRateLimit {
+  provider: ProviderId;
+  limited: boolean;
+  retryAt: string | null;
+  retryAfterSeconds: number | null;
+  resetKnown: boolean;
+  checkedAt: string;
+}
+export interface ProviderRateLimitsResponse {
+  rateLimits: ProviderRateLimit[];
+  timeZone: "UTC";
+  source: "provider-response-metadata-only";
+}
+export function fetchProviderRateLimits(session: AgentGatewaySession): Promise<ProviderRateLimitsResponse> {
+  return requestJson<ProviderRateLimitsResponse>(session, "/v1/providers/limits", { method: "GET" });
+}
+
 export interface AgentGatewayMessage {
   role: "user" | "assistant";
   content: string;
