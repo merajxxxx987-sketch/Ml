@@ -49,7 +49,8 @@ class MobSFClient:
                 or parsed.query or parsed.fragment or parsed.path not in ("", "/")
                 or host not in {item.lower() for item in allowed_hosts}):
             raise ValueError("MobSF URL must be HTTPS on an explicitly allowlisted host")
-        if not isinstance(api_key, str) or not api_key.strip() or len(api_key) > 512:
+        if (not isinstance(api_key, str) or not api_key.strip() or len(api_key) > 512
+                or any(ord(char) < 33 or ord(char) > 126 for char in api_key)):
             raise ValueError("MobSF API key is required")
         if min(max_upload_bytes, max_response_bytes) <= 0:
             raise ValueError("MobSF size limits must be positive")
