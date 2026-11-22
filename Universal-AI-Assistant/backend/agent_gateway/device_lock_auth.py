@@ -161,6 +161,7 @@ def create_authentication_challenge(device_id: str, client_key: str) -> dict:
     now = int(time.time())
     db = _connect()
     try:
+        db.execute("BEGIN IMMEDIATE")
         device = db.execute(
             "SELECT device_id FROM device_lock_devices WHERE device_id=? AND revoked_at IS NULL",
             (device_id,),
@@ -182,6 +183,7 @@ def create_authentication_challenge(device_id: str, client_key: str) -> dict:
                    window_started=excluded.window_started, attempts=excluded.attempts""",
                 (client_key, now),
             )
+        db.commit()
     finally:
         db.close()
     return _create_challenge(device_id, "authenticate")
