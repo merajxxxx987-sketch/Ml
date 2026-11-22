@@ -8,6 +8,7 @@ import { ADMIN_COMMANDS, parseAdminCommand } from "@uaa/agent-core/commands";
 import type { TaskStatus } from "@uaa/agent-core/orchestrator";
 import { TOOL_CATALOG, TOOL_CATEGORIES } from "@uaa/agent-core/toolkit";
 import { TOOL_CAPABILITIES } from "@uaa/agent-core/tool-execution";
+import { unlockOwner } from "@uaa/agent-core/gateway-client";
 
 type Tab = "home" | "team" | "tasks" | "admin" | "tools";
 type Task = { id:string; title:string; mode:string; priority:"normal"|"urgent"; assignedTo:AgentId; status:TaskStatus; createdAt:string; requiresApproval:boolean };
@@ -35,6 +36,10 @@ export default function App() {
   const [loaded,setLoaded] = useState(false);
   const [canPersist,setCanPersist] = useState(false);
   const [warning,setWarning] = useState("");
+  const [unlockInput,setUnlockInput] = useState("");
+  const [unlockStatus,setUnlockStatus] = useState("");
+  const [ownerToken,setOwnerToken] = useState<string | null>(null);
+  const gatewayBaseUrl = process.env.EXPO_PUBLIC_UAA_GATEWAY_URL ?? "";
 
   useEffect(() => {
     AsyncStorage.getItem(KEY).then(v => {
@@ -61,6 +66,27 @@ export default function App() {
   },[tasks,loaded,canPersist]);
 
   const urgent = useMemo(() => tasks.filter(t => t.priority === "urgent" && t.status === "queued").length,[tasks]);
+  async function handleOwnerUnlock() {
+    const match = unlockInput.trim().match(/^Admin\/\s+(.+)$/i);
+    if (!match) {
+      setUnlockStatus("Format: Admin/ followed by your private unlock command.");
+      return;
+    }
+    if (!gatewayBaseUrl) {
+      setUnlockStatus("Private gateway URL is not configured yet. The command was not sent or saved.");
+      return;
+    }
+    setUnlockStatus("Verifying with the private gateway…");
+    try {
+      const result = await unlockOwner(gatewayBaseUrl, match[1]);
+      setOwnerToken(result.accessToken);
+      setUnlockInput("");
+      setUnlockStatus("Owner controls unlocked for this app session only. Restarting the app will lock them again.");
+    } catch (error) {
+      setUnlockStatus(error instanceof Error ? error.message : "Owner unlock failed.");
+    }
+  }
+
   function addTask() {
     const parsed = parseAdminCommand(input);
     if(!parsed.task.trim()) return;
@@ -92,7 +118,7 @@ export default function App() {
       </> : null}
       {tab==="team" ? <><Text style={s.section}>Nine specialist agents</Text><Text style={s.hint}>Every agent uses the shared canonical playbook. The server API adapters are implemented, but real keys, private deployment and signed user sessions are still pending.</Text>{(["personal-assistant","coding"] as const).map(team=><View key={team} style={s.card}><Text style={s.label}>{team==="coding"?"AI CODING TEAM":"PERSONAL ASSISTANT TEAM"}</Text>{AGENTS.filter(a=>a.team===team).map(a=>{const playbook=getAgentPlaybook(a.id);return <View key={a.id} style={s.agentCard}><View style={s.agent}><View style={s.avatar}><Text style={s.avatarText}>{a.name[0]}</Text></View><View style={s.agentCopy}><Text style={s.agentName}>{a.name}{a.isAdmin?" · ADMIN / LEAD":""} · {a.id}</Text><Text style={s.agentRole}>{a.title}</Text></View><View style={s.offline}/></View><Text style={s.copy}>{playbook?.objective ?? a.mission}</Text><Text style={s.label}>RESPONSIBILITIES</Text>{playbook?.responsibilities.map((item,index)=><Text key={index} style={s.small}>• {item}</Text>)}<Text style={s.label}>TOOL ACCESS (CATALOG / NOT LIVE)</Text><Text style={s.small}>{playbook?.recommendedTools.length?playbook.recommendedTools.join(" · "):"No direct external tool assigned"}</Text><Text style={s.label}>ALLOWED WORKER OPERATIONS</Text><Text style={s.small}>{playbook?.allowedOperations.length?playbook.allowedOperations.join(" · "):"None — connector/runner not configured"}</Text><Text style={s.label}>PROVIDER PREFERENCE (NOT CONNECTED)</Text><Text style={s.small}>{playbook?.providerPreference.join(" → ")}</Text><Text style={s.queued}>API ROUTER SOURCE READY · SIGNED SESSION + DEPLOYMENT REQUIRED</Text></View>})}</View>)}</> : null}
       {tab==="tasks" ? <><Text style={s.section}>Task activity</Text><Text style={s.hint}>Local queue only — no live execution stream yet.</Text>{tasks.length===0?<View style={s.card}><Text style={s.cardTitle}>No tasks yet</Text><Text style={s.copy}>Create a task from Home.</Text></View>:tasks.slice().sort((a,b)=>(a.priority===b.priority?b.createdAt.localeCompare(a.createdAt):a.priority==="urgent"?-1:1)).map(t=><View key={t.id} style={s.card}><View style={s.taskTop}><Text style={s.label}>{t.mode.toUpperCase()}</Text><Text style={t.priority==="urgent"?s.urgent:s.small}>{t.priority==="urgent"?"HIGH PRIORITY":"NORMAL"}</Text></View><Text style={s.cardTitle}>{t.title}</Text><Text style={s.small}>First coordinator: {byId[t.assignedTo].name} · {new Date(t.createdAt).toLocaleString()}</Text><Text style={s.queued}>● QUEUED LOCALLY · NOT STARTED</Text>{t.requiresApproval?<Text style={s.small}>Implementation may require explicit owner approval.</Text>:null}</View>)}</> : null}
-      {tab==="admin" ? <><Text style={s.section}>Admin control center</Text><View style={s.card}><Text style={s.label}>ATLAS · TEAM LEAD</Text><Text style={s.cardTitle}>Priority is not permission</Text><Text style={s.copy}>Admin/ raises priority and routes work to Atlas. It does not unlock owner controls, bypass security checks or approve destructive actions.</Text></View><View style={s.card}><Text style={s.cardTitle}>Privileged controls are locked</Text><Text style={s.copy}>Owner verification is not configured. Login / registration remains paused as requested. Sensitive actions stay unavailable.</Text><Text style={s.urgent}>READ-ONLY PREVIEW</Text></View><Text style={s.section}>Special commands</Text>{Object.keys(ADMIN_COMMANDS).map(mode=>"Admin/"+mode).map(c=><View key={c} style={s.command}><Text style={s.commandText}>{c}</Text><Text style={s.small}>REGISTERED</Text></View>)}</> : null}
+      {tab==="admin" ? <><Text style={s.section}>Private owner control</Text><View style={s.card}><Text style={s.label}>SINGLE-OWNER MODE · NO USER ACCOUNTS</Text><Text style={s.cardTitle}>{ownerToken ? "Owner session active" : "Owner controls locked"}</Text><Text style={s.copy}>Enter the Admin/ command and your private unlock phrase. The phrase is sent once to the private HTTPS gateway and is never saved in app storage or chat history. The session token stays in memory and expires within one hour.</Text>{!ownerToken ? <><TextInput value={unlockInput} onChangeText={setUnlockInput} autoCapitalize="none" autoCorrect={false} secureTextEntry placeholder="Admin/ your-private-command" placeholderTextColor="#71809d" style={s.input}/><TouchableOpacity disabled={!unlockInput.trim()} onPress={handleOwnerUnlock} style={[s.button,!unlockInput.trim()&&s.disabled]}><Text style={s.buttonText}>VERIFY OWNER COMMAND →</Text></TouchableOpacity></> : <TouchableOpacity onPress={()=>{setOwnerToken(null);setUnlockStatus("Owner session locked.");}} style={s.button}><Text style={s.buttonText}>LOCK OWNER CONTROLS</Text></TouchableOpacity>}{unlockStatus ? <Text style={s.small}>{unlockStatus}</Text> : null}{!gatewayBaseUrl ? <Text style={s.urgent}>PRIVATE GATEWAY NOT CONFIGURED · UNLOCK DISABLED</Text> : null}</View><View style={s.card}><Text style={s.label}>ATLAS · TEAM LEAD</Text><Text style={s.cardTitle}>Priority is not permission</Text><Text style={s.copy}>Admin/ also routes urgent development tasks to Atlas. This is separate from owner verification. Sensitive worker operations still require server-side policy checks.</Text></View><Text style={s.section}>Special commands</Text>{Object.keys(ADMIN_COMMANDS).map(mode=>"Admin/"+mode).map(c=><View key={c} style={s.command}><Text style={s.commandText}>{c}</Text><Text style={s.small}>REGISTERED</Text></View>)}</> : null}
       {tab==="tools" ? <><Text style={s.section}>Developer tool library</Text><Text style={s.hint}>Tools are catalogued for the AI. They are NOT installed or executable until a trusted backend worker reports availability.</Text>{TOOL_CATEGORIES.map(category=><View key={category.id}><Text style={s.label}>{category.label.toUpperCase()}</Text>{TOOL_CATALOG.filter(tool=>tool.category===category.id).map(tool=><View key={tool.id} style={s.card}><View style={s.taskTop}><Text style={s.cardTitle}>{tool.name}</Text><Text style={s.queued}>NOT CONNECTED</Text></View><Text style={s.copy}>{tool.purpose}</Text><Text style={s.small}>Executable: {tool.executable} · Risk: {tool.risk}</Text><Text style={s.small}>Requires isolated worker: Yes</Text></View>)}</View>)}<Text style={s.section}>Agent tool permissions</Text><Text style={s.hint}>These are planning permissions only. Server-side identity, workspace access, artifact ownership and approvals must be checked again before execution.</Text>{TOOL_CAPABILITIES.map(capability=><View key={capability.operation} style={s.card}><Text style={s.cardTitle}>{capability.operation}</Text><Text style={s.copy}>{capability.description}</Text><Text style={s.small}>Allowed agents: {capability.agents.map(id=>byId[id].name).join(", ")}</Text><Text style={s.small}>Risk: {capability.risk.toUpperCase()} · Worker execution: NOT CONNECTED</Text></View>)}<Text style={s.section}>Artifact safety policy</Text><View style={s.card}><Text style={s.cardTitle}>Private quarantine · 30-day default retention</Text><Text style={s.copy}>New APK/source uploads remain quarantined until an exact-byte scanner attestation approves them. Owners can revoke their own workspace artifacts. Expired files are cleaned by a trusted backend scheduler.</Text><Text style={s.small}>STATUS: BACKEND PRIMITIVES IMPLEMENTED · APP UPLOAD / DELETE / SCHEDULER NOT CONNECTED</Text></View></> : null}
       <Text style={s.footer}>Independent from SPIDER · Android-first · Bangla + English planned</Text>
     </ScrollView>}
