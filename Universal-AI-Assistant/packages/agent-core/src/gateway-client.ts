@@ -247,6 +247,91 @@ export async function authenticateOwnerWithPasskey(baseUrl: string): Promise<Own
   return result;
 }
 
+
+export interface DeviceLockChallenge {
+  challengeId: string;
+  deviceId: string;
+  message: string;
+  expiresIn: number;
+}
+
+export interface DeviceLockRegistrationResult {
+  registered: boolean;
+  deviceId: string;
+  maximumDevices: number;
+}
+
+export function createDeviceLockRegistrationChallenge(
+  session: AgentGatewaySession, deviceId: string
+): Promise<DeviceLockChallenge> {
+  if (!/^[a-f0-9]{32}$/.test(deviceId)) throw new Error("Device identifier is invalid.");
+  return requestJson<DeviceLockChallenge>(session, "/v1/admin/device-lock/registration/challenge", {
+    method: "POST", body: JSON.stringify({deviceId})
+  });
+}
+
+export function verifyDeviceLockRegistration(
+  session: AgentGatewaySession,
+  input: {deviceId: string; challengeId: string; publicKey: string; signature: string}
+): Promise<DeviceLockRegistrationResult> {
+  if (!/^[a-f0-9]{32}$/.test(input.deviceId) || !/^[a-f0-9]{32}$/.test(input.challengeId) ||
+      typeof input.publicKey !== "string" || input.publicKey.length > 4096 ||
+      typeof input.signature !== "string" || input.signature.length > 1024) {
+    throw new Error("Device registration proof is invalid.");
+  }
+  return requestJson<DeviceLockRegistrationResult>(session, "/v1/admin/device-lock/registration/verify", {
+    method: "POST", body: JSON.stringify({
+      deviceId: input.deviceId, challengeId: input.challengeId,
+      publicKey: input.publicKey, signature: input.signature
+    })
+  });
+}
+
+async function publicDeviceLockRequest<T>(baseUrl: string, path: string, body: unknown): Promise<T> {
+  const response = await fetch(publicGatewayEndpoint(baseUrl, path), {
+    method: "POST",
+    headers: {Accept: "application/json", "Content-Type": "application/json"},
+    body: JSON.stringify(body)
+  });
+  const raw = await response.text();
+  let payload: unknown = {};
+  try { payload = raw ? JSON.parse(raw) : {}; } catch { /* sanitized below */ }
+  if (!response.ok) {
+    const detail = payload && typeof payload === "object" && "detail" in payload &&
+      typeof (payload as {detail?:unknown}).detail === "string"
+      ? (payload as {detail:string}).detail : "Device authentication request failed.";
+    throw new Error(detail);
+  }
+  return payload as T;
+}
+
+export function createDeviceLockAuthenticationChallenge(
+  baseUrl: string, deviceId: string
+): Promise<DeviceLockChallenge> {
+  if (!/^[a-f0-9]{32}$/.test(deviceId)) throw new Error("Device identifier is invalid.");
+  return publicDeviceLockRequest<DeviceLockChallenge>(
+    baseUrl, "/v1/admin/device-lock/authentication/challenge", {deviceId}
+  );
+}
+
+export async function authenticateOwnerWithDeviceLock(
+  baseUrl: string, input: {deviceId: string; challengeId: string; signature: string}
+): Promise<OwnerUnlockResult> {
+  if (!/^[a-f0-9]{32}$/.test(input.deviceId) || !/^[a-f0-9]{32}$/.test(input.challengeId) ||
+      typeof input.signature !== "string" || input.signature.length > 1024) {
+    throw new Error("Device authentication proof is invalid.");
+  }
+  const result = await publicDeviceLockRequest<OwnerUnlockResult>(
+    baseUrl, "/v1/admin/device-lock/authentication/verify", input
+  );
+  if (typeof result.accessToken !== "string" || result.accessToken.length < 32 ||
+      result.tokenType !== "Bearer" || result.role !== "owner" ||
+      typeof result.expiresIn !== "number" || result.expiresIn < 300 || result.expiresIn > 3600) {
+    throw new Error("Device-lock gateway returned an invalid owner session.");
+  }
+  return result;
+}
+
 export interface AgentGatewayMessage {
   role: "user" | "assistant";
   content: string;
