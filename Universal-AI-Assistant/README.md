@@ -27,7 +27,7 @@ Standalone Android-first assistant with nine coordinated specialist agents. This
 - GitHub Actions checks for agent-core tests, mobile TypeScript and Android JavaScript bundle export.
 
 ## Verification
-Latest GitHub Actions run: **26/26 agent-core tests passed**, mobile dependency installation succeeded, TypeScript typecheck passed, and the Android JavaScript bundle export passed. This verifies the JS bundle, not a signed APK or a physical-device installation.
+A prior Agent Core run passed **26/26 agent-core tests**, mobile TypeScript typecheck and Android JavaScript bundle export. That run predates the latest passkey additions and does not verify the current branch head. Current passkey code and Android APK build must pass a fresh workflow before release; no current-head APK or physical-device installation is verified.
 
 The separately extracted legacy Python suite also passed **22/22 offline tests**, and Python syntax compilation passed. Its source remains under review and is not yet migrated or enabled.
 
