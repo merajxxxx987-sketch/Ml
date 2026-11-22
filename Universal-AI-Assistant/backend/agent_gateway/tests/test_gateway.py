@@ -155,7 +155,7 @@ class AgentGatewayTests(unittest.TestCase):
         request = app.AgentRunRequest(taskId="task-g", messages=[app.ChatMessage(role="user", content="hello")])
         with patch.object(app.httpx, "AsyncClient", return_value=FakeClient()):
             result = asyncio.run(app._call_provider(
-                {"id": "gemini", "key": "server-gemini-key", "model": "gemini-2.5-flash",
+                {"id": "gemini", "key": "server-gemini-key", "model": "gemini-3.8-flash",
                  "url": "https://generativelanguage.googleapis.com/v1beta"},
                 "trusted Mira system prompt", request
             ))
