@@ -93,7 +93,7 @@ export function createGitHubChangeProposal(
   session: AgentGatewaySession, path: string, content: string, message: string
 ): Promise<GitHubProposalCreate> {
   if (typeof path !== "string" || !path.startsWith("Universal-AI-Assistant/") ||
-      typeof content !== "string" || content.length > 512000 ||
+      typeof content !== "string" || content.length > 64000 ||
       typeof message !== "string" || !message.trim() || message.length > 160) {
     throw new Error("GitHub change proposal is invalid.");
   }
