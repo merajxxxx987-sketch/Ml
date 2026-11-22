@@ -8,7 +8,7 @@ from unittest.mock import patch
 
 os.environ.setdefault("WORKER_TOKEN", "test-worker-token")
 from fastapi import HTTPException
-from app import JobRequest, probe_tools, resolve_job_input, run_job, WORKSPACE_ROOT
+from app import JobRequest, probe_tools, require_worker_token, resolve_job_input, run_job, WORKSPACE_ROOT
 
 
 class WorkerSafetyTests(unittest.TestCase):
@@ -59,6 +59,12 @@ class WorkerSafetyTests(unittest.TestCase):
             with patch("app.WORKSPACE_ROOT", Path(temp)):
                 with self.assertRaises(HTTPException):
                     resolve_job_input(job_id, "input.apk")
+
+    def test_worker_token_is_required(self):
+        require_worker_token("Bearer test-worker-token")
+        with self.assertRaises(HTTPException) as error:
+            require_worker_token("Bearer wrong-token")
+        self.assertEqual(error.exception.status_code, 401)
 
     def test_probe_is_a_real_executable_lookup(self):
         with patch("app.shutil.which", return_value=None):
