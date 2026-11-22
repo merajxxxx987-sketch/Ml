@@ -21,6 +21,7 @@ from session_auth import SessionPrincipal, issue_owner_session, verify_session_t
 import github_bridge
 import github_proposals
 import passkey_auth
+import device_lock_auth
 
 PLAYBOOK_FILE = Path(__file__).resolve().parent.parent.parent / "packages" / "agent-core" / "agent-playbooks.json"
 if not PLAYBOOK_FILE.is_file():
@@ -93,6 +94,22 @@ class PasskeyVerifyRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
     challenge_id: str = Field(alias="challengeId", min_length=1, max_length=128)
     credential: dict
+
+
+class DeviceLockChallengeRequest(BaseModel):
+    model_config = ConfigDict(populate_by_name=True, extra="forbid")
+    device_id: str = Field(alias="deviceId", min_length=32, max_length=32)
+
+
+class DeviceLockRegistrationVerifyRequest(DeviceLockChallengeRequest):
+    challenge_id: str = Field(alias="challengeId", min_length=32, max_length=32)
+    public_key: str = Field(alias="publicKey", min_length=1, max_length=4096)
+    signature: str = Field(min_length=1, max_length=1024)
+
+
+class DeviceLockAuthenticationVerifyRequest(DeviceLockChallengeRequest):
+    challenge_id: str = Field(alias="challengeId", min_length=32, max_length=32)
+    signature: str = Field(min_length=1, max_length=1024)
 
 def _gateway_token() -> str:
     token = os.getenv("UAA_GATEWAY_TOKEN", "")
@@ -442,6 +459,59 @@ async def unlock_owner(request: Request, payload: OwnerUnlockRequest) -> dict:
         raise HTTPException(status_code=401, detail="Owner unlock command was not accepted.")
 
     _UNLOCK_ATTEMPTS.pop(host, None)
+    return {"accessToken": issue_owner_session(), "tokenType": "Bearer", "expiresIn": 3600, "role": "owner"}
+
+
+@app.post("/v1/admin/device-lock/registration/challenge", dependencies=[Depends(require_owner_session)])
+async def device_lock_registration_challenge(payload: DeviceLockChallengeRequest) -> dict:
+    try:
+        return device_lock_auth.create_registration_challenge(payload.device_id)
+    except device_lock_auth.DeviceLockError as error:
+        raise HTTPException(status_code=400, detail=str(error)) from error
+
+
+@app.post("/v1/admin/device-lock/registration/verify", dependencies=[Depends(require_owner_session)])
+async def device_lock_registration_verify(payload: DeviceLockRegistrationVerifyRequest) -> dict:
+    try:
+        return device_lock_auth.verify_registration(
+            payload.challenge_id, payload.device_id, payload.public_key, payload.signature
+        )
+    except device_lock_auth.DeviceLockError as error:
+        raise HTTPException(status_code=400, detail=str(error)) from error
+
+
+@app.get("/v1/admin/device-lock/devices", dependencies=[Depends(require_owner_session)])
+async def device_lock_list_devices() -> dict:
+    return device_lock_auth.list_devices()
+
+
+@app.delete("/v1/admin/device-lock/devices/{device_id}", dependencies=[Depends(require_owner_session)])
+async def device_lock_revoke_device(device_id: str) -> dict:
+    try:
+        return device_lock_auth.revoke_device(device_id)
+    except device_lock_auth.DeviceLockError as error:
+        raise HTTPException(status_code=404, detail=str(error)) from error
+
+
+@app.post("/v1/admin/device-lock/authentication/challenge")
+async def device_lock_authentication_challenge(request: Request, payload: DeviceLockChallengeRequest) -> dict:
+    client_key = request.client.host if request.client else "unknown"
+    try:
+        return device_lock_auth.create_authentication_challenge(payload.device_id, client_key)
+    except device_lock_auth.DeviceLockRateLimited as error:
+        raise HTTPException(status_code=429, detail=str(error)) from error
+    except device_lock_auth.DeviceLockError as error:
+        raise HTTPException(status_code=401, detail=str(error)) from error
+
+
+@app.post("/v1/admin/device-lock/authentication/verify")
+async def device_lock_authentication_verify(payload: DeviceLockAuthenticationVerifyRequest) -> dict:
+    try:
+        device_lock_auth.verify_authentication(
+            payload.challenge_id, payload.device_id, payload.signature
+        )
+    except device_lock_auth.DeviceLockError as error:
+        raise HTTPException(status_code=401, detail=str(error)) from error
     return {"accessToken": issue_owner_session(), "tokenType": "Bearer", "expiresIn": 3600, "role": "owner"}
 
 
