@@ -71,6 +71,20 @@ jobs:
   gateway-tests:
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: uaa_test
+          POSTGRES_PASSWORD: uaa_test_only
+          POSTGRES_DB: uaa_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U uaa_test -d uaa_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
     defaults:
       run:
         working-directory: Universal-AI-Assistant
@@ -86,6 +100,7 @@ jobs:
       - name: Run agent gateway security and provider tests
         env:
           PYTHONPATH: backend/agent_gateway
+          UAA_TEST_POSTGRES_URL: postgresql://uaa_test:uaa_test_only@localhost:5432/uaa_test
         run: python -m unittest discover -s backend/agent_gateway/tests -v
       - name: Build private agent gateway image
         run: docker build --progress=plain -f backend/agent_gateway/Dockerfile -t uaa-agent-gateway:test .
