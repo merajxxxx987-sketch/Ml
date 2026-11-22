@@ -20,6 +20,20 @@ import tempfile
 
 TOKEN = "test-gateway-token-that-is-at-least-32-characters-long"
 
+def approve_source_only_when_all_scanners_are_clean(report):
+    required = {"source.semgrep", "secrets.gitleaks", "filesystem.trivy"}
+    scanners = report.get("scanners", {})
+    if set(scanners) != required:
+        return "rejected"
+    if any((item.get("summary") or {}).get("finding_count", 1) != 0 for item in scanners.values()):
+        return "rejected"
+    return "approved"
+
+
+def reject_source_archive(_report):
+    return "rejected"
+
+
 
 class AgentGatewayTests(unittest.TestCase):
     def setUp(self):
@@ -159,6 +173,120 @@ class AgentGatewayTests(unittest.TestCase):
                 headers={"Authorization": "Bearer " + token},
             )
             self.assertEqual(current.json()["status"], "quarantined")
+
+    def test_source_archive_scan_requires_trusted_policy_and_keeps_quarantine(self):
+        import zipfile
+        from io import BytesIO
+        secret = "owner-session-signing-secret-at-least-32-bytes"
+        token = self.make_session(secret)
+        archive = BytesIO()
+        with zipfile.ZipFile(archive, "w") as output:
+            output.writestr("src/main.py", "print('safe')")
+        with patch.dict(os.environ, {
+            "UAA_SESSION_SIGNING_SECRET": secret,
+            "UAA_ARTIFACT_ROOT": self.temp.name + "/source-policy-artifacts",
+            "UAA_ARTIFACT_DB_PATH": self.temp.name + "/source-policy-artifacts.sqlite3",
+            "SOURCE_VERDICT_POLICY": "",
+        }, clear=False):
+            headers = {"Authorization": "Bearer " + token, "Content-Type": "application/octet-stream"}
+            uploaded = self.client.post(
+                "/v1/admin/artifacts?kind=source_archive&filename=source.zip",
+                content=archive.getvalue(), headers=headers,
+            )
+            self.assertEqual(uploaded.status_code, 200, uploaded.text)
+            artifact_id = uploaded.json()["artifactId"]
+            scanned = self.client.post(
+                f"/v1/admin/artifacts/{artifact_id}/scan",
+                headers={"Authorization": "Bearer " + token},
+            )
+            self.assertEqual(scanned.status_code, 503)
+            current = self.client.get(
+                "/v1/admin/artifacts/" + artifact_id,
+                headers={"Authorization": "Bearer " + token},
+            )
+            self.assertEqual(current.json()["status"], "quarantined")
+
+    def test_source_archive_scan_uses_all_three_private_scanners_and_explicit_policy(self):
+        import zipfile
+        from io import BytesIO
+        from source_archive_scanner import SourceArchiveScannerBackend
+        secret = "owner-session-signing-secret-at-least-32-bytes"
+        token = self.make_session(secret)
+        archive = BytesIO()
+        with zipfile.ZipFile(archive, "w") as output:
+            output.writestr("src/main.py", "print('safe')")
+        calls = []
+
+        def fake_worker(self_backend, job_id, operation, input_path):
+            calls.append((job_id, operation, input_path))
+            return {
+                "job_id": job_id, "operation": operation, "status": "completed",
+                "tool": operation.split(".")[-1], "scanned_file_count": 1,
+                "scanned_bytes": 12, "summary": {"finding_count": 0, "findings": []},
+            }
+
+        with patch.dict(os.environ, {
+            "UAA_SESSION_SIGNING_SECRET": secret,
+            "UAA_ARTIFACT_ROOT": self.temp.name + "/source-scan-artifacts",
+            "UAA_ARTIFACT_DB_PATH": self.temp.name + "/source-scan-artifacts.sqlite3",
+            "SOURCE_VERDICT_POLICY": "test_gateway:approve_source_only_when_all_scanners_are_clean",
+            "UAA_WORKER_URL": "https://worker.internal",
+            "UAA_WORKER_TOKEN": "w" * 40,
+            "UAA_WORKER_WORKSPACE_ROOT": self.temp.name + "/shared-workspaces",
+        }, clear=False):
+            headers = {"Authorization": "Bearer " + token, "Content-Type": "application/octet-stream"}
+            uploaded = self.client.post(
+                "/v1/admin/artifacts?kind=source_archive&filename=source.zip",
+                content=archive.getvalue(), headers=headers,
+            )
+            self.assertEqual(uploaded.status_code, 200, uploaded.text)
+            with patch.object(SourceArchiveScannerBackend, "_call_worker", fake_worker):
+                scanned = self.client.post(
+                    f"/v1/admin/artifacts/{uploaded.json()['artifactId']}/scan",
+                    headers={"Authorization": "Bearer " + token},
+                )
+            self.assertEqual(scanned.status_code, 200, scanned.text)
+            self.assertEqual(scanned.json()["status"], "approved")
+            self.assertEqual([item[1] for item in calls],
+                             ["source.semgrep", "secrets.gitleaks", "filesystem.trivy"])
+            self.assertEqual(len({item[0] for item in calls}), 1)
+            self.assertTrue(all(item[2] == "source" for item in calls))
+
+    def test_source_archive_scanner_rejected_policy_does_not_approve(self):
+        import zipfile
+        from io import BytesIO
+        from source_archive_scanner import SourceArchiveScannerBackend
+        secret = "owner-session-signing-secret-at-least-32-bytes"
+        token = self.make_session(secret)
+        archive = BytesIO()
+        with zipfile.ZipFile(archive, "w") as output:
+            output.writestr("src/main.py", "print('maybe')")
+        def fake_worker(self_backend, job_id, operation, input_path):
+            return {"job_id": job_id, "operation": operation, "status": "completed",
+                    "tool": "scanner", "scanned_file_count": 1, "scanned_bytes": 10,
+                    "summary": {"finding_count": 0, "findings": []}}
+        with patch.dict(os.environ, {
+            "UAA_SESSION_SIGNING_SECRET": secret,
+            "UAA_ARTIFACT_ROOT": self.temp.name + "/source-reject-artifacts",
+            "UAA_ARTIFACT_DB_PATH": self.temp.name + "/source-reject-artifacts.sqlite3",
+            "SOURCE_VERDICT_POLICY": "test_gateway:reject_source_archive",
+            "UAA_WORKER_URL": "https://worker.internal",
+            "UAA_WORKER_TOKEN": "w" * 40,
+            "UAA_WORKER_WORKSPACE_ROOT": self.temp.name + "/source-reject-workspaces",
+        }, clear=False):
+            headers = {"Authorization": "Bearer " + token, "Content-Type": "application/octet-stream"}
+            uploaded = self.client.post(
+                "/v1/admin/artifacts?kind=source_archive&filename=source.zip",
+                content=archive.getvalue(), headers=headers,
+            )
+            self.assertEqual(uploaded.status_code, 200, uploaded.text)
+            with patch.object(SourceArchiveScannerBackend, "_call_worker", fake_worker):
+                scanned = self.client.post(
+                    f"/v1/admin/artifacts/{uploaded.json()['artifactId']}/scan",
+                    headers={"Authorization": "Bearer " + token},
+                )
+            self.assertEqual(scanned.status_code, 200, scanned.text)
+            self.assertEqual(scanned.json()["status"], "rejected")
 
     def test_broker_job_rejects_wrong_artifact_kind(self):
         import zipfile
