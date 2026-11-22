@@ -359,6 +359,20 @@ class JobStore:
                 workspace_id=updated["workspace_id"], resource_id=job_id, details={})
             return self._job(updated)
 
+
+    def list_jobs(self, *, actor_id: str, workspace_id: str, limit: int = 50) -> list[Job]:
+        """List bounded job metadata for the exact owner/workspace pair."""
+        if not isinstance(actor_id, str) or not actor_id.strip() or not isinstance(workspace_id, str) or not workspace_id.strip():
+            raise ValueError("actor and workspace are required")
+        if not 1 <= limit <= 100:
+            raise ValueError("job list limit must be between 1 and 100")
+        with self._connect() as db:
+            rows = db.execute("""
+                SELECT * FROM jobs WHERE actor_id=? AND workspace_id=?
+                ORDER BY updated_at DESC, job_id DESC LIMIT ?
+            """, (actor_id, workspace_id, limit)).fetchall()
+        return [self._job(row) for row in rows]
+
     def get_job(self, *, job_id: str, actor_id: str) -> Job:
         # The gateway must enforce workspace membership before exposing job details.
         with self._connect() as db:
