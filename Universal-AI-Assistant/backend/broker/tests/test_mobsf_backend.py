@@ -1,4 +1,6 @@
+import hashlib
 import io
+import json
 import unittest
 
 from mobsf_backend import MobSFScannerBackend
@@ -7,9 +9,14 @@ from mobsf_client import MobSFClient
 
 class FakeTransport:
     def __call__(self, method, path, headers, body, content_length, timeout):
-        body.read()
+        payload = body.read()
         if path == "/api/v1/upload":
-            return 200, b'{"hash":"' + b"b" * 32 + b'","file_name":"' + b"a" * 64 + b'.apk","scan_type":"apk"}'
+            marker = b'filename="'
+            file_name = payload.split(marker, 1)[1].split(b'"', 1)[0]
+            return 200, json.dumps({
+                "hash": "b" * 32, "file_name": file_name.decode(),
+                "scan_type": "apk"
+            }).encode()
         if path == "/api/v1/scan":
             return 200, b'{"status":"completed"}'
         if path == "/api/v1/report_json":
@@ -29,8 +36,7 @@ class MobSFBackendTests(unittest.TestCase):
                 "approved" if report["security_score"] >= 80 else "rejected"
             ),
         )
-        payload = b"PK\\x03\\x04apk"
-        import hashlib
+        payload = b"APK bytes for test"
         verdict = backend.scan(
             io.BytesIO(payload), expected_sha256=hashlib.sha256(payload).hexdigest(),
             scan_job_id="job-1",
