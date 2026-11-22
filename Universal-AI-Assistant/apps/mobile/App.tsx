@@ -69,6 +69,9 @@ export default function App() {
     } else {
       setOwnedArtifacts([]);
       setBrokerJobs([]);
+      setOwnedArtifact(null);
+      setArtifactJob(null);
+      setArtifactMessage("Owner session is locked; private artifact and job details are hidden.");
     }
   }, [ownerToken, gatewayBaseUrl]);
 
