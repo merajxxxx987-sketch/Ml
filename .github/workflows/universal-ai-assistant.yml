@@ -71,6 +71,8 @@ jobs:
       - name: Install agent gateway dependencies
         run: python -m pip install -r backend/agent_gateway/requirements.txt
       - name: Run agent gateway security and provider tests
+        env:
+          PYTHONPATH: backend/agent_gateway
         run: python -m unittest discover -s backend/agent_gateway/tests -v
       - name: Build private agent gateway image
         run: docker build --progress=plain -f backend/agent_gateway/Dockerfile -t uaa-agent-gateway:test .
