@@ -6,8 +6,12 @@ import json
 import hmac
 import os
 import shutil
+import signal
 import subprocess
 import tempfile
+import threading
+import time
+import resource
 import uuid
 from datetime import datetime, timezone
 import zipfile
@@ -28,6 +32,62 @@ MAX_SCAN_FILES = 5_000
 MAX_SCAN_BYTES = 1024 * 1024 * 1024
 MAX_SCAN_REPORT_BYTES = 32 * 1024 * 1024
 MAX_SCAN_FINDINGS = 200
+MAX_PROCESS_MEMORY_BYTES = int(os.getenv("MAX_PROCESS_MEMORY_BYTES", str(4 * 1024 * 1024 * 1024)))
+MAX_PROCESS_FILE_BYTES = int(os.getenv("MAX_PROCESS_FILE_BYTES", str(256 * 1024 * 1024)))
+_ACTIVE_PROCESSES: dict[str, subprocess.Popen] = {}
+_PROCESS_LOCK = threading.Lock()
+
+
+def _apply_process_limits() -> None:
+    # Linux child-process limits; the disposable container remains the outer security boundary.
+    resource.setrlimit(resource.RLIMIT_CPU, (MAX_TOOL_SECONDS, MAX_TOOL_SECONDS + 5))
+    resource.setrlimit(resource.RLIMIT_AS, (MAX_PROCESS_MEMORY_BYTES, MAX_PROCESS_MEMORY_BYTES))
+    resource.setrlimit(resource.RLIMIT_FSIZE, (MAX_PROCESS_FILE_BYTES, MAX_PROCESS_FILE_BYTES))
+    resource.setrlimit(resource.RLIMIT_NOFILE, (256, 256))
+    resource.setrlimit(resource.RLIMIT_NPROC, (64, 64))
+
+
+def _terminate_process(process: subprocess.Popen) -> None:
+    if process.poll() is not None:
+        return
+    try:
+        os.killpg(process.pid, signal.SIGTERM)
+    except ProcessLookupError:
+        return
+    try:
+        process.wait(timeout=5)
+    except subprocess.TimeoutExpired:
+        try:
+            os.killpg(process.pid, signal.SIGKILL)
+        except ProcessLookupError:
+            pass
+        process.wait()
+
+
+def _run_limited(job_id: uuid.UUID, command: list[str], *, cwd: str, env: dict[str, str],
+                 stdout_file, stderr_file) -> subprocess.CompletedProcess:
+    process = subprocess.Popen(
+        command, cwd=cwd, stdout=stdout_file, stderr=stderr_file, env=env,
+        start_new_session=True, preexec_fn=_apply_process_limits,
+    )
+    key = str(job_id)
+    with _PROCESS_LOCK:
+        if key in _ACTIVE_PROCESSES:
+            _terminate_process(process)
+            raise RuntimeError("a process is already registered for this job")
+        _ACTIVE_PROCESSES[key] = process
+    deadline = time.monotonic() + MAX_TOOL_SECONDS
+    try:
+        while process.poll() is None:
+            if time.monotonic() >= deadline:
+                _terminate_process(process)
+                raise subprocess.TimeoutExpired(command, MAX_TOOL_SECONDS)
+            time.sleep(0.1)
+        return subprocess.CompletedProcess(command, process.returncode)
+    finally:
+        with _PROCESS_LOCK:
+            if _ACTIVE_PROCESSES.get(key) is process:
+                _ACTIVE_PROCESSES.pop(key, None)
 
 
 class JobRequest(BaseModel):
@@ -108,6 +168,16 @@ def probe_tools() -> dict:
         results[tool_id] = {"toolId": tool_id, "availability": "available" if location else "missing",
             "version": version, "checkedAt": checked_at}
     return {"tools": results, "checkedAt": checked_at}
+
+
+@app.post("/v1/jobs/{job_id}/cancel", dependencies=[Depends(require_worker_token)])
+def cancel_running_job(job_id: uuid.UUID) -> dict:
+    with _PROCESS_LOCK:
+        process = _ACTIVE_PROCESSES.get(str(job_id))
+    if process is None:
+        return {"job_id": str(job_id), "running": False, "cancelled": False}
+    _terminate_process(process)
+    return {"job_id": str(job_id), "running": False, "cancelled": True}
 
 
 @app.post("/v1/jobs", dependencies=[Depends(require_worker_token)])
@@ -276,8 +346,8 @@ def run_security_scan(source: Path, request: JobRequest) -> dict:
             command = [binary, *args, str(source)]
         try:
             with tempfile.TemporaryFile() as stdout_file, tempfile.TemporaryFile() as stderr_file:
-                result = subprocess.run(command, cwd=str(source), stdout=stdout_file, stderr=stderr_file,
-                    timeout=MAX_TOOL_SECONDS, check=False,
+                result = _run_limited(request.job_id, command, cwd=str(source), stdout_file=stdout_file,
+                    stderr_file=stderr_file,
                     env={"PATH": os.environ.get("PATH", ""), "HOME": str(source), "LANG": "C.UTF-8"})
                 if request.operation != "secrets.gitleaks":
                     stdout_file.seek(0, os.SEEK_END)
@@ -319,8 +389,8 @@ def run_apk_tool(source: Path, request: JobRequest) -> dict:
     command = [binary, "--output-dir", str(output_dir), str(source)] if tool_id == "jadx" else [binary, "d", "-f", "-o", str(output_dir), str(source)]
     try:
         with tempfile.TemporaryFile() as stdout_file, tempfile.TemporaryFile() as stderr_file:
-            result = subprocess.run(command, cwd=str(job_root), stdout=stdout_file, stderr=stderr_file,
-                timeout=MAX_TOOL_SECONDS, check=False,
+            result = _run_limited(request.job_id, command, cwd=str(job_root), stdout_file=stdout_file,
+                stderr_file=stderr_file,
                 env={"PATH": os.environ.get("PATH", ""), "HOME": str(job_root), "LANG": "C.UTF-8"})
             stdout_file.seek(0, os.SEEK_END)
             stdout_size = stdout_file.tell()
