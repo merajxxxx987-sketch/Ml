@@ -1,4 +1,5 @@
 import os
+import json
 import tempfile
 import unittest
 import uuid
@@ -126,6 +127,57 @@ class WorkerSafetyTests(unittest.TestCase):
         commands = [call.args[0] for call in run.call_args_list]
         self.assertIn(["/usr/bin/adb", "version"], commands)
         self.assertIn(["/usr/bin/gitleaks", "version"], commands)
+
+
+    def test_security_scan_operations_use_fixed_commands_and_redact_secrets(self):
+        operations = [
+            ("source.semgrep", "/usr/bin/semgrep", ["scan", "--json", "--metrics=off", "--quiet"]),
+            ("secrets.gitleaks", "/usr/bin/gitleaks", ["detect", "--no-banner", "--no-color", "--redact=100", "--report-format", "json"]),
+            ("filesystem.trivy", "/usr/bin/trivy", ["fs", "--quiet", "--format", "json", "--scanners", "vuln,misconfig,secret,license"]),
+        ]
+        for operation, binary, expected_prefix in operations:
+            with self.subTest(operation=operation), tempfile.TemporaryDirectory() as temp:
+                job_id = uuid.uuid4()
+                root = Path(temp) / str(job_id)
+                source = root / "source"
+                source.mkdir(parents=True)
+                (source / "main.py").write_text("print('hello')\n")
+                request = JobRequest(job_id=job_id, operation=operation, input_path="source")
+                completed = subprocess.CompletedProcess(args=[], returncode=0, stdout="", stderr="")
+                with patch("app.WORKSPACE_ROOT", Path(temp)), \
+                     patch("app.shutil.which", return_value=binary), \
+                     patch("app.subprocess.run", return_value=completed) as run, \
+                     patch("app._scan_summary", return_value={"finding_count": 0}):
+                    result = run_job(request)
+                self.assertEqual(result["tool"], operation.split(".")[-1] if operation != "filesystem.trivy" else "trivy")
+                command = run.call_args.args[0]
+                self.assertEqual(command[:1 + len(expected_prefix)], [binary, *expected_prefix])
+                if operation == "secrets.gitleaks":
+                    self.assertIn("--redact=100", command)
+
+    def test_security_scan_rejects_symlinked_source_tree(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp) / "source"
+            root.mkdir()
+            outside = Path(temp) / "outside.txt"
+            outside.write_text("secret")
+            (root / "linked.txt").symlink_to(outside)
+            from app import _scan_tree_limits
+            with self.assertRaises(HTTPException):
+                _scan_tree_limits(root)
+
+    def test_gitleaks_summary_never_returns_secret_values(self):
+        from app import _scan_summary
+        with tempfile.TemporaryDirectory() as temp:
+            report = Path(temp) / "report.json"
+            report.write_text(json.dumps([{
+                "RuleID": "generic-api-key", "File": "config.env", "StartLine": 3,
+                "Secret": "EXAMPLE_SECRET_VALUE_SHOULD_NOT_LEAK"
+            }]))
+            result = _scan_summary("secrets.gitleaks", report)
+            self.assertFalse(result["secret_values_returned"])
+            self.assertNotIn("Secret", str(result))
+            self.assertNotIn("EXAMPLE_SECRET_VALUE_SHOULD_NOT_LEAK", str(result))
 
 
 if __name__ == "__main__":
