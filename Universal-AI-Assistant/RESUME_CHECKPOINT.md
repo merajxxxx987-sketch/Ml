@@ -174,4 +174,4 @@ The user explicitly asked to continue by preparing the app so its AI can use dev
 - Extended `backend/broker/tests/test_audit_log.py` with a rollback regression: when a simulated domain operation fails after an audit insert in the same SQLite transaction, the audit row must roll back too.
 - Existing audit tests already cover allowlisted events, bounded details, workspace-scoped pagination, append-only update/delete triggers and hash-chain tamper detection.
 - This is test coverage only; CI has been triggered by the new commit and must be checked before calling it passed.
-- Latest test commit: `867936224cdc8641b90dd2707d35981d9f43019a`.
+- Latest test commits: `867936224cdc8641b90dd2707d35981d9f43019a` (rollback atomicity) and `44792468db3dc8c9e02084ee0df6f8b60eb145b8` (reject non-finite audit details).
