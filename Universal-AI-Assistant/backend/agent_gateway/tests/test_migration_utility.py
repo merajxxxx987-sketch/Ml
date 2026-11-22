@@ -17,11 +17,16 @@ class GatewayMigrationTests(unittest.TestCase):
         self.sessions = self.root / "sessions.sqlite3"
         self.devices = self.root / "devices.sqlite3"
         self.proposals = self.root / "proposals.sqlite3"
-        self.env = patch.dict(os.environ, {
+        isolated_env = {
             "UAA_SESSION_DB_PATH": str(self.sessions),
             "UAA_DEVICE_LOCK_DB_PATH": str(self.devices),
             "UAA_GITHUB_PROPOSALS_DB_PATH": str(self.proposals),
-        }, clear=True)
+        }
+        # Keep the disposable CI PostgreSQL DSN available to the integration test
+        # while isolating all unrelated credentials and environment settings.
+        if os.getenv("UAA_TEST_POSTGRES_URL"):
+            isolated_env["UAA_TEST_POSTGRES_URL"] = os.environ["UAA_TEST_POSTGRES_URL"]
+        self.env = patch.dict(os.environ, isolated_env, clear=True)
         self.env.start()
 
     def tearDown(self):
