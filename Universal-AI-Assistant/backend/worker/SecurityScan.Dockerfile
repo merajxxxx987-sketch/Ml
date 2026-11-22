@@ -19,6 +19,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 
 RUN set -eux; \
     pip install --no-cache-dir "semgrep==${SEMGREP_VERSION}"; \
+    mkdir -p /opt/uaa-rules; \
     curl --fail --location --retry 3 "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz" -o /tmp/gitleaks.tar.gz; \
     echo "${GITLEAKS_SHA256}  /tmp/gitleaks.tar.gz" | sha256sum --check --strict; \
     tar -xzf /tmp/gitleaks.tar.gz -C /usr/local/bin gitleaks; \
@@ -29,6 +30,9 @@ RUN set -eux; \
     cd /tmp; grep "  trivy_${TRIVY_VERSION}_Linux-64bit.tar.gz$" trivy_checksums.txt | sha256sum --check --strict; \
     tar -xzf "/tmp/trivy_${TRIVY_VERSION}_Linux-64bit.tar.gz" -C /usr/local/bin trivy; \
     rm "/tmp/trivy_${TRIVY_VERSION}_Linux-64bit.tar.gz" /tmp/trivy_checksums.txt
+
+COPY semgrep-rules.yml /opt/uaa-rules/semgrep.yml
+RUN semgrep --validate --config /opt/uaa-rules/semgrep.yml
 
 WORKDIR /opt/worker
 COPY requirements.txt .
