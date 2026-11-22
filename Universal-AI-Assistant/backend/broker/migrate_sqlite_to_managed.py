@@ -114,17 +114,17 @@ def _migrate_artifacts(source: sqlite3.Connection, store: ArtifactStore,
                 if existing and (existing["sha256"] != row["sha256"] or existing["storage_key"] != row["storage_key"]):
                     raise RuntimeError(f"target artifact conflicts with source: {row['artifact_id']}")
                 if "expires_at" in columns:
-                expires_at = row["expires_at"]
-            else:
-                from datetime import datetime, timedelta, timezone
-                try:
-                    created = datetime.fromisoformat(row["created_at"])
-                    if created.tzinfo is None:
-                        created = created.replace(tzinfo=timezone.utc)
-                except (TypeError, ValueError):
-                    created = datetime.now(timezone.utc)
-                expires_at = (created + timedelta(days=30)).astimezone(timezone.utc).isoformat()
-            target.execute("""
+                    expires_at = row["expires_at"]
+                else:
+                    from datetime import datetime, timedelta, timezone
+                    try:
+                        created = datetime.fromisoformat(row["created_at"])
+                        if created.tzinfo is None:
+                            created = created.replace(tzinfo=timezone.utc)
+                    except (TypeError, ValueError):
+                        created = datetime.now(timezone.utc)
+                    expires_at = (created + timedelta(days=30)).astimezone(timezone.utc).isoformat()
+                target.execute("""
                     INSERT INTO artifacts(artifact_id, actor_id, workspace_id, kind, original_name,
                         storage_key, size_bytes, sha256, status, created_at, expires_at)
                     VALUES(?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(artifact_id) DO NOTHING
