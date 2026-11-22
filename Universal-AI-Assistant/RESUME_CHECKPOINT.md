@@ -169,3 +169,9 @@ The user explicitly asked to continue by preparing the app so its AI can use dev
 - This is per-database audit coverage, not yet a unified cross-database stream or external immutable archive. File unlink after revocation/expiry remains a separate filesystem operation and cannot be claimed as transactionally atomic.
 - CI must verify the latest commits; no tests are claimed passed until Actions completes.
 - Additional scanner callback hardening: artifact ID, scan-job ID, lease token and result types are validated before hashing/comparison; malformed callback values now return a controlled validation error. Regression tests added.
+
+\n\n## Audit transaction regression coverage — 2026-11-22
+- Extended `backend/broker/tests/test_audit_log.py` with a rollback regression: when a simulated domain operation fails after an audit insert in the same SQLite transaction, the audit row must roll back too.
+- Existing audit tests already cover allowlisted events, bounded details, workspace-scoped pagination, append-only update/delete triggers and hash-chain tamper detection.
+- This is test coverage only; CI has been triggered by the new commit and must be checked before calling it passed.
+- Latest test commit: `867936224cdc8641b90dd2707d35981d9f43019a`.
