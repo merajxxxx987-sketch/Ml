@@ -28,6 +28,8 @@ test("agent prompts include role, global safety rules and truthful reporting", (
     assert.ok(prompt.includes("NON-NEGOTIABLE BOUNDARIES"));
     assert.ok(prompt.includes("do not simulate its result"));
     assert.ok(prompt.includes("owner approval"));
+    assert.ok(prompt.includes("RECOMMENDED TOOL CATALOG"));
+    assert.ok(prompt.includes("Tool dispatch is not connected"));
   }
 });
 
