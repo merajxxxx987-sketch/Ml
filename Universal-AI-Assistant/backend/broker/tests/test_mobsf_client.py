@@ -94,6 +94,21 @@ class MobSFClientTests(unittest.TestCase):
                 io.BytesIO(b"apk"), file_name="sample.apk"
             )
 
+    def test_digest_mismatch_is_rejected_before_upload(self):
+        transport = FakeMobSFTransport()
+        with self.assertRaises(MobSFError):
+            self.client(transport).scan_apk(
+                io.BytesIO(b"APK bytes"), file_name="sample.apk",
+                expected_sha256="0" * 64,
+            )
+        self.assertEqual(transport.calls, [])
+
+    def test_oversized_report_is_rejected(self):
+        transport = FakeMobSFTransport(report={"report": "x" * 2048})
+        client = self.client(transport, max_response_bytes=128)
+        with self.assertRaises(MobSFError):
+            client.scan_apk(io.BytesIO(b"apk"), file_name="sample.apk")
+
 
 if __name__ == "__main__":
     unittest.main()
