@@ -6,6 +6,7 @@ import os
 import secrets
 import sqlite3
 import time
+from contextlib import contextmanager
 from pathlib import Path
 
 from fastapi import HTTPException
@@ -36,7 +37,8 @@ def _config() -> tuple[str, str, str]:
     return rp_id, origin, rp_name
 
 
-def _database() -> sqlite3.Connection:
+@contextmanager
+def _database():
     raw_path = os.getenv("UAA_AUTH_DB_PATH", "/data/uaa-auth.sqlite3")
     path = Path(raw_path)
     if raw_path != ":memory:":
@@ -63,7 +65,10 @@ def _database() -> sqlite3.Connection:
     """)
     connection.execute("DELETE FROM passkey_challenges WHERE expires_at <= ?", (int(time.time()),))
     connection.commit()
-    return connection
+    try:
+        yield connection
+    finally:
+        connection.close()
 
 
 def _b64encode(value: bytes) -> str:
