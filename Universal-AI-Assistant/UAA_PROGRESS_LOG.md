@@ -114,3 +114,12 @@
 - Added tests for same-second ordering, failed-cancel retry eligibility, terminal-state rejection, and gateway failure audit behavior.
 - Static review only so far. GitHub Actions latest run 45032914619 failed with empty step lists and no runner assignment; do not interpret as test failures or passes. A retry of mobile-typecheck was accepted but again completed without steps. Re-run full CI when runner allocation recovers.
 - Rough project progress remains approximately 44%; no production gateway/worker or Redmi 13C test is claimed.
+
+
+## Atomic cancellation and audit ordering hardening — 2026-11-22
+- Added `tool_audit.begin_cancellation(job_id)`: claims cancellation and writes the cancellation-request event in one transaction before calling the private worker. SQLite uses `BEGIN IMMEDIATE`; PostgreSQL uses a transaction-scoped per-job advisory lock. Duplicate concurrent cancellation requests are rejected.
+- Added retry semantics: a recorded `tool.cancel_failed` permits another cancellation attempt, but any terminal tool event permanently blocks cancellation. Worker HTTP failures and not-running responses are audited without storing response bodies or secrets.
+- Audit event timestamps are made strictly increasing per job under the same SQLite write lock / PostgreSQL advisory lock, so same-second event ordering is deterministic. Fixed the first-event PostgreSQL schema ordering so the table is created before querying the existing maximum timestamp.
+- Added unit and gateway tests for single-use cancellation claims, retry after failure, terminal-state denial, duplicate cancellation denial and event ordering.
+- Latest Actions runs 45033880995 (Agent core) and 45033880990 (Tool worker) both failed before any runner steps were assigned (`steps=null` for every job). This is still a GitHub runner allocation/infrastructure problem; the changed code has not yet been CI-verified.
+- Branch remains feature-only; PR #1 remains open, Draft and unmerged. Estimated project progress approximately 44%.
