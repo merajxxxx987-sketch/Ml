@@ -365,6 +365,21 @@ def _scan_summary(operation: str, report_path: Path) -> dict:
             "findings": findings[:MAX_SCAN_FINDINGS], "secret_values_returned": False}
 
 
+def _scanner_version(tool_id: str, binary: str) -> str:
+    args = ["version"] if tool_id == "gitleaks" else ["--version"]
+    try:
+        result = subprocess.run(
+            [binary, *args], capture_output=True, text=True, timeout=5, check=False,
+            env={"PATH": os.environ.get("PATH", ""), "LANG": "C.UTF-8"},
+        )
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        raise HTTPException(status_code=503, detail=f"{tool_id} version could not be verified") from exc
+    version = (result.stdout or result.stderr).strip()[:100]
+    if result.returncode != 0 or not version:
+        raise HTTPException(status_code=503, detail=f"{tool_id} version could not be verified")
+    return version
+
+
 def run_security_scan(source: Path, request: JobRequest) -> dict:
     tool_id, args = {
         "source.semgrep": ("semgrep", ["scan", "--json", "--metrics=off", "--quiet"]),
@@ -376,6 +391,7 @@ def run_security_scan(source: Path, request: JobRequest) -> dict:
     binary = shutil.which(tool_id)
     if not binary:
         raise HTTPException(status_code=503, detail=f"{tool_id} is not installed in this worker image")
+    tool_version = _scanner_version(tool_id, binary)
     file_count, total_bytes = _scan_tree_limits(source)
     with tempfile.TemporaryDirectory(prefix="uaa-scan-") as temp_dir:
         report_path = Path(temp_dir) / "report.json"
@@ -411,7 +427,8 @@ def run_security_scan(source: Path, request: JobRequest) -> dict:
                 "stderr": stderr})
         summary = _scan_summary(request.operation, report_path)
     return {"job_id": str(request.job_id), "operation": request.operation, "status": "completed",
-        "tool": tool_id, "scanned_file_count": file_count, "scanned_bytes": total_bytes,
+        "tool": tool_id, "tool_version": tool_version,
+        "scanned_file_count": file_count, "scanned_bytes": total_bytes,
         "summary": summary, "stderr": stderr}
 
 
