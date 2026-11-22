@@ -14,10 +14,12 @@ from pathlib import Path
 try:
     from .artifact_store import ArtifactStore
     from .job_store import JobStore
+    from .retention_scheduler import RetentionScheduler
     from .audit_log import _postgres_url, psycopg
 except ImportError:
     from artifact_store import ArtifactStore
     from job_store import JobStore
+    from retention_scheduler import RetentionScheduler
     from audit_log import _postgres_url, psycopg
 
 
@@ -48,6 +50,7 @@ def run_preflight() -> dict:
     with tempfile.TemporaryDirectory(prefix="uaa-preflight-") as scratch:
         artifacts = ArtifactStore(Path(scratch) / "scratch", ":memory:")
         JobStore(":memory:")
+        RetentionScheduler(artifacts)
         with psycopg.connect(_postgres_url(), connect_timeout=5) as db:
             db.execute("SELECT 1").fetchone()
             required = {"artifacts", "artifact_scans", "jobs", "audit_events", "artifact_retention_lock"}
