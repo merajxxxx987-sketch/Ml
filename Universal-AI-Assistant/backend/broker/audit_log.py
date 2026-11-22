@@ -47,7 +47,7 @@ _ALLOWED_EVENTS = {
     "artifact.ingested", "artifact.scan_started", "artifact.scan_failed", "artifact.approved",
     "artifact.rejected", "artifact.deleted", "artifact.expired", "artifact.purged",
     "job.created", "job.leased", "job.started", "job.succeeded", "job.failed",
-    "job.cancelled", "job.lease_expired",
+    "job.cancelled", "job.lease_expired", "job.heartbeat",
     "owner.approval.granted", "owner.approval.denied",
 }
 
