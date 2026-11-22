@@ -48,6 +48,15 @@ Set `UAA_ADMIN_UNLOCK_HASH` out of band using an Argon2id hash generated on a tr
 
 
 ## Private GitHub build bridge
-The gateway exposes owner-authenticated endpoints for repository status, bounded source-tree listing, text-file read/write and GitHub Actions build dispatch/status. The bridge is pinned to the private repository `merajxxxx987-sketch/Ml` and feature branch `work/universal-ai-assistant-foundation`; it cannot write to `main`, access files outside `Universal-AI-Assistant/`, or read/write hidden paths, credentials, private profiles, signing keys, APKs or other binary artifacts. Text writes are limited to 512 KB and commit directly to the feature branch with a message. Build dispatch uses the existing `universal-ai-assistant.yml` workflow; the workflow creates a debug APK artifact. The bridge never accepts an arbitrary repository, branch, workflow, shell command or external URL.
+The gateway exposes owner-authenticated endpoints for repository status, bounded source-tree listing, text-file reads, GitHub Actions build dispatch/status, and a persistent source-change approval queue. The bridge is pinned to the private repository `merajxxxx987-sketch/Ml` and feature branch `work/universal-ai-assistant-foundation`; it cannot write to `main`, access files outside `Universal-AI-Assistant/`, or read/write hidden paths, credentials, private profiles, signing keys, APKs or other binary artifacts. A text write request (PUT `/v1/github/file`) creates a pending proposal instead of committing. The owner can list and preview proposals, then explicitly approve or reject them. Approvals re-check the file's base blob SHA and use GitHub's expected-SHA write guard to avoid overwriting newer changes. Proposals expire after 24 hours and are stored in a private SQLite database at `UAA_GITHUB_PROPOSALS_DB_PATH` (default `/data/uaa-github-proposals.sqlite3`). Build dispatch remains a separate explicit owner action and uses only the existing `universal-ai-assistant.yml` workflow. The bridge never accepts an arbitrary repository, branch, workflow, shell command or external URL.
 
 To activate this for the app, configure `UAA_GITHUB_TOKEN` in the private gateway secret store. Prefer a GitHub App installation token; a fine-grained PAT is an alternative. Grant only this repository, Contents read/write and Actions read/write. The token is never returned to the mobile client. Without this server-side token the bridge returns a clear not-configured response. The ChatGPT GitHub connector connection is separate and cannot be reused by the mobile APK.
+
+
+The owner approval queue endpoints are:
+- `GET /v1/github/proposals` — list recent proposals and their states.
+- `GET /v1/github/proposals/{proposal_id}` — preview the complete proposed text.
+- `POST /v1/github/proposals/{proposal_id}/approve` — revalidate the base file and commit to the fixed feature branch.
+- `POST /v1/github/proposals/{proposal_id}/reject` — reject without changing GitHub.
+- All proposal and GitHub control endpoints require a signed owner session; the legacy shared development token is not sufficient.
+- The app Tools tab contains a proposal preview and approve/reject queue. Agent provider tool-calling is still a separate integration task; agents cannot yet autonomously create proposals from a model response.
