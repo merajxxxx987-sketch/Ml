@@ -24,6 +24,19 @@ class ToolAuditTests(unittest.TestCase):
             self.assertEqual(rows[0]["metadata"], {"provider": "gemini"})
             self.assertNotIn("secret", rows[0]["metadata"])
 
+    def test_cancellable_job_lookup_stops_after_terminal_event(self):
+        with tempfile.TemporaryDirectory() as directory, patch.dict(os.environ, {
+            "UAA_TOOL_AUDIT_DB_PATH": os.path.join(directory, "audit.sqlite3"),
+            "UAA_DATABASE_URL": "",
+        }):
+            job = "12345678-1234-1234-1234-123456789012"
+            tool_audit.record_event("task_1", "atlas", "tool.requested",
+                                    operation="apk.inspect", job_id=job, status="requested", now=100)
+            self.assertEqual(tool_audit.get_cancellable_job(job)["task_id"], "task_1")
+            tool_audit.record_event("task_1", "atlas", "tool.completed",
+                                    operation="apk.inspect", job_id=job, status="completed", now=101)
+            self.assertIsNone(tool_audit.get_cancellable_job(job))
+
     def test_rejects_invalid_event_and_bad_job_id(self):
         with self.assertRaises(ValueError):
             tool_audit.record_event("task", "atlas", "shell.executed")
