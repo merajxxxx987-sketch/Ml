@@ -343,3 +343,13 @@ This section is the authoritative handoff point. If the user opens a new chat/ta
 
 - Final ACL review also moved role authorization and grant/revoke mutations into the same SQLite `BEGIN IMMEDIATE` transaction, closing a time-of-check/time-of-use window where membership could change between authorization and mutation. Workspace bootstrap now explicitly commits/rolls back and closes its connection. Commit: `14663e4af9395ebf41ea029024416951da577442`.
 - Re-run broker CI against the latest PR head; until then, the new ACL implementation and regression tests are committed but not yet CI-verified.
+
+
+## Bug-fix and next-step progress — 2026-11-22
+- Fixed an ACL persistence footgun: `WorkspaceACL(":memory:")` previously appeared to initialize but every operation opened a new, unrelated SQLite in-memory database. It now fails fast with a clear error; a regression test covers it.
+- Fixed an ACL connection lifecycle leak: schema initialization used SQLite's connection context manager, which commits/rolls back but does not close the connection. Added a close-guaranteeing context manager for initialization.
+- Restricted the workspace ACL SQLite file to mode `0600` and added a regression test for its file permissions.
+- Hardened scanner error handling: a failure while aborting/revoking a scan lease or recording the cleanup audit event no longer masks the original scanner exception. Added a regression test for cleanup failure.
+- Recent bug-fix commits: `89e5c0f0483072d4b7cf58d5c05ee414bd853cf0`, `7feec00bf8443fd86e1f287f2d010a2fc3c1b9a2`, `f298f7fb26e7eebd29227538e1f595d8048e4d14`, `742432ef19d3bd57ea10d6392319369bc0b50ef4`, `2336b0b624c36c81c2bb8374b34ca8fd7f03da10`, `c55099f580acc3bbf9da3f6feb5c9652edeb88f1`, `0bead9f451ae7577991c4e2988aecc3e9c480fbe`.
+- These are source and regression-test changes; CI has not yet reported a run for the latest commits, so do not mark them verified until broker-tests completes.
+- MobSF is still only an internal compose template. No real scanner endpoint, API key, HTTP integration or service deployment was added. The next safe implementation step is a server-only MobSF client with strict TLS/internal-host policy, bounded upload/report sizes, timeouts, and tests against a fake HTTP transport; only then wire it into `ArtifactScannerAdapter`.
