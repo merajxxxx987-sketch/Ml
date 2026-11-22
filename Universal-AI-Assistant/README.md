@@ -20,6 +20,7 @@ Standalone Android-first assistant with nine coordinated specialist agents. This
 - Shared policy helpers for owner approval and repository-relative path restrictions, including credential/profile path blocks.
 - Authenticated FastAPI agent gateway source for Gemini, Qwen, Groq and OpenRouter, with server-injected per-agent instructions, bounded requests, private server-side credentials and transient-only provider fallback.
 - Provider quota reset tracking: reads provider-declared Retry-After / reset metadata after HTTP 429, exposes an owner-authenticated status endpoint, and displays exact known reset timestamps in Bangladesh time; never guesses missing reset times. The phone caches the last report locally, while authoritative server status is currently in gateway memory only.
+- Passwordless single-owner passkeys using WebAuthn server-side challenge/signature verification, required device user verification, up to five owner credentials, and the original Admin command retained as recovery fallback.
 - Mobile-safe gateway client contract requiring a short-lived signed session; it never accepts or ships provider keys.
 - Remote orchestration adapter that runs assigned agents through the gateway and sends completed results to a distinct Skeptic reviewer when independent review is required.
 - Regression tests for command routing, all nine agents, orchestration/review lifecycle, gateway authentication, provider routing and security policy.
@@ -31,7 +32,7 @@ Latest GitHub Actions run: **26/26 agent-core tests passed**, mobile dependency 
 The separately extracted legacy Python suite also passed **22/22 offline tests**, and Python syntax compilation passed. Its source remains under review and is not yet migrated or enabled.
 
 ## Not connected yet
-The agent gateway and provider adapters now exist in source, but they are **not deployed** and no real provider API keys or private host are configured. The app has a signed-session client contract, but login/session issuance, workspace ACLs and the mobile-to-gateway connection are intentionally not enabled. Therefore no agent is marked active and tasks remain local. Scout/Verity web and YouTube connectors, worker-to-agent tool dispatch, persistent server history, cancellation relay, audit persistence, owner verification and real-time task updates still require end-to-end integration. Never embed the private development gateway token in the APK.
+The agent gateway and provider adapters now exist in source, but they are **not deployed** and no real provider API keys or private host are configured. The app has a signed-session client contract and passkey UI/source, but passkeys remain inactive until a stable HTTPS gateway domain is selected, the Android Digital Asset Links `assetlinks.json` is hosted with the final APK signing fingerprint, and the gateway is deployed with a persistent private `/data` volume. The original Admin command remains the recovery fallback. Therefore no agent is marked active and tasks remain local. Scout/Verity web and YouTube connectors, worker-to-agent tool dispatch, persistent server history, cancellation relay, audit persistence, owner verification and real-time task updates still require end-to-end integration. Never embed the private development gateway token in the APK.
 
 ## Security
 - Provider secrets must remain server-side.
