@@ -143,17 +143,20 @@ async def _call_provider(config: dict, prompt: str, request: AgentRunRequest) ->
         raise HTTPException(status_code=503, detail=f"{provider} model configuration is invalid.")
 
     if provider == "gemini":
-        url = f"{config['url']}/models/{model}:generateContent"
-        contents = [
-            {"role": "model" if message.role == "assistant" else "user",
-             "parts": [{"text": message.content}]}
+        url = f"{config['url']}/interactions"
+        interaction_input = [
+            {"type": "user_input", "content": message.content}
+            if message.role == "user"
+            else {"type": "model_output", "content": [{"type": "text", "text": message.content}]}
             for message in request.messages
         ]
         body = {
-            "systemInstruction": {"parts": [{"text": prompt}]},
-            "contents": contents,
-            "generationConfig": {
-                "maxOutputTokens": request.max_output_tokens,
+            "model": model,
+            "input": interaction_input,
+            "system_instruction": prompt,
+            "store": False,
+            "generation_config": {
+                "max_output_tokens": request.max_output_tokens,
                 "temperature": request.temperature if request.temperature is not None else 0.4,
             },
         }
@@ -179,18 +182,21 @@ async def _call_provider(config: dict, prompt: str, request: AgentRunRequest) ->
     payload = response.json()
 
     if provider == "gemini":
-        candidates = payload.get("candidates")
-        if not isinstance(candidates, list) or not candidates:
-            raise ValueError("Gemini response did not contain a candidate.")
-        parts = candidates[0].get("content", {}).get("parts", [])
-        text = "".join(part.get("text", "") for part in parts if isinstance(part, dict))
-        if not text.strip():
-            raise ValueError("Gemini response contained no text.")
-        usage = payload.get("usageMetadata", {})
+        steps = payload.get("steps", [])
+        text = "".join(
+            part.get("text", "")
+            for step in steps if isinstance(step, dict) and step.get("type") == "model_output"
+            for part in step.get("content", []) if isinstance(part, dict) and part.get("type") == "text"
+        )
+        if not text:
+            text = payload.get("output_text", "")
+        if not isinstance(text, str) or not text.strip():
+            raise ValueError("Gemini interaction did not contain completed text output.")
+        usage = payload.get("usage", {})
         return {
             "provider": provider, "model": model, "text": text,
-            "finishReason": candidates[0].get("finishReason", "unknown").lower(),
-            "usage": {"inputTokens": usage.get("promptTokenCount"), "outputTokens": usage.get("candidatesTokenCount")},
+            "finishReason": "stop" if payload.get("status") == "completed" else str(payload.get("status") or "unknown"),
+            "usage": {"inputTokens": usage.get("input_tokens"), "outputTokens": usage.get("output_tokens")},
         }
 
     text, finish_reason, usage = _extract_openai_text(payload)
