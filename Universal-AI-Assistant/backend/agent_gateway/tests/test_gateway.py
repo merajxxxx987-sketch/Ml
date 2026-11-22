@@ -39,7 +39,8 @@ class AgentGatewayTests(unittest.TestCase):
         })
         self.assertTrue(all(item["providerConfigured"] is False for item in payload["agents"]))
         self.assertNotIn("apiKey", response.text)
-        self.assertNotIn("secret", response.text.lower())
+        self.assertNotIn(TOKEN, response.text)
+        self.assertNotIn("server-only-test-key", response.text)
 
     def test_gateway_requires_server_token_and_never_accepts_client_system_prompt(self):
         denied = self.client.get("/v1/agents")
