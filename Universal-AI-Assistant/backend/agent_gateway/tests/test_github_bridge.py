@@ -31,6 +31,7 @@ class GitHubBridgeTests(unittest.IsolatedAsyncioTestCase):
             "Universal-AI-Assistant/.env",
             "Universal-AI-Assistant/config/credentials.json",
             "Universal-AI-Assistant/private/notes.txt",
+            "Universal-AI-Assistant/config/secret_config.py",
             "Universal-AI-Assistant/release/signing.keystore",
             "Universal-AI-Assistant/app.apk",
         ):
@@ -66,6 +67,16 @@ class GitHubBridgeTests(unittest.IsolatedAsyncioTestCase):
             )
         self.assertEqual(result["commitSha"], "new-commit")
         self.assertEqual(result["operation"], "updated")
+
+
+    async def test_write_file_blocks_obvious_credentials(self):
+        with self.assertRaises(HTTPException) as raised:
+            await github_bridge.write_file(
+                "Universal-AI-Assistant/apps/mobile/config.ts",
+                'const api_key = "this-is-a-long-secret-value";',
+                "test: add config",
+            )
+        self.assertEqual(raised.exception.status_code, 400)
 
     async def test_dispatch_build_uses_only_the_fixed_project_workflow(self):
         async def fake_request(method, endpoint, **kwargs):
