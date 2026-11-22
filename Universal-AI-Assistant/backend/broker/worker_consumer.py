@@ -28,6 +28,7 @@ except ImportError:  # pragma: no cover - standalone broker execution
 
 
 APK_OPERATIONS = frozenset({"apk.inspect", "apk.decompile", "apk.decode_resources"})
+SOURCE_OPERATIONS = frozenset({"source.semgrep", "secrets.gitleaks", "filesystem.trivy"})
 WORKER_RESULT_LIMIT = 1_000_000
 
 
@@ -176,6 +177,53 @@ class DurableWorkerConsumer:
             raise
         return "input.apk"
 
+    def _stage_approved_source_archive(self, lease: Lease) -> str:
+        job = lease.job
+        if job.operation not in SOURCE_OPERATIONS:
+            raise ConsumerError("unsupported_source_operation")
+        artifact = self.artifacts.get_metadata(
+            artifact_id=job.artifact_id,
+            actor_id=job.actor_id,
+            workspace_id=job.workspace_id,
+        )
+        if artifact.kind != "source_archive" or artifact.status != "approved":
+            raise ArtifactAccessDenied("artifact is not an approved source archive")
+        if not hmac.compare_digest(artifact.sha256.lower(), job.input_sha256.lower()):
+            raise ArtifactAccessDenied("job input digest does not match approved source archive")
+        if artifact.size_bytes <= 0 or artifact.size_bytes > self.artifacts.max_archive_bytes:
+            raise ConsumerError("source_archive_size_out_of_bounds")
+        job_dir = _prepare_workspace(self.workspace_root, job.job_id)
+        try:
+            from source_archive_scanner import SourceArchiveScannerBackend
+            extractor = SourceArchiveScannerBackend(
+                workspace_root=self.workspace_root,
+                worker_url=self.worker_url,
+                worker_token=self.worker_token,
+                verdict_policy=lambda _summary: "rejected",
+                max_entries=self.artifacts.max_archive_entries,
+                max_expanded_bytes=self.artifacts.max_expanded_bytes,
+                max_compression_ratio=self.artifacts.max_compression_ratio,
+            )
+            with self.artifacts.open_for_worker(
+                artifact_id=job.artifact_id,
+                actor_id=job.actor_id,
+                workspace_id=job.workspace_id,
+            ) as source:
+                measured = extractor._extract_validated(source, job_dir / "source")
+            if not hmac.compare_digest(measured, job.input_sha256.lower()):
+                raise ArtifactAccessDenied("staged source archive digest mismatch")
+        except Exception:
+            _cleanup_workspace(self.workspace_root, job.job_id)
+            raise
+        return "source"
+
+    def _stage_approved_artifact(self, lease: Lease) -> str:
+        if lease.job.operation in APK_OPERATIONS:
+            return self._stage_approved_apk(lease)
+        if lease.job.operation in SOURCE_OPERATIONS:
+            return self._stage_approved_source_archive(lease)
+        raise ConsumerError("unsupported_artifact_operation")
+
     def _invoke_worker(self, job_id: str, operation: str, input_path: str) -> dict:
         body = {"job_id": job_id, "operation": operation, "input_path": input_path}
         with httpx.Client(
@@ -238,7 +286,7 @@ class DurableWorkerConsumer:
             self.jobs.mark_running(
                 job_id=lease.job.job_id, worker_id=lease.worker_id, lease_token=lease.lease_token
             )
-            input_path = self._stage_approved_apk(lease)
+            input_path = self._stage_approved_artifact(lease)
             if self._job_is_cancelled(lease):
                 return True
             with ThreadPoolExecutor(max_workers=1) as pool:
