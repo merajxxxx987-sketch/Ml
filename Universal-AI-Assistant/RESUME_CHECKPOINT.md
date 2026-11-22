@@ -923,3 +923,16 @@ This section is the authoritative handoff point. If the user opens a new chat/ta
 - Repository housekeeping: one source-scanner file creation omitted the feature-branch argument and briefly landed on `main`; it was immediately reverted by deleting that file. The current `main` tree was verified not to contain the file; the add/revert pair remains in main history. All UAA feature implementation is on `work/universal-ai-assistant-foundation`.
 - PR #1 remains open, Draft and Unmerged. No APK link is to be shared before the full project and end-to-end verification gates are complete.
 - Current approximate overall UAA progress: 57%. Feature implementation code head before the two documentation-only checkpoint commits: `f467f9967e3c5d26c2baa14f9f7ac799179cdca5`; refresh the branch ref before the next code change.
+
+
+## Resume continuation — source scan hardening, Admin live status — 2026-11-22
+- Re-verified PR #1: open, Draft, Unmerged; feature branch head 0e556ff13381b34d67f4d38615b204510f3d8fbf.
+- Source ZIP extraction now rejects empty path components (for example src//main.py) in addition to traversal, absolute paths, dot segments, duplicate members, symlinks/special files, encryption and resource-limit violations. Added regression coverage for empty components.
+- Source scan artifact lease increased to 1,200 seconds because the scan invokes three separate specialist workers, each with a 310-second HTTP timeout / 300-second process ceiling. The mobile scan request has a 22-minute abort timeout, leaving a margin beyond the bounded backend lease. Gateway regression test asserts the long lease is used.
+- Combined scanner version attestation is now bounded to the scanner adapter's 100-character limit before policy evaluation; oversized metadata fails closed. Added a regression test.
+- Mobile Admin now automatically refreshes queued/leased/running broker jobs every five seconds, in addition to manual refresh and cancellation. Owner-lock clears artifact/job state.
+- Mobile scan calls now carry an explicit bounded abort signal. Intentional reruns generate a fresh idempotency key, while a repeated network request for the same call remains protected by the gateway's idempotency key.
+- These are source-code and test additions only. CI workflows for head 0e556ff13381b34d67f4d38615b204510f3d8fbf (Agent Core 45045995258, Tool Worker 45045995110) again failed before runner allocation; inspected prior same-head jobs had no runner name and zero steps. No tests, typecheck, Docker builds or APK build ran in CI. Treat all latest changes as CI-unverified, not as test-passing.
+- No live gateway, MobSF, worker or consumer deployment; no live source scan; no TLS CA/shared workspace mount or trusted source policy configured; no Redmi 13C physical verification. Keep release gates unchanged.
+- PR #1 remains Draft and Unmerged. Do not provide APK download until the entire app, autonomous agent communication, and end-to-end verification are complete.
+- Current approximate overall UAA progress: **59%**.
