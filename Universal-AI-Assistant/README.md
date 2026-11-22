@@ -20,6 +20,7 @@ Standalone Android-first assistant with nine coordinated specialist agents. This
 - Shared policy helpers for owner approval and repository-relative path restrictions, including credential/profile path blocks.
 - Authenticated FastAPI agent gateway source for Gemini, Qwen, Groq and OpenRouter, with server-injected per-agent instructions, bounded requests, private server-side credentials and transient-only provider fallback.
 - Mobile-safe gateway client contract requiring a short-lived signed session; it never accepts or ships provider keys.
+- Remote orchestration adapter that runs assigned agents through the gateway and sends completed results to a distinct Skeptic reviewer when independent review is required.
 - Regression tests for command routing, all nine agents, orchestration/review lifecycle, gateway authentication, provider routing and security policy.
 - GitHub Actions checks for agent-core tests, mobile TypeScript and Android JavaScript bundle export.
 
