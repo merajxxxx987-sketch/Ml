@@ -61,6 +61,43 @@ class WorkerBridgeTests(unittest.TestCase):
         self.assertEqual(captured["headers"]["Authorization"],"Bearer private-worker-token-that-is-long-enough-123")
         self.assertNotIn("private-worker-token",str(result))
 
+    def test_typed_job_dispatch_uses_private_token_and_no_shell_command(self):
+        captured = {}
+        class FakeResponse:
+            content = b'{"job_id":"2f2c5d6a-1f87-4bd8-ae9e-8a11c7c9ab31","status":"completed"}'
+            def raise_for_status(self): return None
+            def json(self): return {"job_id":"2f2c5d6a-1f87-4bd8-ae9e-8a11c7c9ab31","status":"completed"}
+        class FakeClient:
+            def __init__(self, **kwargs): captured["client"] = kwargs
+            async def __aenter__(self): return self
+            async def __aexit__(self, *args): return False
+            async def post(self, url, *, headers, json):
+                captured.update(url=url, headers=headers, body=json)
+                return FakeResponse()
+        with patch.dict(os.environ, {
+            "UAA_WORKER_URL":"https://worker.example",
+            "UAA_WORKER_TOKEN":"private-worker-token-that-is-long-enough-123",
+        }, clear=True):
+            with patch.object(worker_bridge.httpx, "AsyncClient", FakeClient):
+                result = asyncio.run(worker_bridge.run_job(
+                    "2f2c5d6a-1f87-4bd8-ae9e-8a11c7c9ab31", "apk.inspect", "uploads/app.apk"
+                ))
+        self.assertEqual(result["status"], "completed")
+        self.assertEqual(captured["url"], "https://worker.example/v1/jobs")
+        self.assertEqual(captured["body"]["operation"], "apk.inspect")
+        self.assertNotIn("command", captured["body"])
+        self.assertEqual(captured["headers"]["Authorization"], "Bearer private-worker-token-that-is-long-enough-123")
+
+    def test_typed_job_dispatch_rejects_unknown_operation_and_traversal(self):
+        with self.assertRaises(HTTPException):
+            asyncio.run(worker_bridge.run_job(
+                "2f2c5d6a-1f87-4bd8-ae9e-8a11c7c9ab31", "shell.exec", "uploads/app.apk"
+            ))
+        with self.assertRaises(HTTPException):
+            asyncio.run(worker_bridge.run_job(
+                "2f2c5d6a-1f87-4bd8-ae9e-8a11c7c9ab31", "apk.inspect", "../secret"
+            ))
+
     def test_worker_auth_failure_is_sanitized(self):
         class FakeResponse:
             content = b"unauthorized"

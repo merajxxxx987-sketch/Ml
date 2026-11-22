@@ -24,6 +24,7 @@ import passkey_auth
 import device_lock_auth
 import session_store
 import worker_bridge
+import tool_dispatcher
 
 PLAYBOOK_FILE = Path(__file__).resolve().parent.parent.parent / "packages" / "agent-core" / "agent-playbooks.json"
 if not PLAYBOOK_FILE.is_file():
@@ -90,6 +91,13 @@ class GitHubFileWriteRequest(BaseModel):
 class OwnerUnlockRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
     command: str = Field(min_length=1, max_length=256)
+
+class ToolDispatchRequest(BaseModel):
+    model_config = ConfigDict(populate_by_name=True, extra="forbid")
+    agent_id: str = Field(alias="agentId", min_length=1, max_length=32)
+    operation: str = Field(min_length=1, max_length=40)
+    job_id: str = Field(alias="jobId", min_length=36, max_length=36)
+    input_path: str = Field(alias="inputPath", min_length=1, max_length=512)
 
 
 class PasskeyVerifyRequest(BaseModel):
@@ -649,6 +657,17 @@ async def provider_rate_limits() -> dict:
         "timeZone": "UTC",
         "source": "provider-response-metadata-only",
     }
+
+
+@app.post("/v1/tools/dispatch", dependencies=[Depends(require_owner_session)])
+async def dispatch_agent_tool(payload: ToolDispatchRequest) -> dict:
+    """Dispatch one typed, playbook-authorized worker operation; never accepts shell commands."""
+    try:
+        return await tool_dispatcher.dispatch(
+            PLAYBOOK_BY_ID, payload.agent_id, payload.operation, payload.job_id, payload.input_path
+        )
+    except tool_dispatcher.ToolDispatchError as error:
+        raise HTTPException(status_code=error.status_code, detail=error.public_message) from error
 
 
 @app.get("/v1/agents", dependencies=[Depends(require_gateway_auth)])

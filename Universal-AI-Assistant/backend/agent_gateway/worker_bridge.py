@@ -77,3 +77,54 @@ async def probe_tools() -> dict:
         "checkedAt": checked_at[:64] if isinstance(checked_at, str) else None,
         "source": "authenticated-private-worker-probe",
     }
+
+
+_JOB_OPERATIONS = {
+    "apk.inspect", "apk.decompile", "apk.decode_resources",
+    "source.semgrep", "secrets.gitleaks", "filesystem.trivy",
+}
+
+
+async def run_job(job_id: str, operation: str, input_path: str) -> dict:
+    """Execute a single typed operation in the private worker; no command strings cross this boundary."""
+    import json
+    import uuid
+
+    try:
+        normalized_job_id = str(uuid.UUID(job_id))
+    except (ValueError, TypeError, AttributeError) as error:
+        raise HTTPException(status_code=400, detail="Worker job identifier is invalid.") from error
+    if operation not in _JOB_OPERATIONS:
+        raise HTTPException(status_code=400, detail="Worker operation is not allowlisted.")
+    if (not isinstance(input_path, str) or not input_path or len(input_path) > 512
+            or input_path.startswith("/") or "\\" in input_path
+            or any(part in ("", ".", "..") for part in input_path.split("/"))):
+        raise HTTPException(status_code=400, detail="Worker input path must be a safe relative path.")
+
+    base, token = _config()
+    body = {"job_id": normalized_job_id, "operation": operation, "input_path": input_path}
+    try:
+        async with httpx.AsyncClient(
+            timeout=httpx.Timeout(310.0, connect=5.0),
+            follow_redirects=False,
+            trust_env=False,
+        ) as client:
+            response = await client.post(
+                base + "/v1/jobs",
+                headers={"Authorization": "Bearer " + token, "Accept": "application/json"},
+                json=body,
+            )
+        if len(response.content) > 1_000_000:
+            raise HTTPException(status_code=502, detail="Tool worker result exceeded its response limit.")
+        response.raise_for_status()
+        payload = response.json()
+        if not isinstance(payload, dict) or payload.get("status") not in {"completed", "failed", "cancelled"}:
+            raise HTTPException(status_code=502, detail="Tool worker returned an invalid job result.")
+        return payload
+    except HTTPException:
+        raise
+    except httpx.HTTPStatusError as error:
+        status = 503 if error.response.status_code in (401, 403, 404, 503) else 502
+        raise HTTPException(status_code=status, detail="Private tool worker rejected or failed the typed job.") from error
+    except (httpx.HTTPError, ValueError) as error:
+        raise HTTPException(status_code=502, detail="Private tool worker job request failed.") from error
