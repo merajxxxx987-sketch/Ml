@@ -138,6 +138,36 @@ class SourceArchiveScannerTests(unittest.TestCase):
             with self.subTest(setting=setting), self.assertRaises(SourceScannerConfigurationError):
                 load_source_verdict_policy(setting)
 
+    def test_duplicate_archive_member_paths_are_rejected(self):
+        payload = io.BytesIO()
+        with zipfile.ZipFile(payload, "w") as archive:
+            archive.writestr("src/main.py", "first")
+            archive.writestr("src/main.py", "second")
+        raw = payload.getvalue()
+        with tempfile.TemporaryDirectory() as temp:
+            backend, calls = self.make_backend(Path(temp))
+            with self.assertRaises(SourceArchiveScanError):
+                backend.scan(
+                    io.BytesIO(raw), expected_sha256=hashlib.sha256(raw).hexdigest(),
+                    scan_job_id="owner-scan-duplicate",
+                )
+            self.assertEqual(calls, [])
+
+    def test_private_worker_failure_never_calls_approval_policy(self):
+        payload = make_zip()
+        with tempfile.TemporaryDirectory() as temp:
+            backend, _ = self.make_backend(Path(temp))
+            def unavailable(*_args):
+                raise SourceArchiveScanError("scanner unavailable")
+            backend._call_worker = unavailable
+            with self.assertRaises(SourceArchiveScanError):
+                backend.scan(
+                    io.BytesIO(payload), expected_sha256=hashlib.sha256(payload).hexdigest(),
+                    scan_job_id="owner-scan-worker-failure",
+                )
+            self.assertFalse(hasattr(self, "policy_report"))
+            self.assertEqual(list(Path(temp).iterdir()), [])
+
     def test_worker_url_requires_private_https(self):
         with tempfile.TemporaryDirectory() as temp:
             with self.assertRaises(SourceScannerConfigurationError):
