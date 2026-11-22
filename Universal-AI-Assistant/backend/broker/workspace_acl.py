@@ -7,10 +7,11 @@ signature, expiry and revocation. Never construct it from request JSON/headers.
 from __future__ import annotations
 
 import sqlite3
+from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Literal, Protocol
+from typing import Iterator, Literal, Protocol
 
 Role = Literal["owner", "admin", "member"]
 ROLE_LEVEL = {"member": 1, "admin": 2, "owner": 3}
@@ -73,7 +74,7 @@ class WorkspaceACL:
         if self.database == ":memory:":
             raise ValueError("WorkspaceACL requires a file-backed SQLite database")
         Path(self.database).parent.mkdir(parents=True, exist_ok=True)
-        with self._connect() as db:
+        with self._connection() as db:
             db.execute("""
                 CREATE TABLE IF NOT EXISTS workspaces (
                     workspace_id TEXT PRIMARY KEY,
@@ -97,6 +98,15 @@ class WorkspaceACL:
         db.row_factory = sqlite3.Row
         db.execute("PRAGMA foreign_keys=ON")
         return db
+
+    @contextmanager
+    def _connection(self) -> Iterator[sqlite3.Connection]:
+        db = self._connect()
+        try:
+            with db:
+                yield db
+        finally:
+            db.close()
 
     @staticmethod
     def _now() -> str:
