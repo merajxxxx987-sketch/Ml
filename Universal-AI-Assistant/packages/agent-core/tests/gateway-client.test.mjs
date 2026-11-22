@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { fetchAgentDirectory, fetchProviderRateLimits, runRemoteAgent, unlockOwner, createGitHubChangeProposal, listGitHubChangeProposals, approveGitHubChangeProposal, createDeviceLockRegistrationChallenge, verifyDeviceLockRegistration, createDeviceLockAuthenticationChallenge, authenticateOwnerWithDeviceLock, revokeOwnerSession, fetchWorkerToolProbe } from "../src/gateway-client.ts";
+import { fetchAgentDirectory, fetchProviderRateLimits, runRemoteAgent, unlockOwner, createGitHubChangeProposal, listGitHubChangeProposals, approveGitHubChangeProposal, createDeviceLockRegistrationChallenge, verifyDeviceLockRegistration, createDeviceLockAuthenticationChallenge, authenticateOwnerWithDeviceLock, revokeOwnerSession, fetchWorkerToolProbe, uploadQuarantinedArtifact, scanQuarantinedArtifact, createArtifactJob, fetchBrokerArtifactJob, cancelBrokerArtifactJob } from "../src/gateway-client.ts";
 
 const session = { baseUrl: "https://gateway.example.test", accessToken: "signed-user-session-token-123456" };
 
@@ -232,3 +232,77 @@ test("worker availability probe is owner-authenticated and does not send worker 
     globalThis.fetch=originalFetch;
   }
 });
+
+test("artifact upload, scanner verdict and broker job controls use owner session only", async () => {
+  const originalFetch = globalThis.fetch;
+  const captured = [];
+  const artifact = {
+    artifactId: "12345678-1234-4234-8234-123456789012",
+    kind: "apk", originalName: "sample.apk", sizeBytes: 4,
+    sha256: "a".repeat(64), status: "quarantined",
+    createdAt: "2026-11-22T00:00:00Z", expiresAt: "2026-12-22T00:00:00Z"
+  };
+  const job = {
+    jobId: "22345678-1234-4234-8234-123456789012",
+    operation: "apk.inspect", artifactId: artifact.artifactId,
+    inputSha256: artifact.sha256, status: "queued", attempt: 0,
+    createdAt: "2026-11-22T00:00:00Z", updatedAt: "2026-11-22T00:00:00Z",
+    result: null, errorCode: null
+  };
+  globalThis.fetch = async (url, init) => {
+    captured.push({url:String(url),init});
+    if (String(url).includes("/scan")) {
+      return new Response(JSON.stringify({
+        artifactId:artifact.artifactId,status:"approved",sha256:artifact.sha256,
+        scanner:{engine:"test-scanner",version:"1.0"},scanJobId:"scan-1"
+      }), {status:200,headers:{"Content-Type":"application/json"}});
+    }
+    if (String(url).endsWith("/jobs") && init.method === "POST") {
+      return new Response(JSON.stringify(job), {status:200,headers:{"Content-Type":"application/json"}});
+    }
+    if (String(url).endsWith("/cancel")) {
+      return new Response(JSON.stringify({...job,status:"cancelled"}), {status:200,headers:{"Content-Type":"application/json"}});
+    }
+    if (String(url).includes("/v1/admin/jobs/")) {
+      return new Response(JSON.stringify(job), {status:200,headers:{"Content-Type":"application/json"}});
+    }
+    return new Response(JSON.stringify(artifact), {status:200,headers:{"Content-Type":"application/json"}});
+  };
+  try {
+    const body = new Blob(["test"]);
+    const uploaded = await uploadQuarantinedArtifact(session,"apk","sample.apk",body);
+    assert.equal(uploaded.status,"quarantined");
+    const uploadCall = captured[0];
+    assert.match(uploadCall.url,/kind=apk/);
+    assert.equal(uploadCall.init.headers.Authorization,"Bearer "+session.accessToken);
+    assert.equal(uploadCall.init.headers["Content-Type"],"application/octet-stream");
+    assert.equal(uploadCall.init.body,body);
+
+    const scanned = await scanQuarantinedArtifact(session,artifact.artifactId);
+    assert.equal(scanned.status,"approved");
+    assert.equal(scanned.scanner.engine,"test-scanner");
+
+    const created = await createArtifactJob(session,artifact.artifactId,"apk.inspect");
+    assert.equal(created.jobId,job.jobId);
+    const createdCall = captured.find(call=>call.url.endsWith("/jobs") && call.init.method==="POST");
+    const bodyJson=JSON.parse(createdCall.init.body);
+    assert.equal(bodyJson.operation,"apk.inspect");
+    assert.ok(bodyJson.idempotencyKey);
+
+    const fetched = await fetchBrokerArtifactJob(session,job.jobId);
+    assert.equal(fetched.status,"queued");
+    const cancelled = await cancelBrokerArtifactJob(session,job.jobId);
+    assert.equal(cancelled.status,"cancelled");
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("artifact client rejects mismatched file extensions and malformed job IDs before network", async () => {
+  await assert.rejects(
+    () => uploadQuarantinedArtifact(session,"apk","source.zip",new Blob(["x"])),
+    /artifact is invalid/
+  );
+  await assert.rejects(() => fetchBrokerArtifactJob(session,"bad-id"), /Job identifier is invalid/);
+});
+
