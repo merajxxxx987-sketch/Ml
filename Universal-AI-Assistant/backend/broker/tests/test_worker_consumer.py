@@ -110,13 +110,13 @@ class WorkerConsumerTests(unittest.TestCase):
                 staged = Path(temp) / job_id / input_path
                 observed["bytes"] = staged.read_bytes()
                 observed["operation"] = operation
-                return {"status": "completed", "result": {"summary": "inspected"}}
+                return {"status": "completed", "job_id": job_id, "apk": {"summary": "inspected"}}
 
             consumer._invoke_worker = fake_invoke
             self.assertTrue(consumer.run_once())
             self.assertEqual(observed["bytes"], data)
             self.assertEqual(observed["operation"], "apk.inspect")
-            self.assertEqual(jobs.completed, {"summary": "inspected"})
+            self.assertEqual(jobs.completed, {"apk": {"summary": "inspected"}})
             self.assertEqual(jobs.status, "succeeded")
             self.assertFalse((Path(temp) / job.job_id).exists())
 
