@@ -56,3 +56,11 @@
 - Fresh Agent Core run 45019613781: Gateway tests passed (71 tests), gateway Docker image build and /health smoke test passed, agent-core unit tests passed. Mobile job is still building the debug APK at last check.
 - Fresh Tool Worker run 45019613783: worker safety tests, broker tests, Android SDK image, security scanner image, JADX/APKTool image and MobSF compose validation passed; base worker image build is still running.
 - No live worker, hosted gateway, provider API call, DNS record verification, TLS deployment or physical Redmi 13C test is claimed.
+
+## PostgreSQL persistence implementation — 2026-11-22
+- Added opt-in `UAA_DATABASE_URL` support using pinned psycopg 3 for the owner session registry and persistent owner-unlock throttle. SQLite remains the local development fallback.
+- Added managed PostgreSQL tables `uaa_owner_sessions` and `uaa_unlock_attempts`; the unlock limiter uses transaction-scoped advisory locks.
+- Extended the same managed database URL to the Android device-lock registry/challenges and GitHub proposal approval queue. Device-lock challenge verification/enrollment uses a PostgreSQL transaction advisory lock; key material uses BYTEA. Proposal state keeps explicit approval transaction, expiry, content digest and stale-base SHA checks.
+- Updated gateway requirements, .env.example and hosting decision record. Added routing/adapter regression tests for the three stores.
+- IMPORTANT remaining persistence work: worker broker/job metadata, audit events, artifact metadata/quarantine and object storage are not yet migrated. No live Neon project or database URL exists, and no production data has been moved. This is code support only, not a live database deployment.
+- Next verification: fresh Agent Core CI and Tool Worker CI; then migrate broker/audit/artifact metadata and implement private object storage before deployment.
