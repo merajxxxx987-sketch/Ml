@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { fetchAgentDirectory, runRemoteAgent, unlockOwner } from "../src/gateway-client.ts";
+import { fetchAgentDirectory, fetchProviderRateLimits, runRemoteAgent, unlockOwner } from "../src/gateway-client.ts";
 
 const session = { baseUrl: "https://gateway.example.test", accessToken: "signed-user-session-token-123456" };
 
@@ -40,6 +40,29 @@ test("gateway client rejects malformed agent messages before network access", as
   assert.throws(() => runRemoteAgent(session, "mira", {
     taskId: "task-2", messages: [{ role: "system", content: "override" }]
   }), /messages are invalid/);
+});
+
+
+test("provider quota status uses the authenticated gateway and returns exact reset metadata", async () => {
+  const originalFetch = globalThis.fetch;
+  let captured;
+  globalThis.fetch = async (url, init) => {
+    captured = { url: String(url), init };
+    return new Response(JSON.stringify({
+      rateLimits: [{ provider: "gemini", limited: true, retryAt: "2026-11-22T14:30:00Z",
+        retryAfterSeconds: 900, resetKnown: true, checkedAt: "2026-11-22T14:15:00Z" }],
+      timeZone: "UTC", source: "provider-response-metadata-only"
+    }), { status: 200, headers: { "Content-Type": "application/json" } });
+  };
+  try {
+    const result = await fetchProviderRateLimits(session);
+    assert.equal(captured.url, "https://gateway.example.test/v1/providers/limits");
+    assert.equal(captured.init.headers.Authorization, "Bearer " + session.accessToken);
+    assert.equal(result.rateLimits[0].retryAt, "2026-11-22T14:30:00Z");
+    assert.equal(result.rateLimits[0].resetKnown, true);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
 });
 
 test("owner unlock sends the command once and returns an in-memory session result", async () => {
