@@ -20,7 +20,8 @@
     "@react-native-async-storage/async-storage": "2.2.0",
     "@uaa/agent-core": "0.1.0",
     "react-native-passkeys": "0.4.2",
-    "uaa-device-lock": "file:modules/uaa-device-lock"
+    "uaa-device-lock": "file:modules/uaa-device-lock",
+    "expo-document-picker": "~14.0.7"
   },
   "devDependencies": {
     "@types/react": "~19.1.0",
