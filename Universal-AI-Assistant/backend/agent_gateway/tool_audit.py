@@ -9,7 +9,7 @@ import uuid
 from pathlib import Path
 
 _EVENT_TYPES = {"task.started", "tool.requested", "tool.completed", "tool.failed", "task.completed", "task.failed"}
-_ID = re.compile(r"^[A-Za-z0-9_-]{1,128}$")
+_ID = re.compile(r"^[A-Za-z0-9_.:-]{1,128}$")
 _AGENT = re.compile(r"^[a-z0-9_-]{1,32}$")
 _OPERATION = re.compile(r"^[a-z][a-z0-9_.-]{1,39}$")
 
@@ -111,7 +111,12 @@ def list_events(*, limit: int = 50, task_id: str | None = None) -> list[dict]:
             where = " WHERE task_id=%s" if task_id else ""
             rows = db.execute("SELECT * FROM uaa_tool_audit" + where + " ORDER BY created_at DESC LIMIT %s",
                               (task_id, limit) if task_id else (limit,)).fetchall()
-            return [{**row, "metadata": row.pop("metadata_json") if False else row["metadata_json"]} for row in rows]
+            return [{
+                "eventId": row["event_id"], "taskId": row["task_id"], "agentId": row["agent_id"],
+                "eventType": row["event_type"], "operation": row["operation"], "jobId": row["job_id"],
+                "status": row["status"], "createdAt": row["created_at"],
+                "metadata": row["metadata_json"] if isinstance(row["metadata_json"], dict) else json.loads(row["metadata_json"]),
+            } for row in rows]
     db = _sqlite_connect()
     try:
         if task_id:
