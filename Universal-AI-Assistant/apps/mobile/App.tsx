@@ -13,6 +13,7 @@ import { unlockOwner, fetchGitHubBridgeStatus, dispatchGitHubBuild, fetchLatestG
 type Tab = "home" | "team" | "tasks" | "admin" | "tools";
 type Task = { id:string; title:string; mode:string; priority:"normal"|"urgent"; assignedTo:AgentId; status:TaskStatus; createdAt:string; requiresApproval:boolean };
 const KEY = "universal-ai-assistant.tasks.v1";
+const PROVIDER_LIMITS_KEY = "universal-ai-assistant.provider-limits.v1";
 const byId = Object.fromEntries(AGENTS.map(a => [a.id,a])) as Record<AgentId, typeof AGENTS[number]>;
 const TASK_STATUSES = new Set<TaskStatus>(["queued","running","waiting","completed","failed","cancelled","blocked"]);
 
@@ -68,6 +69,42 @@ export default function App() {
       .catch(() => setWarning("Task history could not be saved."));
   },[tasks,loaded,canPersist]);
 
+  useEffect(() => {
+    AsyncStorage.getItem(PROVIDER_LIMITS_KEY).then(raw => {
+      if (!raw) return;
+      const parsed: unknown = JSON.parse(raw);
+      if (!Array.isArray(parsed)) return;
+      const valid = parsed.filter((item): item is ProviderRateLimit =>
+        !!item && typeof item === "object" &&
+        ["gemini","qwen","groq","openrouter"].includes((item as ProviderRateLimit).provider) &&
+        (item as ProviderRateLimit).limited === true &&
+        ((item as ProviderRateLimit).retryAt === null ||
+          (typeof (item as ProviderRateLimit).retryAt === "string" &&
+           Number.isFinite(Date.parse((item as ProviderRateLimit).retryAt as string)))) &&
+        ((item as ProviderRateLimit).retryAfterSeconds === null ||
+          (typeof (item as ProviderRateLimit).retryAfterSeconds === "number" &&
+           Number.isFinite((item as ProviderRateLimit).retryAfterSeconds))) &&
+        typeof (item as ProviderRateLimit).resetKnown === "boolean" &&
+        typeof (item as ProviderRateLimit).checkedAt === "string"
+      );
+      if (valid.length) {
+        setProviderLimits(valid);
+        setProviderLimitMessage("Showing the last saved provider quota report. Refresh to check current status.");
+      }
+    }).catch(() => {
+      // A malformed cache is ignored; it is never used as authority for provider availability.
+    });
+  }, []);
+  useEffect(() => {
+    if (providerLimits.length) {
+      AsyncStorage.setItem(PROVIDER_LIMITS_KEY, JSON.stringify(providerLimits)).catch(() => {
+        setProviderLimitMessage("Quota report is available now but could not be saved on this device.");
+      });
+    } else {
+      AsyncStorage.removeItem(PROVIDER_LIMITS_KEY).catch(() => undefined);
+    }
+  }, [providerLimits]);
+
   const urgent = useMemo(() => tasks.filter(t => t.priority === "urgent" && t.status === "queued").length,[tasks]);
   async function handleOwnerUnlock() {
     const match = unlockInput.trim().match(/^Admin\/\s*(.+)$/i);
@@ -108,6 +145,7 @@ export default function App() {
     if (!value) return "Reset time not supplied by provider; exact time is unknown.";
     const date = new Date(value);
     if (!Number.isFinite(date.getTime())) return "Provider reset time could not be interpreted.";
+    if (date.getTime() <= Date.now()) return "Expected reset time has passed; try again to confirm availability.";
     return date.toLocaleString("en-GB", {
       timeZone: "Asia/Dhaka", dateStyle: "medium", timeStyle: "medium"
     }) + " (Bangladesh time)";
