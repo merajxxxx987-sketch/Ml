@@ -397,15 +397,16 @@ class ArtifactStore:
                     db, event_type="artifact.deleted", actor_id=owner["actor_id"],
                     workspace_id=owner["workspace_id"], resource_id=artifact_id,
                     details={"reason": "owner_revocation"})
-        if row["storage_key"]:
+        if row["storage_key"] and not row["storage_key"].startswith("deleted:"):
             path = self.root / row["storage_key"]
             if path.parent != self.root or path.is_symlink():
                 raise ArtifactError("artifact storage path is invalid")
             path.unlink(missing_ok=True)
-            # Clear the private object key only after unlink succeeds. If the process
-            # crashes first, the tombstone retains the key so the scheduler can retry.
+            # A unique tombstone key preserves the schema's UNIQUE constraint.
+            # If the process crashes before this update, the original key remains
+            # and the trusted scheduler can retry the unlink.
             with self._connect() as db:
-                db.execute("UPDATE artifacts SET storage_key='' WHERE artifact_id=? AND status='deleted'",
+                db.execute("UPDATE artifacts SET storage_key='deleted:' || artifact_id WHERE artifact_id=? AND status='deleted'",
                            (artifact_id,))
         return was_active
 
@@ -420,7 +421,7 @@ class ArtifactStore:
             # tombstone metadata must not make it reappear in every future batch.
             rows = db.execute("""
                 SELECT artifact_id, storage_key FROM artifacts
-                WHERE storage_key != '' AND (
+                WHERE storage_key NOT LIKE 'deleted:%' AND (
                     status = 'deleted' OR (expires_at != '' AND expires_at <= ?)
                 )
                 ORDER BY expires_at, artifact_id LIMIT ?
@@ -448,7 +449,7 @@ class ArtifactStore:
             # only then clear the key so completed tombstones leave the queue.
             with self._connect() as db:
                 db.execute(
-                    "UPDATE artifacts SET storage_key='' WHERE artifact_id=? AND status='deleted' AND storage_key=?",
+                    "UPDATE artifacts SET storage_key='deleted:' || artifact_id WHERE artifact_id=? AND status='deleted' AND storage_key=?",
                     (row["artifact_id"], row["storage_key"]))
             deleted.append(row["artifact_id"])
         return deleted

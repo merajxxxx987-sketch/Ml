@@ -235,3 +235,9 @@ This section is the authoritative handoff point. If the user opens a new chat/ta
 - Latest implementation commit sequence: purge-queue correction `5e54e8084b12f197e462d0836cd1e4e75d64bec8`, scheduler `19c861c51d8724f9ba2715cee028fcf7fc2157c2`, scheduler tests `f36fe2b09335adf667c1520b9e8a158449b5115c`. A follow-up combined correction/checkpoint commit is pending.
 - CI runs on earlier rapid commits were cancelled by same-branch concurrency; latest workflow attempts for commit `380c15586b62c85e27654f1644dfb38027a8177b` were queued at the last poll. Recheck CI on the final combined commit; no tests or image builds are claimed passing yet.
 - Scheduler is not deployed, and physical unlink is not a guarantee of erasure from snapshots/backups. Gateway remains disabled.
+
+
+## Tombstone key schema compatibility correction — 2026-11-22
+- Before the final CI run, reviewed the existing `storage_key UNIQUE NOT NULL` constraint and corrected the completed-object marker: it is now a unique `deleted:<artifact_id>` sentinel, not an empty string. This avoids collisions when multiple artifacts are deleted while keeping completed tombstones out of purge batches.
+- Owner deletion remains idempotent for already-cleared tombstones; failed unlink leaves the original object key for retry.
+- Combined correction is committed separately after the retention scheduler implementation. Recheck the branch head and CI; only the latest head's results count.

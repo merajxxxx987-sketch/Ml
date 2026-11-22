@@ -279,7 +279,7 @@ class ArtifactStoreTests(unittest.TestCase):
         with self.store._connect() as db:
             row = db.execute("SELECT storage_key FROM artifacts WHERE artifact_id=?",
                              (item.artifact_id,)).fetchone()
-        self.assertEqual(row["storage_key"], "")
+        self.assertEqual(row["storage_key"], "deleted:" + item.artifact_id)
 
     def test_existing_database_gets_retention_deadlines_on_upgrade(self):
         legacy_db = Path(self.temp.name) / "legacy.sqlite3"
