@@ -68,6 +68,8 @@ class SourceArchiveScannerTests(unittest.TestCase):
             self.assertEqual(len({item[0] for item in calls}), 1)
             self.assertTrue(all(item[2] == "source" for item in calls))
             self.assertEqual(self.policy_report["schemaVersion"], 1)
+            self.assertEqual(self.policy_report["scanners"]["source.semgrep"]["toolVersion"], "1.0.0")
+            self.assertIn("1.0.0", verdict.engine_version)
             self.assertEqual(self.policy_report["scanners"]["secrets.gitleaks"]["summary"]["finding_count"], 0)
             self.assertEqual(list(Path(temp).iterdir()), [])
 
