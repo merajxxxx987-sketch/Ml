@@ -197,7 +197,7 @@ class WorkerSafetyTests(unittest.TestCase):
             ("source.semgrep", "/usr/bin/semgrep", ["scan", "--json", "--metrics=off", "--quiet",
                 "--config", "/opt/uaa-rules/semgrep.yml", "--no-git-ignore"]),
             ("secrets.gitleaks", "/usr/bin/gitleaks", ["detect", "--no-banner", "--no-color", "--redact=100", "--report-format", "json"]),
-            ("filesystem.trivy", "/usr/bin/trivy", ["fs", "--quiet", "--offline-scan", "--format", "json", "--scanners", "vuln,misconfig,secret,license"]),
+            ("filesystem.trivy", "/usr/bin/trivy", ["fs", "--quiet", "--offline-scan", "--skip-db-update", "--skip-java-db-update", "--format", "json", "--scanners", "vuln,misconfig,secret,license"]),
         ]
         for operation, binary, expected_prefix in operations:
             with self.subTest(operation=operation), tempfile.TemporaryDirectory() as temp:
