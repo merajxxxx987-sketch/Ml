@@ -294,7 +294,7 @@ class DurableWorkerConsumer:
         elif operation in {"apk.decompile", "apk.decode_resources"}:
             allowed = ("operation", "tool", "output_directory", "output_file_count")
         elif operation in SOURCE_OPERATIONS:
-            allowed = ("operation", "tool", "scanned_file_count", "scanned_bytes", "summary")
+            allowed = ("operation", "tool", "tool_version", "scanned_file_count", "scanned_bytes", "summary")
         else:
             raise ConsumerError("unsupported_result_operation")
         result = {key: payload[key] for key in allowed if key in payload}
