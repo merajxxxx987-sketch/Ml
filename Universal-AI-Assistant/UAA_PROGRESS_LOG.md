@@ -75,3 +75,14 @@
 - Current head 3df9601363d22b1c85663595b28a80078b44c297. Agent Core CI 45030318233 and Tool Worker CI 45030318148 were pending when this log was written; verify both before marking green.
 - This is an automated tool-loop foundation, not yet a live autonomous worker. No provider API key, worker host/token, artifact staging/upload endpoint or production deployment is configured. Real job execution is blocked until those components are safely deployed and tested.
 - No live hosting/database/object bucket, sandbox CPU/RAM/disk/network enforcement, persistent task/tool audit, retry/cancel lifecycle, Scout/YouTube live search, Remote Agent end-to-end or physical Redmi 13C validation is complete.
+
+
+## Persistent task/tool audit — 2026-11-22
+- Implemented `backend/agent_gateway/tool_audit.py` with SQLite and PostgreSQL storage, strict event validation, allowlisted metadata only, 30-day retention and indexed task/time lookup.
+- Wired agent gateway task lifecycle and each typed tool request/result/failure into audit events. No user prompt text, uploaded file contents, raw tool logs or secret material is persisted.
+- Added owner-session-protected `GET /v1/admin/tool-audit` with bounded page size and optional task filter. Legacy shared gateway token is intentionally insufficient.
+- Added audit store unit tests and gateway test covering persisted task start/completion and owner-only audit retrieval. Docker image and `.env.example` updated.
+- Current code head before this log commit: `81d40e68721d598abedb0a1868d0ca17690b11c4`.
+- CI caveat: run `45030672274` Tool Worker suite succeeded; run `45030672234` Gateway and unit tests succeeded, but its APK job was cancelled during build. Later runs `45031780593` and `45031787048` ended with no assigned runner/no steps; run `45031902664` was cancelled. Latest audit changes therefore still need a full CI run on an allocated runner.
+- Prior APK run `45028952217` did complete Gradle debug APK and artifact upload, but no physical Redmi 13C test has happened. No APK link before full release completion.
+- Estimated overall progress: ~41%. Next implementation focus: persistent worker job lifecycle, cancellation/retry controls, then secure upload quarantine and sandbox enforcement.
