@@ -2,17 +2,19 @@
 
 ## Before every change
 - Preserve the nine-agent roles and legacy command names.
-- Keep provider calls behind an injected server-side adapter.
+- Keep provider calls behind server-side adapters; never expose provider keys or a shared gateway token to mobile.
+- Keep the agent registry canonical and shared by mobile and backend.
 - Keep UI state distinct from real task execution state.
 - Add a regression test for each parser, permission or orchestration change.
 - Never commit secrets, personal profile files, uploads or generated signing material.
 
 ## Before enabling a feature
-- [ ] Backend authentication and authorization implemented.
+- [ ] Signed per-user gateway sessions and workspace authorization implemented; private development token removed.
 - [ ] Owner-only actions require explicit, scoped, expiring approval.
 - [ ] Inputs validated; paths canonicalized; rate limits and timeouts configured.
 - [ ] Failure, cancellation, retry and audit behavior tested.
-- [ ] No provider key or privileged credential shipped to the client.
+- [ ] No provider key, shared gateway token or privileged credential shipped to the client.
+- [ ] All provider adapters verified with real test keys in a private deployment; never infer readiness from environment-variable presence alone.
 - [ ] UI clearly distinguishes queued, running, waiting, completed and failed.
 
 ## Before Android release
