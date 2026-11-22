@@ -4,8 +4,8 @@ import type { ProviderId } from "./provider-contract.ts";
 
 /**
  * Agent operating instructions and least-privilege capability map.
- * These playbooks are source policy for a future trusted server runner.
- * They do not create provider connections or execute tools by themselves.
+ * The same JSON registry is consumed by the FastAPI provider gateway.
+ * Tool dispatch remains separate and is not enabled by the provider gateway.
  */
 export interface AgentPlaybook {
   agentId: AgentId;
