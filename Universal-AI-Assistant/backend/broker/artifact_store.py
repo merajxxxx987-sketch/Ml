@@ -17,7 +17,10 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path, PurePosixPath
 from typing import BinaryIO, Iterator, Literal
 
-from audit_log import AuditLog
+try:
+    from .audit_log import AuditLog
+except ImportError:  # Support direct imports in the broker's standalone test runner.
+    from audit_log import AuditLog
 
 ArtifactKind = Literal["apk", "source_archive"]
 ScanResult = Literal["approved", "rejected"]
