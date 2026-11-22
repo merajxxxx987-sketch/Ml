@@ -56,6 +56,8 @@ def _safe_object_copy(store: ArtifactStore, source_root: Path, row: sqlite3.Row)
     key = row["storage_key"]
     if not isinstance(key, str) or not re.fullmatch(r"[0-9a-fA-F-]{36}\.(apk|zip)", key):
         raise RuntimeError(f"unsafe artifact storage key for {row['artifact_id']}")
+    if source_root.is_symlink():
+        raise RuntimeError("source artifact root must not be a symlink")
     root = source_root.resolve(strict=True)
     path = root / key
     flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0)
@@ -129,14 +131,8 @@ def _migrate_artifacts(source: sqlite3.Connection, store: ArtifactStore,
                 """, (row["artifact_id"], row["actor_id"], row["workspace_id"], row["kind"],
                       row["original_name"], row["storage_key"], row["size_bytes"], row["sha256"],
                       row["status"], row["created_at"], expires_at))
-    if "artifact_scans" in _tables(source) and apply:
-        for row in source.execute("SELECT * FROM artifact_scans").fetchall():
-            with store._connect() as target:
-                target.execute("""
-                    INSERT INTO artifact_scans(artifact_id, scan_job_id, sha256, token_hash, expires_at, created_at)
-                    VALUES(?,?,?,?,?,?) ON CONFLICT(artifact_id) DO NOTHING
-                """, tuple(row[name] for name in (
-                    "artifact_id", "scan_job_id", "sha256", "token_hash", "expires_at", "created_at")))
+    # Scan leases are ephemeral credentials. They are intentionally not migrated;
+    # quarantined artifacts must receive a fresh one-use lease after cutover.
     return copied
 
 
@@ -144,6 +140,8 @@ def _verify_local_object(source_root: Path, row: sqlite3.Row) -> None:
     key = row["storage_key"]
     if not isinstance(key, str) or not re.fullmatch(r"[0-9a-fA-F-]{36}\.(apk|zip)", key):
         raise RuntimeError(f"unsafe artifact storage key for {row['artifact_id']}")
+    if source_root.is_symlink():
+        raise RuntimeError("source artifact root must not be a symlink")
     root = source_root.resolve(strict=True)
     descriptor = os.open(root / key, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0))
     try:
@@ -186,8 +184,13 @@ def _migrate_jobs(source: sqlite3.Connection, apply: bool) -> int:
                     raise RuntimeError(f"target job conflicts with source: {row['job_id']}")
                 continue
             placeholders = ",".join("?" for _ in columns)
+            values = {name: row[name] for name in columns}
+            # Old worker leases cannot survive a maintenance-window migration.
+            if values["status"] in {"leased", "running"}:
+                values.update(status="queued", worker_id=None, lease_token_hash=None,
+                              lease_expires_at=None, error_code=None)
             target.execute(f"INSERT INTO jobs({','.join(columns)}) VALUES({placeholders})",
-                           tuple(row[name] for name in columns))
+                           tuple(values[name] for name in columns))
     return len(rows)
 
 
