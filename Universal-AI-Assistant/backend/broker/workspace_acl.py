@@ -145,14 +145,24 @@ class WorkspaceACL:
         actor_role = self.require_access(actor, workspace_id, "admin")
         if actor_role != "owner" and role != "member":
             raise ACLDenied("only the owner may grant owner or admin roles")
-        with self._connect() as db:
+        db = self._connect()
+        try:
+            existing = db.execute("""
+                SELECT role FROM workspace_members WHERE workspace_id=? AND subject_id=?
+            """, (workspace_id, subject_id)).fetchone()
+            if existing is not None:
+                if existing["role"] == "owner" and role != "owner":
+                    raise ACLDenied("workspace ownership cannot be changed through member grants")
+                if actor_role != "owner" and existing["role"] == "admin":
+                    raise ACLDenied("an admin cannot change another admin's role")
             db.execute("""
                 INSERT INTO workspace_members(workspace_id, subject_id, role, created_at)
                 VALUES(?,?,?,?)
                 ON CONFLICT(workspace_id, subject_id) DO UPDATE SET role=excluded.role
             """, (workspace_id, subject_id, role, self._now()))
             db.commit()
-        db.close()
+        finally:
+            db.close()
 
     def revoke_member(self, actor: VerifiedPrincipal, workspace_id: str,
                       subject_id: str) -> bool:
