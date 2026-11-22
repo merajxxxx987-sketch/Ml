@@ -11,6 +11,7 @@ from fastapi import HTTPException
 import github_bridge
 
 PROPOSAL_TTL_HOURS = 24
+MAX_PROPOSAL_BYTES = 64_000
 
 
 def _now() -> datetime:
@@ -47,8 +48,8 @@ def _database():
 
 def _validate(path: str, content: str, message: str) -> str:
     path = github_bridge.validate_project_path(path)
-    if not isinstance(content, str) or len(content.encode("utf-8")) > github_bridge.MAX_FILE_BYTES:
-        raise HTTPException(status_code=413, detail="Repository write exceeds the 512 KB text limit.")
+    if not isinstance(content, str) or len(content.encode("utf-8")) > MAX_PROPOSAL_BYTES:
+        raise HTTPException(status_code=413, detail="Owner-reviewed proposals are limited to 64 KB so the complete change can be previewed in the app.")
     if not isinstance(message, str) or not message.strip() or len(message) > 160:
         raise HTTPException(status_code=400, detail="A concise commit message is required.")
     if any(pattern.search(content) for pattern in github_bridge.SECRET_PATTERNS):
