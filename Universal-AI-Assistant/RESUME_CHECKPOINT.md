@@ -571,3 +571,11 @@ This section is the authoritative handoff point. If the user opens a new chat/ta
 
 - Follow-up hardening: added parsing for `Retry-After-Ms`, ISO or epoch `X-RateLimit-Reset`, and provider-specific request/token reset duration headers; added tests for Google-style decimal `retryDelay` and Groq-style reset durations. Fixed a cache initialization race so the app does not delete a saved quota report before loading it.
 - Latest code commits after the first tracker pass: `8aa62e7` (provider-specific header parsing), `70b17e6` (parser tests), `64a5a5f` (local quota report cache), `8968c15` (duration regex correction), `09072db` (cache load/delete race fix).
+
+
+## Quota tracker CI status — 2026-11-22
+- Agent Core workflow run `45002647655` for quota-tracker code completed the following successfully: agent-core unit tests, gateway security/provider tests (including new reset parsing/status endpoint tests), gateway Docker image build, gateway `/health` smoke test, mobile TypeScript typecheck, Android JS bundle export, and Expo Android native prebuild.
+- The final `assembleDebug` step was still in progress at the last poll; no APK artifact is claimed yet.
+- Tool Worker workflow run `45002647658` was still pending with no jobs reported at the last poll. Its result is not verified.
+- A previous Agent Core attempt for the intermediate commit was cancelled by newer commits; use the later run above as the current verification.
+- Branch remains separate from main; Draft PR #1 remains open and unmerged. Do not merge or release based on partial checks.
