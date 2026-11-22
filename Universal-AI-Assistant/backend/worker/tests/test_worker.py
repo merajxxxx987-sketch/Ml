@@ -119,6 +119,14 @@ class WorkerSafetyTests(unittest.TestCase):
         self.assertIsInstance(result["tools"]["jadx"]["checkedAt"], str)
         self.assertIsInstance(result["checkedAt"], str)
 
+    def test_probe_uses_cli_specific_version_commands(self):
+        completed = subprocess.CompletedProcess(args=[], returncode=0, stdout="version", stderr="")
+        with patch("app.shutil.which", side_effect=lambda executable: f"/usr/bin/{executable}"), patch("app.subprocess.run", return_value=completed) as run:
+            probe_tools()
+        commands = [call.args[0] for call in run.call_args_list]
+        self.assertIn(["/usr/bin/adb", "version"], commands)
+        self.assertIn(["/usr/bin/gitleaks", "version"], commands)
+
 
 if __name__ == "__main__":
     unittest.main()
