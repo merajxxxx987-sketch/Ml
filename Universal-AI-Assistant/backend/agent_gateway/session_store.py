@@ -6,7 +6,7 @@ import sqlite3
 import time
 from pathlib import Path
 
-_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:@/-]{0,127}$")
+_ID = re.compile(r"^[A-Za-z0-9_-]{16,64}$")
 
 
 def _connect() -> sqlite3.Connection:
