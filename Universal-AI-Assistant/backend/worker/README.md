@@ -8,7 +8,13 @@ This is an internal, typed worker service—not a public API and not a productio
 - Authenticated tool probe endpoint
 - First read-only operation: `apk.inspect` (ZIP structure, manifest presence, SHA-256)
 
-JADX, APKTool, Android SDK command-line tools/Gradle, MobSF, Semgrep, Gitleaks, Trivy and Maestro are **not installed by this first image**. A probe reports the actual executable presence; it never fabricates availability.
+Specialist images are now provided separately:
+- `AndroidBuild.Dockerfile`: Android command-line tools, API 35 platform/build-tools, platform-tools/ADB, JDK 17 and Gradle 9.9.2. The command-line-tools archive and Gradle distribution are SHA-256 verified.
+- `ReverseEngineering.Dockerfile`: JADX 1.5.2 and APKTool 2.11.1; both archives are SHA-256 verified before installation.
+- `SecurityScan.Dockerfile`: Semgrep 1.186.0, Gitleaks 8.30.0 and Trivy 0.76.2 with pinned versions/checksums.
+- `compose.mobsf.yml`: optional internal-only MobSF service template. It requires an operator-supplied immutable image digest and is not yet connected to the worker API.
+
+These are separate images to keep the attack surface smaller. The specialist images are source definitions only until a real Docker build and smoke test succeeds.
 
 ## Local build (operator-controlled environment)
 ```sh
@@ -21,6 +27,17 @@ docker run --rm --read-only --cap-drop=ALL --security-opt=no-new-privileges \
 ```
 
 Do not expose port 8080 publicly. The sample run command is for a local operator smoke test only; production must put an authenticated API gateway and broker in front of the worker and launch a disposable isolated worker per job. Production additionally requires network egress denial, disk quotas, per-job CPU/RAM/time limits, upload malware scanning, artifact retention controls and audit logging.
+
+## Build specialist images (operator-controlled)
+Run these commands from this directory. They download large upstream packages; do not run them in a public build host without reviewing the image and network policy first.
+
+```sh
+docker build -f AndroidBuild.Dockerfile -t uaa-android-build:dev .
+docker build -f ReverseEngineering.Dockerfile -t uaa-reverse:dev .
+docker build -f SecurityScan.Dockerfile -t uaa-security-scan:dev .
+```
+
+The images use pinned versions and verify downloaded release files. The APKTool/JADX and scanner versions should be upgraded only with independently verified upstream checksums. MobSF is a separate service; set `MOBSF_IMAGE` to an immutable `image@sha256:...` reference before starting its compose profile. Never expose the MobSF UI or worker API directly to the public internet.
 
 ## API
 - `GET /health`: liveness only.
