@@ -46,7 +46,6 @@ def load_source_verdict_policy(setting: str | None = None) -> Callable[[dict], s
         raise SourceScannerConfigurationError("trusted source verdict policy is not configured")
     module_name, function_name = value.split(":", 1)
     identifier = r"^[A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z_][A-Za-z0-9_]*)*$"
-    import re
     if not re.fullmatch(identifier, module_name) or not re.fullmatch(r"^[A-Za-z_][A-Za-z0-9_]*$", function_name):
         raise SourceScannerConfigurationError("trusted source verdict policy setting is invalid")
     try:
@@ -121,9 +120,13 @@ class SourceArchiveScannerBackend:
                     raw = info.filename
                     normalized = raw.replace("\\", "/")
                     pure = PurePosixPath(normalized)
+                    components = normalized.split("/")
+                    if components and components[-1] == "":
+                        components.pop()
                     mode = (info.external_attr >> 16) & 0xFFFF
                     file_type = stat.S_IFMT(mode)
                     if (not normalized or "\x00" in normalized or normalized.startswith("/")
+                            or any(part in {"", ".", ".."} for part in components)
                             or pure.is_absolute() or ".." in pure.parts or "." in pure.parts
                             or len(pure.parts) > MAX_ARCHIVE_PATH_DEPTH
                             or (len(normalized) >= 2 and normalized[1] == ":")
