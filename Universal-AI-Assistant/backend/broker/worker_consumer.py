@@ -350,10 +350,7 @@ class DurableWorkerConsumer:
                                 lease_token=lease.lease_token, lease_seconds=self.lease_seconds,
                             )
                         except BrokerError:
-                            try:
-                                self._relay_cancel(lease.job.job_id, lease.job.operation)
-                            except (httpx.HTTPError, ValueError, ConsumerError):
-                                pass
+                            # The outer failure handler relays cancellation exactly once.
                             raise
             if self._job_is_cancelled(lease):
                 return True
