@@ -3,6 +3,9 @@
 This package is a trusted-backend Python library only: **there are no HTTP routes, public endpoints, worker claim endpoints, or mobile connections here**.
 
 ## Job queue
+- Typed APK/security-scan jobs use managed PostgreSQL when `UAA_DATABASE_URL` is configured; SQLite remains the local-development fallback. PostgreSQL claim/idempotency transitions are serialized with transaction-scoped advisory locks.
+- Existing SQLite jobs are not copied automatically. Run an explicit reviewed export/import before switching a live installation.
+- The job store does not provision a database or expose worker HTTP routes.
 - SQLite-backed typed APK/security-scan jobs, idempotency scoped to actor + workspace, immutable input SHA-256 fingerprints and bounded results.
 - Short-lived one-job worker leases with expiry/retry limits; only the matching worker lease can start/finish a job.
 - Actor ownership checks for job lookup/cancellation. Gateway must separately enforce workspace membership.
@@ -15,13 +18,16 @@ This package is a trusted-backend Python library only: **there are no HTTP route
 - Scanner lease methods are trusted-internal primitives, not client-facing APIs. `scanner_adapter.py` now obtains a one-use lease, opens only the exact quarantined bytes for that job, requires the trusted scanner to return a measured SHA-256 plus engine/version and a strict verdict, then consumes the lease. Invalid digest or scanner exceptions revoke the lease and append `artifact.scan_failed`; the artifact stays quarantined for safe retry. The backend implementation is injected at trusted service composition time, never supplied by an HTTP/mobile client.
 
 ## Append-only audit foundation
-`audit_log.py` provides a backend-only SQLite audit log:
+`audit_log.py` provides a backend-only hash-chained audit log:
+- Uses the same `UAA_DATABASE_URL` PostgreSQL database when configured; SQLite remains the local-development fallback. PostgreSQL appends serialize the global hash chain with a transaction-scoped advisory lock.
+- Existing SQLite events are not copied automatically. Preserve and verify/export the old chain before switching a live installation.
+- SQLite uses triggers to reject ordinary UPDATE/DELETE. PostgreSQL relies on restricted database roles plus hash-chain verification; grant the runtime role only the required INSERT/SELECT privileges where possible.
 - Allowlisted event types, trusted actor/workspace scope, bounded canonical JSON details.
 - Hash-chained events with previous-event hash and per-event SHA-256.
 - SQLite triggers reject ordinary UPDATE/DELETE; `verify_chain()` detects tampering.
 - Workspace-scoped pagination and test coverage.
 - Job and artifact lifecycle transitions now append their audit events inside the same SQLite transaction as the state change: job create/lease/start/success/failure/cancel/lease-expiry and artifact ingest/scan-start/approve/reject/owner-revoke/retention-expiry.
-- This remains a backend library, not exported through an API. Events in each store are chained within that store's database; there is not yet a unified cross-database event stream. Production still needs off-host immutable backups/WORM storage and monitoring because a privileged database administrator can alter the database and triggers.
+- This remains a backend library, not exported through an API. Events in each store are chained within that store's database; artifact metadata still uses its private SQLite database until its metadata and object bytes are migrated together to managed PostgreSQL and private object storage. There is not yet a unified cross-database event stream. Production still needs off-host immutable backups/WORM storage and monitoring because a privileged database administrator can alter the database and triggers.
 
 ## Trust boundary
 The future gateway must verify a real signed user session (issuer, audience, signature and expiry), derive actor/workspace IDs from trusted identity and enforce workspace membership. Actor equality checks are not a substitute for workspace ACL authorization. Worker/scanner tokens must travel only over a private authenticated channel and never reach mobile clients.
@@ -29,6 +35,7 @@ The future gateway must verify a real signed user session (issuer, audience, sig
 ## Still required before production
 - Identity provider/session validation, workspace ACL database and authenticated API gateway.
 - Public upload/download service, scanner executable adapter/callback, worker launcher and mobile connection.
+- Migrate artifact metadata and private object bytes together to managed PostgreSQL + private object storage; do not point the current filesystem artifact store at an ephemeral host.
 - Deployment/monitoring of the trusted retention scheduler, stronger secure-deletion guarantees, audit export/unification across databases, off-host immutable audit storage, encrypted volumes, backups and restore tests.
 - Disposable per-job container/VM, deny-by-default egress, enforced CPU/RAM/disk/time quotas and operational monitoring.
 
