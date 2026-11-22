@@ -140,5 +140,36 @@ class ArtifactStoreTests(unittest.TestCase):
         self.assertEqual(files[0].name, item.artifact_id + ".zip")
 
 
+    def test_expired_scan_lease_cannot_approve(self):
+        item, _ = self.ingest()
+        lease = self.store.begin_scan(artifact_id=item.artifact_id, scan_job_id="expired-scan")
+        with self.store._connect() as db:
+            db.execute("UPDATE artifact_scans SET expires_at=? WHERE artifact_id=?",
+                       ("2000-01-01T00:00:00+00:00", item.artifact_id))
+        with self.assertRaises(InvalidScanAttestation):
+            self.store.finish_scan(artifact_id=item.artifact_id, scan_job_id="expired-scan",
+                                   token=lease.token, scanned_sha256=item.sha256, result="approved")
+
+    def test_rejects_zip_symlink_entry(self):
+        buffer = io.BytesIO()
+        with zipfile.ZipFile(buffer, "w") as archive:
+            link = zipfile.ZipInfo("linked-file")
+            link.create_system = 3
+            link.external_attr = (0o120777 << 16)
+            archive.writestr(link, "target")
+        with self.assertRaises(ValueError):
+            self.store.ingest(actor_id="o", workspace_id="w", kind="source_archive",
+                              original_name="link.zip", stream=io.BytesIO(buffer.getvalue()))
+
+    def test_rejects_extreme_compression_ratio(self):
+        strict = ArtifactStore(Path(self.temp.name) / "strict" / "objects",
+                               Path(self.temp.name) / "strict" / "db.sqlite3",
+                               max_compression_ratio=5)
+        payload = make_zip({"large.txt": b"A" * 12000})
+        with self.assertRaises(ValueError):
+            strict.ingest(actor_id="o", workspace_id="w", kind="source_archive",
+                          original_name="bomb.zip", stream=io.BytesIO(payload))
+
+
 if __name__ == "__main__":
     unittest.main()
