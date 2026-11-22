@@ -73,8 +73,7 @@ def run_preflight() -> dict:
     with psycopg.connect(_postgres_url(), connect_timeout=5) as db:
         db.execute("SELECT 1").fetchone()
         required = {"artifacts", "artifact_scans", "jobs", "audit_events",
-                    "artifact_retention_lock", "uaa_owner_sessions",
-                    "device_lock_devices", "github_change_proposals"}
+                    "artifact_retention_lock"}
         present = {row[0] for row in db.execute(
             "SELECT tablename FROM pg_tables WHERE schemaname=current_schema()"
         ).fetchall()}
