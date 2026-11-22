@@ -223,7 +223,7 @@ def _validate_apk_container(source: Path) -> None:
             has_manifest = False
             for entry in entries:
                 name = entry.filename
-                normalized = name.replace("\\\\", "/")
+                normalized = name.replace("\\", "/")
                 path_parts = normalized.rstrip("/").split("/")
                 if (not name or "\x00" in name or normalized.startswith("/")
                         or any(part in ("", ".", "..") for part in path_parts)
