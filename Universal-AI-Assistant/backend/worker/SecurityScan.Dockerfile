@@ -1,11 +1,11 @@
 # Security scanner image. All release versions and upstream SHA-256 values are mandatory.
 FROM python:3.12-slim-bookworm
 
-ARG SEMGREP_VERSION
-ARG GITLEAKS_VERSION
-ARG GITLEAKS_SHA256
-ARG TRIVY_VERSION
-ARG TRIVY_SHA256
+ARG SEMGREP_VERSION=1.186.0
+ARG GITLEAKS_VERSION=8.30.0
+ARG GITLEAKS_SHA256=79a3ab579b53f71efd634f3aaf7e04a0fa0cf206b7ed434638d1547a2470a66e
+ARG TRIVY_VERSION=0.76.2
+ARG TRIVY_CHECKSUMS_SHA256=802e4ac1418ed967cd3c4b901f4f71ca00b7363ede67778665a22d9f13f58c83
 
 ENV WORKSPACE_ROOT=/workspaces \
     PYTHONDONTWRITEBYTECODE=1 \
@@ -17,18 +17,17 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && rm -rf /var/lib/apt/lists/*
 
 RUN set -eux; \
-    test -n "$SEMGREP_VERSION"; \
-    test -n "$GITLEAKS_VERSION" && test -n "$GITLEAKS_SHA256"; \
-    test -n "$TRIVY_VERSION" && test -n "$TRIVY_SHA256"; \
-    pip install --no-cache-dir "semgrep==${SEMGREP_VERSION}"; \
+    pip install --no-cache-dir "semgrep=${SEMGREP_VERSION}"; \
     curl --fail --location --retry 3 "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz" -o /tmp/gitleaks.tar.gz; \
     echo "${GITLEAKS_SHA256}  /tmp/gitleaks.tar.gz" | sha256sum --check --strict; \
     tar -xzf /tmp/gitleaks.tar.gz -C /usr/local/bin gitleaks; \
     rm /tmp/gitleaks.tar.gz; \
+    curl --fail --location --retry 3 "https://github.com/aquasecurity/trivy/releases/download/v${TRIVY_VERSION}/trivy_${TRIVY_VERSION}_checksums.txt" -o /tmp/trivy_checksums.txt; \
+    echo "${TRIVY_CHECKSUMS_SHA256}  /tmp/trivy_checksums.txt" | sha256sum --check --strict; \
     curl --fail --location --retry 3 "https://github.com/aquasecurity/trivy/releases/download/v${TRIVY_VERSION}/trivy_${TRIVY_VERSION}_Linux-64bit.tar.gz" -o /tmp/trivy.tar.gz; \
-    echo "${TRIVY_SHA256}  /tmp/trivy.tar.gz" | sha256sum --check --strict; \
+    cd /tmp; grep "  trivy_${TRIVY_VERSION}_Linux-64bit.tar.gz$" trivy_checksums.txt | sha256sum --check --strict; \
     tar -xzf /tmp/trivy.tar.gz -C /usr/local/bin trivy; \
-    rm /tmp/trivy.tar.gz
+    rm /tmp/trivy.tar.gz /tmp/trivy_checksums.txt
 
 WORKDIR /opt/worker
 COPY requirements.txt .
