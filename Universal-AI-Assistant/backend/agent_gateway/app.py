@@ -65,15 +65,18 @@ def _provider_config(provider: str) -> dict | None:
     if provider == "qwen":
         key = os.getenv("QWEN_API_KEY", "") or os.getenv("DASHSCOPE_API_KEY", "")
         model, base = os.getenv("QWEN_MODEL", ""), os.getenv("QWEN_BASE_URL", "")
-        parsed = urlparse(base)
-        safe_base = (
-            parsed.scheme == "https"
-            and parsed.hostname is not None
-            and parsed.hostname.endswith(".maas.aliyuncs.com")
-            and parsed.port in (None, 443)
-            and parsed.path.rstrip("/") == "/compatible-mode/v1"
-            and not parsed.query and not parsed.fragment and not parsed.username
-        )
+        try:
+            parsed = urlparse(base)
+            safe_base = (
+                parsed.scheme == "https"
+                and parsed.hostname is not None
+                and parsed.hostname.endswith(".maas.aliyuncs.com")
+                and parsed.port in (None, 443)
+                and parsed.path.rstrip("/") == "/compatible-mode/v1"
+                and not parsed.query and not parsed.fragment and not parsed.username
+            )
+        except ValueError:
+            safe_base = False
         return {"id": provider, "key": key, "model": model, "url": base.rstrip("/")} if key and model and safe_base else None
     if provider == "groq":
         key, model = os.getenv("GROQ_API_KEY", ""), os.getenv("GROQ_MODEL", "")
