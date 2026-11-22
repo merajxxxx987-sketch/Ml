@@ -155,6 +155,20 @@ class SourceArchiveScannerTests(unittest.TestCase):
                 )
             self.assertEqual(calls, [])
 
+    def test_empty_archive_path_components_are_rejected(self):
+        payload = io.BytesIO()
+        with zipfile.ZipFile(payload, "w") as archive:
+            archive.writestr("src//main.py", "unsafe-normalized-path")
+        raw = payload.getvalue()
+        with tempfile.TemporaryDirectory() as temp:
+            backend, calls = self.make_backend(Path(temp))
+            with self.assertRaises(SourceArchiveScanError):
+                backend.scan(
+                    io.BytesIO(raw), expected_sha256=hashlib.sha256(raw).hexdigest(),
+                    scan_job_id="owner-scan-empty-component",
+                )
+            self.assertEqual(calls, [])
+
     def test_private_worker_failure_never_calls_approval_policy(self):
         payload = make_zip()
         with tempfile.TemporaryDirectory() as temp:
