@@ -195,7 +195,7 @@ function publicGatewayEndpoint(baseUrl: string, path: string): string {
     throw new Error("Passkey login requires the private HTTPS gateway.");
   }
   if (parsed.username || parsed.password || parsed.search || parsed.hash) throw new Error("The agent gateway URL contains unsupported components.");
-  return baseUrl.replace(/\\/+$/, "") + path;
+  return baseUrl.replace(/\/+$/, "") + path;
 }
 async function publicPasskeyRequest<T>(baseUrl: string, path: string, body?: unknown): Promise<T> {
   const response = await fetch(publicGatewayEndpoint(baseUrl, path), {
