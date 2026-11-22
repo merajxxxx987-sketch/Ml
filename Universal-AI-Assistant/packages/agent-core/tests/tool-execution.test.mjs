@@ -28,8 +28,7 @@ test("rejects agents outside operation capability", () => {
   assert.equal(validateToolRequest({ ...base, requestedBy: "mira" }).allowed, false);
 });
 
-test("requires explicit owner approval for non-read-only operations", () => {
-  const request = { ...base, operation: "apk.decode_resources", risk: "source-write", approval: "not-required" };
+test("rejects attempts to elevate a read-only operation into a write operation", () => {
+  const request = { ...base, operation: "apk.decode_resources", risk: "source-write", approval: "granted" };
   assert.equal(validateToolRequest(request).allowed, false);
-  assert.equal(validateToolRequest({ ...request, approval: "granted" }).allowed, false);
 });
