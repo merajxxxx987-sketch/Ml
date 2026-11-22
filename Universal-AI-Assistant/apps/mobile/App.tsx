@@ -41,8 +41,15 @@ export default function App() {
       const parsed: unknown = JSON.parse(v);
       if (!Array.isArray(parsed)) throw new Error("Invalid local task history.");
       const valid = parsed.filter(isStoredTask);
-      if (valid.length !== parsed.length) setWarning("Some invalid local history entries were skipped.");
-      setTasks(valid);
+      const unique = valid.filter((item, index) =>
+        valid.findIndex(candidate => candidate.id === item.id) === index
+      );
+      if (unique.length !== parsed.length) {
+        setWarning("Some invalid or duplicate local history entries were skipped. Saving is paused to preserve the original history.");
+        setTasks(unique);
+        return;
+      }
+      setTasks(unique);
       setCanPersist(true);
     }).catch(() => setWarning("Local history could not be loaded; existing data was left untouched."))
       .finally(() => setLoaded(true));
@@ -57,11 +64,12 @@ export default function App() {
     const parsed = parseAdminCommand(input);
     if(!parsed.task.trim()) return;
     setTasks(current => [{
-      id:String(Date.now()), title:parsed.task, mode:parsed.mode, priority:parsed.priority,
+      id:Date.now().toString(36)+"-"+current.length.toString(36),
+      title:parsed.task, mode:parsed.mode, priority:parsed.priority,
       assignedTo:parsed.assignedTo, status:"queued", createdAt:new Date().toISOString(),
       requiresApproval:parsed.requiresApproval
     },...current]);
-    setCanPersist(true); setInput(""); setTab("tasks");
+    setInput(""); setTab("tasks");
   }
 
   return <SafeAreaView style={s.safe}>
