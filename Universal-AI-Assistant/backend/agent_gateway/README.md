@@ -4,7 +4,7 @@ This is the server-side provider adapter for all nine agents. It reads the same 
 
 ## Supported provider adapters
 
-- Gemini REST `generateContent` with `GEMINI_API_KEY` and `GEMINI_MODEL`.
+- Gemini REST Interactions API (`/v1beta/interactions`, stateless with `store: false`) with `GEMINI_API_KEY` and `GEMINI_MODEL`.
 - Qwen OpenAI-compatible Chat Completions with `QWEN_API_KEY`, `QWEN_MODEL` and a workspace-specific `QWEN_BASE_URL`. The API key must belong to the same region/workspace as the endpoint.
 - Groq OpenAI-compatible Chat Completions with `GROQ_API_KEY` and `GROQ_MODEL`.
 - OpenRouter Chat Completions with `OPENROUTER_API_KEY` and `OPENROUTER_MODEL`.
