@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { fetchAgentDirectory, fetchProviderRateLimits, runRemoteAgent, unlockOwner, createGitHubChangeProposal, listGitHubChangeProposals, approveGitHubChangeProposal, createDeviceLockRegistrationChallenge, verifyDeviceLockRegistration, createDeviceLockAuthenticationChallenge, authenticateOwnerWithDeviceLock, revokeOwnerSession } from "../src/gateway-client.ts";
+import { fetchAgentDirectory, fetchProviderRateLimits, runRemoteAgent, unlockOwner, createGitHubChangeProposal, listGitHubChangeProposals, approveGitHubChangeProposal, createDeviceLockRegistrationChallenge, verifyDeviceLockRegistration, createDeviceLockAuthenticationChallenge, authenticateOwnerWithDeviceLock, revokeOwnerSession, fetchWorkerToolProbe } from "../src/gateway-client.ts";
 
 const session = { baseUrl: "https://gateway.example.test", accessToken: "signed-user-session-token-123456" };
 
@@ -206,5 +206,29 @@ test("owner logout sends the signed session to the server-side revocation endpoi
     assert.equal(captured.init.headers.Authorization,"Bearer "+session.accessToken);
   } finally {
     globalThis.fetch = originalFetch;
+  }
+});
+
+
+test("worker availability probe is owner-authenticated and does not send worker secrets from mobile", async () => {
+  const originalFetch = globalThis.fetch;
+  let captured;
+  globalThis.fetch = async (url,init) => {
+    captured={url:String(url),init};
+    return new Response(JSON.stringify({
+      configured:true,
+      tools:{jadx:{toolId:"jadx",availability:"available",version:"1.5.2",checkedAt:"2026-11-22T00:00:00Z"}},
+      checkedAt:"2026-11-22T00:00:00Z",
+      source:"authenticated-private-worker-probe"
+    }),{status:200,headers:{"Content-Type":"application/json"}});
+  };
+  try {
+    const result=await fetchWorkerToolProbe(session);
+    assert.equal(result.tools.jadx.availability,"available");
+    assert.equal(captured.url,"https://gateway.example.test/v1/tools/probe");
+    assert.equal(captured.init.headers.Authorization,"Bearer "+session.accessToken);
+    assert.equal("workerToken" in JSON.parse(captured.init.body||"{}"),false);
+  } finally {
+    globalThis.fetch=originalFetch;
   }
 });
