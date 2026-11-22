@@ -382,7 +382,8 @@ def _scanner_version(tool_id: str, binary: str) -> str:
 
 def run_security_scan(source: Path, request: JobRequest) -> dict:
     tool_id, args = {
-        "source.semgrep": ("semgrep", ["scan", "--json", "--metrics=off", "--quiet"]),
+        "source.semgrep": ("semgrep", ["scan", "--json", "--metrics=off", "--quiet",
+            "--config", "/opt/uaa-rules/semgrep.yml", "--no-git-ignore"]),
         "secrets.gitleaks": ("gitleaks", ["detect", "--no-banner", "--no-color",
             "--redact=100", "--report-format", "json"]),
         "filesystem.trivy": ("trivy", ["fs", "--quiet", "--offline-scan", "--format", "json",
