@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { fetchAgentDirectory, fetchProviderRateLimits, runRemoteAgent, unlockOwner, createGitHubChangeProposal, listGitHubChangeProposals, approveGitHubChangeProposal, createDeviceLockRegistrationChallenge, verifyDeviceLockRegistration, createDeviceLockAuthenticationChallenge, authenticateOwnerWithDeviceLock } from "../src/gateway-client.ts";
+import { fetchAgentDirectory, fetchProviderRateLimits, runRemoteAgent, unlockOwner, createGitHubChangeProposal, listGitHubChangeProposals, approveGitHubChangeProposal, createDeviceLockRegistrationChallenge, verifyDeviceLockRegistration, createDeviceLockAuthenticationChallenge, authenticateOwnerWithDeviceLock, revokeOwnerSession } from "../src/gateway-client.ts";
 
 const session = { baseUrl: "https://gateway.example.test", accessToken: "signed-user-session-token-123456" };
 
@@ -186,6 +186,24 @@ test("device-lock passwordless authentication returns only a validated short-liv
     assert.equal(calls[0].init.headers.Authorization,undefined);
     assert.equal(calls[1].init.headers.Authorization,undefined);
     assert.equal(calls[1].url,"https://gateway.example.test/v1/admin/device-lock/authentication/verify");
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+
+test("owner logout sends the signed session to the server-side revocation endpoint", async () => {
+  const originalFetch = globalThis.fetch;
+  let captured;
+  globalThis.fetch = async (url, init) => {
+    captured = {url:String(url),init};
+    return new Response(JSON.stringify({revoked:true}),{status:200,headers:{"Content-Type":"application/json"}});
+  };
+  try {
+    const result = await revokeOwnerSession(session);
+    assert.equal(result.revoked,true);
+    assert.equal(captured.url,"https://gateway.example.test/v1/admin/session/logout");
+    assert.equal(captured.init.headers.Authorization,"Bearer "+session.accessToken);
   } finally {
     globalThis.fetch = originalFetch;
   }
