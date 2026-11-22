@@ -487,9 +487,17 @@ export async function scanQuarantinedArtifact(
   session: AgentGatewaySession, artifactId: string
 ): Promise<ArtifactScanResult> {
   if (!/^[0-9a-f-]{36}$/i.test(artifactId)) throw new Error("Artifact identifier is invalid.");
-  const result = await requestJson<ArtifactScanResult>(
-    session, "/v1/admin/artifacts/" + encodeURIComponent(artifactId) + "/scan", {method:"POST"}
-  );
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 20 * 60 * 1000);
+  let result: ArtifactScanResult;
+  try {
+    result = await requestJson<ArtifactScanResult>(
+      session, "/v1/admin/artifacts/" + encodeURIComponent(artifactId) + "/scan",
+      {method:"POST", signal:controller.signal}
+    );
+  } finally {
+    clearTimeout(timeout);
+  }
   if (result.artifactId !== artifactId || !["approved", "rejected"].includes(result.status)) {
     throw new Error("Gateway returned an invalid scan result.");
   }
