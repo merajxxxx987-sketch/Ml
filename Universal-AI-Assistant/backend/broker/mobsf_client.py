@@ -138,16 +138,16 @@ class MobSFClient:
                 raise MobSFError("Cannot upload an empty APK")
             multipart.write(suffix)
             length = multipart.tell()
+            measured_sha256 = digest.hexdigest()
+            if expected_sha256 is not None and measured_sha256 != expected_sha256:
+                raise MobSFError("APK stream digest did not match the artifact attestation")
             multipart.seek(0)
             uploaded = self._post(
                 "/api/v1/upload", multipart, length,
                 f"multipart/form-data; boundary={boundary}",
-                timeout=self.timeout_seconds,
+                timeout=self.scan_timeout_seconds,
             )
 
-        measured_sha256 = digest.hexdigest()
-        if expected_sha256 is not None and measured_sha256 != expected_sha256:
-            raise MobSFError("APK stream digest did not match the artifact attestation")
 
         scan_hash = uploaded.get("hash")
         returned_name = uploaded.get("file_name")
