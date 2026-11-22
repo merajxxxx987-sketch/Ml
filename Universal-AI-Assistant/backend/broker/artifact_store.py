@@ -1,22 +1,29 @@
-"""Private, quarantine-first artifact ingestion; trusted-backend library only."""
+"""Private, quarantine-first artifact ingestion and scanner attestation primitives."""
 from __future__ import annotations
 
 import hashlib
+import hmac
 import os
 import re
+import secrets
 import sqlite3
 import tempfile
 import uuid
 import zipfile
 from contextlib import contextmanager
 from dataclasses import dataclass
-from datetime import datetime, timezone
-from pathlib import Path
+from datetime import datetime, timedelta, timezone
+from pathlib import Path, PurePosixPath
 from typing import BinaryIO, Iterator, Literal
 
 ArtifactKind = Literal["apk", "source_archive"]
+ScanResult = Literal["approved", "rejected"]
 _SUFFIX = {"apk": ".apk", "source_archive": ".zip"}
 _CHUNK = 1024 * 1024
+MAX_ARCHIVE_ENTRIES = 20_000
+MAX_EXPANDED_BYTES = 2 * 1024 * 1024 * 1024
+MAX_COMPRESSION_RATIO = 200
+MAX_ARCHIVE_PATH_DEPTH = 32
 
 
 class ArtifactError(Exception):
@@ -28,6 +35,14 @@ class ArtifactNotFound(ArtifactError):
 
 
 class ArtifactAccessDenied(ArtifactError):
+    pass
+
+
+class ScanConflict(ArtifactError):
+    pass
+
+
+class InvalidScanAttestation(ArtifactError):
     pass
 
 
@@ -44,12 +59,24 @@ class Artifact:
     created_at: str
 
 
+@dataclass(frozen=True)
+class ScanLease:
+    artifact_id: str
+    scan_job_id: str
+    sha256: str
+    token: str
+    expires_at: str
+
+
 class ArtifactStore:
-    """Never extracts uploaded archives; worker access is blocked until scanner approval."""
+    """Never extracts untrusted archives; worker reads require a valid scan attestation."""
 
     def __init__(self, root: str | Path, database: str | Path, *,
                  max_apk_bytes: int = 512 * 1024 * 1024,
-                 max_archive_bytes: int = 1024 * 1024 * 1024):
+                 max_archive_bytes: int = 1024 * 1024 * 1024,
+                 max_expanded_bytes: int = MAX_EXPANDED_BYTES,
+                 max_archive_entries: int = MAX_ARCHIVE_ENTRIES,
+                 max_compression_ratio: int = MAX_COMPRESSION_RATIO):
         raw_root = Path(root).expanduser()
         if raw_root.is_symlink():
             raise ValueError("artifact root must not be a symlink")
@@ -57,8 +84,12 @@ class ArtifactStore:
         self.database = str(database)
         self.max_apk_bytes = max_apk_bytes
         self.max_archive_bytes = max_archive_bytes
-        if min(max_apk_bytes, max_archive_bytes) <= 0:
-            raise ValueError("artifact size limits must be positive")
+        self.max_expanded_bytes = max_expanded_bytes
+        self.max_archive_entries = max_archive_entries
+        self.max_compression_ratio = max_compression_ratio
+        if min(max_apk_bytes, max_archive_bytes, max_expanded_bytes,
+               max_archive_entries, max_compression_ratio) <= 0:
+            raise ValueError("artifact limits must be positive")
         self.root.mkdir(mode=0o700, parents=True, exist_ok=True)
         os.chmod(self.root, 0o700)
         if self.database != ":memory:":
@@ -74,6 +105,14 @@ class ArtifactStore:
                 )
             """)
             db.execute("CREATE INDEX IF NOT EXISTS artifacts_owner_idx ON artifacts(actor_id, workspace_id)")
+            db.execute("""
+                CREATE TABLE IF NOT EXISTS artifact_scans (
+                    artifact_id TEXT PRIMARY KEY, scan_job_id TEXT NOT NULL,
+                    sha256 TEXT NOT NULL, token_hash TEXT NOT NULL,
+                    expires_at TEXT NOT NULL, created_at TEXT NOT NULL,
+                    FOREIGN KEY(artifact_id) REFERENCES artifacts(artifact_id)
+                )
+            """)
         if self.database != ":memory:":
             os.chmod(self.database, 0o600)
 
@@ -82,6 +121,7 @@ class ArtifactStore:
         db = sqlite3.connect(self.database, timeout=10, isolation_level="IMMEDIATE")
         db.row_factory = sqlite3.Row
         try:
+            db.execute("PRAGMA foreign_keys = ON")
             yield db
             db.commit()
         except Exception:
@@ -104,6 +144,41 @@ class ArtifactStore:
         if leaf in {"", ".", ".."} or Path(leaf).suffix.lower() != _SUFFIX[kind]:
             raise ValueError("filename extension does not match artifact kind")
         return re.sub(r"[^A-Za-z0-9._ -]", "_", leaf)[:120]
+
+    def _validate_archive(self, path: Path, kind: ArtifactKind) -> None:
+        try:
+            with zipfile.ZipFile(path) as archive:
+                infos = archive.infolist()
+                if not infos or len(infos) > self.max_archive_entries:
+                    raise ValueError("archive entry count is outside configured limits")
+                expanded = 0
+                names: set[str] = set()
+                for info in infos:
+                    name = info.filename
+                    normalized = name.replace("\\", "/")
+                    pure = PurePosixPath(normalized)
+                    mode = (info.external_attr >> 16) & 0xFFFF
+                    if (not normalized or normalized.startswith("/")
+                            or pure.is_absolute() or ".." in pure.parts
+                            or len(pure.parts) > MAX_ARCHIVE_PATH_DEPTH
+                            or (len(normalized) >= 2 and normalized[1] == ":")
+                            or (mode and (mode & 0o170000) == 0o120000)
+                            or info.flag_bits & 0x1):
+                        raise ValueError("archive contains an unsafe path, symlink or encrypted entry")
+                    if normalized in names:
+                        raise ValueError("archive contains duplicate entry paths")
+                    names.add(normalized)
+                    expanded += info.file_size
+                    if expanded > self.max_expanded_bytes:
+                        raise ValueError("archive expanded size exceeds configured limit")
+                    if info.file_size and info.compress_size == 0:
+                        raise ValueError("archive contains an invalid compression ratio")
+                    if info.compress_size and info.file_size / info.compress_size > self.max_compression_ratio:
+                        raise ValueError("archive compression ratio exceeds configured limit")
+                if kind == "apk" and "AndroidManifest.xml" not in names:
+                    raise ValueError("APK is missing AndroidManifest.xml")
+        except zipfile.BadZipFile as exc:
+            raise ValueError("invalid ZIP/APK container") from exc
 
     def ingest(self, *, actor_id: str, workspace_id: str, kind: ArtifactKind,
                original_name: str, stream: BinaryIO) -> Artifact:
@@ -142,10 +217,7 @@ class ArtifactStore:
                 os.fsync(output.fileno())
             if not size or prefix[:4] != b"PK\x03\x04":
                 raise ValueError("empty or invalid ZIP/APK container")
-            if kind == "apk":
-                with zipfile.ZipFile(temp_path) as archive:
-                    if "AndroidManifest.xml" not in archive.namelist():
-                        raise ValueError("APK is missing AndroidManifest.xml")
+            self._validate_archive(temp_path, kind)
             created = datetime.now(timezone.utc).isoformat()
             with self._connect() as db:
                 db.execute("""
@@ -159,24 +231,15 @@ class ArtifactStore:
                             size, digest.hexdigest(), "quarantined", created)
         except (zipfile.BadZipFile, OSError) as exc:
             if stored:
-                try:
-                    final_path.unlink(missing_ok=True)
-                except OSError:
-                    pass
+                final_path.unlink(missing_ok=True)
             raise ArtifactError("artifact validation or storage failed") from exc
         except Exception:
             if stored:
-                try:
-                    final_path.unlink(missing_ok=True)
-                except OSError:
-                    pass
+                final_path.unlink(missing_ok=True)
             raise
         finally:
             if temp_path is not None:
-                try:
-                    temp_path.unlink(missing_ok=True)
-                except OSError:
-                    pass
+                temp_path.unlink(missing_ok=True)
 
     def get_metadata(self, *, artifact_id: str, actor_id: str,
                      workspace_id: str) -> Artifact:
@@ -187,25 +250,69 @@ class ArtifactStore:
             """, (artifact_id, actor_id, workspace_id)).fetchone()
         if row is None:
             raise ArtifactNotFound("artifact not found")
-        return Artifact(row["artifact_id"], row["actor_id"], row["workspace_id"],
-                        row["kind"], row["original_name"], row["size_bytes"],
-                        row["sha256"], row["status"], row["created_at"])
+        return self._artifact(row)
 
-    def set_scan_status(self, *, artifact_id: str,
-                        status: Literal["approved", "rejected"]) -> Artifact:
-        # Trusted scanner integration only; never expose this as a client-facing operation.
-        if status not in {"approved", "rejected"}:
-            raise ValueError("invalid scan status")
-        with self._connect() as db:
-            row = db.execute("SELECT * FROM artifacts WHERE artifact_id=?",
-                             (artifact_id,)).fetchone()
-            if row is None:
-                raise ArtifactNotFound("artifact not found")
-            db.execute("UPDATE artifacts SET status=? WHERE artifact_id=?",
-                       (status, artifact_id))
+    @staticmethod
+    def _artifact(row: sqlite3.Row, status: str | None = None) -> Artifact:
         return Artifact(row["artifact_id"], row["actor_id"], row["workspace_id"],
                         row["kind"], row["original_name"], row["size_bytes"],
-                        row["sha256"], status, row["created_at"])
+                        row["sha256"], status or row["status"], row["created_at"])
+
+    def begin_scan(self, *, artifact_id: str, scan_job_id: str,
+                   lease_seconds: int = 300) -> ScanLease:
+        if not isinstance(scan_job_id, str) or not scan_job_id.strip() or len(scan_job_id) > 256:
+            raise ValueError("trusted scanner job ID is required")
+        if not 10 <= lease_seconds <= 1800:
+            raise ValueError("scan lease must be between 10 and 1800 seconds")
+        now = datetime.now(timezone.utc)
+        expires = (now + timedelta(seconds=lease_seconds)).isoformat()
+        token = secrets.token_urlsafe(32)
+        with self._connect() as db:
+            artifact = db.execute("SELECT * FROM artifacts WHERE artifact_id=?",
+                                  (artifact_id,)).fetchone()
+            if artifact is None:
+                raise ArtifactNotFound("artifact not found")
+            if artifact["status"] != "quarantined":
+                raise ScanConflict("only quarantined artifacts can be scanned")
+            active = db.execute("SELECT * FROM artifact_scans WHERE artifact_id=?",
+                                (artifact_id,)).fetchone()
+            if active and active["expires_at"] > now.isoformat():
+                raise ScanConflict("artifact already has an active scan lease")
+            db.execute("DELETE FROM artifact_scans WHERE artifact_id=?", (artifact_id,))
+            db.execute("""
+                INSERT INTO artifact_scans VALUES(?,?,?,?,?,?)
+            """, (artifact_id, scan_job_id, artifact["sha256"],
+                  hashlib.sha256(token.encode()).hexdigest(), expires, now.isoformat()))
+            return ScanLease(artifact_id, scan_job_id, artifact["sha256"], token, expires)
+
+    def finish_scan(self, *, artifact_id: str, scan_job_id: str, token: str,
+                    scanned_sha256: str, result: ScanResult) -> Artifact:
+        if result not in {"approved", "rejected"}:
+            raise ValueError("invalid scanner result")
+        if not isinstance(scanned_sha256, str) or not re.fullmatch(r"[0-9a-f]{64}", scanned_sha256):
+            raise ValueError("scanner must return the exact SHA-256 digest")
+        with self._connect() as db:
+            artifact = db.execute("SELECT * FROM artifacts WHERE artifact_id=?",
+                                  (artifact_id,)).fetchone()
+            scan = db.execute("SELECT * FROM artifact_scans WHERE artifact_id=?",
+                              (artifact_id,)).fetchone()
+            if artifact is None or scan is None:
+                raise InvalidScanAttestation("scan attestation not found")
+            now = datetime.now(timezone.utc).isoformat()
+            valid = (
+                artifact["status"] == "quarantined"
+                and scan["scan_job_id"] == scan_job_id
+                and scan["expires_at"] > now
+                and hmac.compare_digest(scan["token_hash"], hashlib.sha256(token.encode()).hexdigest())
+                and hmac.compare_digest(scan["sha256"], scanned_sha256)
+                and hmac.compare_digest(artifact["sha256"], scanned_sha256)
+            )
+            if not valid:
+                raise InvalidScanAttestation("scan lease, job, expiry or artifact digest is invalid")
+            db.execute("UPDATE artifacts SET status=? WHERE artifact_id=?",
+                       (result, artifact_id))
+            db.execute("DELETE FROM artifact_scans WHERE artifact_id=?", (artifact_id,))
+            return self._artifact(artifact, result)
 
     def open_for_worker(self, *, artifact_id: str, actor_id: str,
                         workspace_id: str) -> BinaryIO:
@@ -219,4 +326,10 @@ class ArtifactStore:
         path = self.root / row["storage_key"]
         if path.parent != self.root or path.is_symlink() or not path.is_file():
             raise ArtifactError("artifact storage path is invalid")
+        digest = hashlib.sha256()
+        with path.open("rb") as source:
+            for chunk in iter(lambda: source.read(_CHUNK), b""):
+                digest.update(chunk)
+        if not hmac.compare_digest(digest.hexdigest(), artifact.sha256):
+            raise ArtifactAccessDenied("artifact changed after scanner approval")
         return path.open("rb")
