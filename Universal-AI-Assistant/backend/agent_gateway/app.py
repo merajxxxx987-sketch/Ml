@@ -9,11 +9,11 @@ import os
 import re
 import sys
 import uuid
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from email.utils import parsedate_to_datetime
 from pathlib import Path
 from typing import Literal
-from urllib.parse import urlparse
+from urllib.parse import quote, urlparse
 
 import httpx
 from fastapi import Depends, FastAPI, Header, HTTPException, Request
@@ -222,6 +222,141 @@ def _provider_config(provider: str) -> dict | None:
         key, model = os.getenv("OPENROUTER_API_KEY", ""), os.getenv("OPENROUTER_MODEL", "")
         return {"id": provider, "key": key, "model": model, "url": "https://openrouter.ai/api/v1"} if key and model and _provider_allowed(provider, model) else None
     return None
+
+
+def _is_retryable(error: Exception) -> bool:
+    if isinstance(error, (httpx.TimeoutException, httpx.TransportError)):
+        return True
+    if isinstance(error, httpx.HTTPStatusError):
+        return error.response.status_code in {408, 425, 429, 500, 502, 503, 504}
+    return False
+
+
+def _provider_rate_limit_info(provider: str, response: httpx.Response) -> dict:
+    checked = datetime.now(timezone.utc)
+    retry_at = None
+    retry_seconds = None
+    raw = response.headers.get("retry-after", "").strip()
+    if raw:
+        try:
+            seconds = float(raw)
+            if seconds >= 0:
+                retry_seconds = min(seconds, 7 * 24 * 60 * 60)
+                retry_at = checked + timedelta(seconds=retry_seconds)
+        except ValueError:
+            try:
+                parsed = parsedate_to_datetime(raw)
+                if parsed.tzinfo is None:
+                    parsed = parsed.replace(tzinfo=timezone.utc)
+                retry_at = parsed.astimezone(timezone.utc)
+                retry_seconds = max(0.0, min((retry_at - checked).total_seconds(), 7 * 24 * 60 * 60))
+            except (TypeError, ValueError, OverflowError):
+                pass
+    return {
+        "provider": provider,
+        "limited": True,
+        "retryAt": retry_at.isoformat() if retry_at is not None else None,
+        "retryAfterSeconds": round(retry_seconds, 3) if retry_seconds is not None else None,
+        "resetKnown": retry_at is not None,
+        "checkedAt": checked.isoformat(),
+    }
+
+
+async def _call_provider(config: dict, system_prompt: str, request: AgentRunRequest) -> dict:
+    provider = config.get("id")
+    model = config.get("model")
+    key = config.get("key")
+    base_url = config.get("url")
+    if (provider not in PROVIDER_IDS or not isinstance(model, str) or
+            not MODEL_PATTERN.fullmatch(model) or not isinstance(key, str) or not key or
+            not isinstance(base_url, str) or not base_url.startswith("https://")):
+        raise RuntimeError("Provider configuration is invalid.")
+    messages = [{"role": item.role, "content": item.content} for item in request.messages]
+    if provider == "gemini":
+        url = base_url.rstrip("/") + "/models/" + quote(model, safe="") + ":generateContent"
+        headers = {"x-goog-api-key": key, "Content-Type": "application/json", "Accept": "application/json"}
+        body = {
+            "systemInstruction": {"parts": [{"text": system_prompt}]},
+            "contents": [
+                {"role": "model" if item["role"] == "assistant" else "user",
+                 "parts": [{"text": item["content"]}]}
+                for item in messages
+            ],
+            "generationConfig": {
+                "maxOutputTokens": request.max_output_tokens,
+                "temperature": request.temperature if request.temperature is not None else 0.4,
+                "responseMimeType": "application/json",
+            },
+        }
+    else:
+        url = base_url.rstrip("/") + "/chat/completions"
+        headers = {"Authorization": "Bearer " + key, "Content-Type": "application/json",
+                   "Accept": "application/json"}
+        body = {
+            "model": model,
+            "messages": [{"role": "system", "content": system_prompt}, *messages],
+            "max_tokens": request.max_output_tokens,
+            "temperature": request.temperature if request.temperature is not None else 0.4,
+            "response_format": {"type": "json_object"},
+        }
+    try:
+        async with httpx.AsyncClient(
+            timeout=httpx.Timeout(75.0, connect=10.0),
+            follow_redirects=False,
+            trust_env=False,
+        ) as client:
+            async with client.stream("POST", url, headers=headers, json=body) as response:
+                raw = bytearray()
+                async for chunk in response.aiter_bytes():
+                    if len(raw) + len(chunk) > MAX_RESPONSE_BYTES:
+                        raise RuntimeError("AI provider response exceeded the configured size limit.")
+                    raw.extend(chunk)
+                response.raise_for_status()
+        payload = json.loads(bytes(raw))
+    except httpx.HTTPStatusError:
+        raise
+    except (httpx.HTTPError, ValueError) as error:
+        raise RuntimeError("AI provider request or response failed.") from error
+    if not isinstance(payload, dict):
+        raise RuntimeError("AI provider returned an invalid response.")
+    if provider == "gemini":
+        candidates = payload.get("candidates")
+        if not isinstance(candidates, list) or not candidates or not isinstance(candidates[0], dict):
+            raise RuntimeError("AI provider returned no usable candidate.")
+        candidate = candidates[0]
+        content = candidate.get("content")
+        parts = content.get("parts") if isinstance(content, dict) else None
+        if not isinstance(parts, list):
+            raise RuntimeError("AI provider returned no response text.")
+        text = "".join(part.get("text", "") for part in parts if isinstance(part, dict)
+                       and isinstance(part.get("text", ""), str))
+        finish_reason = str(candidate.get("finishReason", "unknown")).lower()
+        usage_data = payload.get("usageMetadata") or {}
+        usage = {
+            "inputTokens": usage_data.get("promptTokenCount"),
+            "outputTokens": usage_data.get("candidatesTokenCount"),
+        }
+    else:
+        choices = payload.get("choices")
+        if not isinstance(choices, list) or not choices or not isinstance(choices[0], dict):
+            raise RuntimeError("AI provider returned no usable choice.")
+        choice = choices[0]
+        message = choice.get("message")
+        content = message.get("content") if isinstance(message, dict) else None
+        if isinstance(content, list):
+            text = "".join(part.get("text", "") for part in content if isinstance(part, dict)
+                           and isinstance(part.get("text", ""), str))
+        elif isinstance(content, str):
+            text = content
+        else:
+            raise RuntimeError("AI provider returned no response text.")
+        finish_reason = str(choice.get("finish_reason", "unknown")).lower()
+        usage_data = payload.get("usage") or {}
+        usage = {"inputTokens": usage_data.get("prompt_tokens"),
+                 "outputTokens": usage_data.get("completion_tokens")}
+    if not isinstance(text, str) or not text.strip() or len(text) > 12000:
+        raise RuntimeError("AI provider response text is empty or outside the protocol limit.")
+    return {"text": text, "finishReason": finish_reason, "usage": usage}
 
 
 def _public_agent(item: dict) -> dict:
