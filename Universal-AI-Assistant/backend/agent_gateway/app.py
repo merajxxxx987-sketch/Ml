@@ -16,6 +16,7 @@ from argon2 import PasswordHasher
 from argon2.exceptions import InvalidHashError, VerificationError, VerifyMismatchError
 
 from session_auth import SessionPrincipal, issue_owner_session, verify_session_token
+import github_bridge
 
 PLAYBOOK_FILE = Path(__file__).resolve().parent.parent.parent / "packages" / "agent-core" / "agent-playbooks.json"
 if not PLAYBOOK_FILE.is_file():
@@ -67,6 +68,13 @@ class AgentRunRequest(BaseModel):
     temperature: float | None = Field(default=0.4, ge=0, le=2)
 
 
+
+
+class GitHubFileWriteRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    path: str = Field(min_length=1, max_length=240)
+    content: str = Field(max_length=512000)
+    message: str = Field(min_length=1, max_length=160)
 
 class OwnerUnlockRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
@@ -313,6 +321,37 @@ async def unlock_owner(request: Request, payload: OwnerUnlockRequest) -> dict:
 @app.get("/health")
 async def health() -> dict:
     return {"status": "ok"}
+
+
+
+@app.get("/v1/github/status", dependencies=[Depends(require_gateway_auth)])
+async def github_status() -> dict:
+    return await github_bridge.status()
+
+
+@app.get("/v1/github/tree", dependencies=[Depends(require_gateway_auth)])
+async def github_tree(path: str = "Universal-AI-Assistant") -> dict:
+    return await github_bridge.list_tree(path)
+
+
+@app.get("/v1/github/file", dependencies=[Depends(require_gateway_auth)])
+async def github_read_file(path: str) -> dict:
+    return await github_bridge.read_file(path)
+
+
+@app.put("/v1/github/file", dependencies=[Depends(require_gateway_auth)])
+async def github_write_file(payload: GitHubFileWriteRequest) -> dict:
+    return await github_bridge.write_file(payload.path, payload.content, payload.message)
+
+
+@app.post("/v1/github/build", dependencies=[Depends(require_gateway_auth)])
+async def github_dispatch_build() -> dict:
+    return await github_bridge.dispatch_build()
+
+
+@app.get("/v1/github/builds/{run_id}", dependencies=[Depends(require_gateway_auth)])
+async def github_build_status(run_id: int) -> dict:
+    return await github_bridge.build_status(run_id)
 
 
 @app.get("/v1/agents", dependencies=[Depends(require_gateway_auth)])
