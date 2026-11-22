@@ -594,6 +594,7 @@ export interface AgentGatewayResult {
   model: string;
   text: string;
   finishReason: string;
+  toolCalls?: {operation: string; jobId: string; status: string}[];
   usage?: { inputTokens?: number; outputTokens?: number };
 }
 
