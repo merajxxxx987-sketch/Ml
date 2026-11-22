@@ -3,12 +3,44 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import sqlite3
 import uuid
 from contextlib import contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Iterator
+
+try:
+    import psycopg
+    from psycopg.rows import dict_row
+except ImportError:  # PostgreSQL is optional for local SQLite development.
+    psycopg = None
+    dict_row = None
+
+
+class _PostgresConnection:
+    """Small DB-API adapter so existing trusted broker SQL can use psycopg."""
+    is_postgres = True
+
+    def __init__(self, connection):
+        self.connection = connection
+
+    def execute(self, sql, params=()):
+        return self.connection.execute(sql.replace("?", "%s"), params)
+
+    def commit(self):
+        self.connection.commit()
+
+    def rollback(self):
+        self.connection.rollback()
+
+    def close(self):
+        self.connection.close()
+
+
+def _postgres_url():
+    return os.environ.get("UAA_DATABASE_URL", "").strip()
 
 GENESIS = "0" * 64
 _ALLOWED_EVENTS = {
@@ -28,7 +60,24 @@ class AuditLog:
     """Append-only SQLite log; triggers prevent ordinary UPDATE/DELETE mutation."""
 
     @staticmethod
-    def ensure_schema(db: sqlite3.Connection) -> None:
+    def ensure_schema(db) -> None:
+        if getattr(db, "is_postgres", False):
+            db.execute("""
+                CREATE TABLE IF NOT EXISTS audit_events (
+                    sequence BIGSERIAL PRIMARY KEY,
+                    event_id TEXT NOT NULL UNIQUE,
+                    occurred_at TEXT NOT NULL,
+                    event_type TEXT NOT NULL,
+                    actor_id TEXT NOT NULL,
+                    workspace_id TEXT NOT NULL,
+                    resource_id TEXT,
+                    details_json TEXT NOT NULL,
+                    previous_hash TEXT NOT NULL,
+                    event_hash TEXT NOT NULL UNIQUE
+                )
+            """)
+            db.execute("CREATE INDEX IF NOT EXISTS audit_events_scope_idx ON audit_events(actor_id, workspace_id, sequence)")
+            return
         db.execute("""
             CREATE TABLE IF NOT EXISTS audit_events (
                 sequence INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -62,13 +111,21 @@ class AuditLog:
             Path(self.database).parent.mkdir(parents=True, exist_ok=True)
         with self._connect() as db:
             self.ensure_schema(db)
-        if self.database != ":memory:":
+        if not _postgres_url() and self.database != ":memory:":
             Path(self.database).chmod(0o600)
 
     @contextmanager
-    def _connect(self) -> Iterator[sqlite3.Connection]:
-        db = sqlite3.connect(self.database, timeout=10, isolation_level="IMMEDIATE")
-        db.row_factory = sqlite3.Row
+    def _connect(self):
+        url = _postgres_url()
+        if url:
+            if psycopg is None:
+                raise RuntimeError("psycopg is required when UAA_DATABASE_URL is configured")
+            raw = psycopg.connect(url, row_factory=dict_row, connect_timeout=5)
+            db = _PostgresConnection(raw)
+        else:
+            raw = sqlite3.connect(self.database, timeout=10, isolation_level="IMMEDIATE")
+            raw.row_factory = sqlite3.Row
+            db = raw
         try:
             yield db
             db.commit()
@@ -104,6 +161,9 @@ class AuditLog:
             raise ValueError("audit details exceed 16 KiB")
         occurred = datetime.now(timezone.utc).isoformat()
         event_id = str(uuid.uuid4())
+        if getattr(db, "is_postgres", False):
+            # Serialize hash-chain appends across all gateway/worker processes.
+            db.execute("SELECT pg_advisory_xact_lock(hashtext('uaa-audit-chain'))")
         previous = db.execute(
             "SELECT event_hash FROM audit_events ORDER BY sequence DESC LIMIT 1"
         ).fetchone()
