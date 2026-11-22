@@ -16,6 +16,7 @@ import github_proposals
 import passkey_auth
 import session_store
 import tempfile
+from types import SimpleNamespace
 
 
 TOKEN = "test-gateway-token-that-is-at-least-32-characters-long"
@@ -144,6 +145,82 @@ class AgentGatewayTests(unittest.TestCase):
             cancelled = self.client.post("/v1/admin/jobs/" + job_id + "/cancel", headers=headers)
             self.assertEqual(cancelled.status_code, 200)
             self.assertEqual(cancelled.json()["status"], "cancelled")
+
+    def test_agent_tool_call_creates_owner_scoped_durable_job_for_approved_artifact(self):
+        import json
+        from job_store import JobStore
+        secret = "owner-session-signing-secret-at-least-32-bytes"
+        token = self.make_session(secret)
+        artifact_id = "12345678-1234-4234-8234-123456789012"
+        artifact = SimpleNamespace(
+            artifact_id=artifact_id, kind="apk", status="approved",
+            sha256="a" * 64, original_name="sample.apk",
+        )
+        class FakeArtifactStore:
+            def get_metadata(self, **kwargs):
+                self.assert_owner_scope = (kwargs["actor_id"], kwargs["workspace_id"])
+                return artifact
+        jobs = JobStore(self.temp.name + "/agent-tool-jobs.sqlite3")
+        replies = [
+            {"text": json.dumps({"type":"tool_call","operation":"apk.inspect"})},
+            {"text": json.dumps({"type":"final","text":"Inspection job queued."})},
+        ]
+        async def fake_provider(*_args):
+            return replies.pop(0)
+        with patch.dict(os.environ, {
+            "UAA_SESSION_SIGNING_SECRET": secret,
+            "UAA_JOB_DB_PATH": self.temp.name + "/agent-tool-jobs.sqlite3",
+            "UAA_TOOL_AUDIT_DB_PATH": self.temp.name + "/agent-tool-audit.sqlite3",
+            "UAA_AGENT_TOOL_WAIT_SECONDS": "0",
+        }, clear=False), patch.object(app, "_artifact_store", return_value=FakeArtifactStore()), \
+             patch.object(app, "_job_store", return_value=jobs), \
+             patch.object(app, "_provider_config", return_value={"id":"gemini","model":"test-model"}), \
+             patch.object(app, "_call_provider", new=AsyncMock(side_effect=fake_provider)):
+            response = self.client.post(
+                "/v1/agents/atlas/run",
+                headers={"Authorization":"Bearer " + token},
+                json={
+                    "taskId":"agent-tool-queue-1", "artifactId":artifact_id,
+                    "messages":[{"role":"user","content":"Inspect this APK safely."}],
+                },
+            )
+        self.assertEqual(response.status_code, 200, response.text)
+        payload = response.json()
+        self.assertEqual(payload["toolCalls"][0]["status"], "queued")
+        self.assertTrue(payload["toolCalls"][0]["jobId"])
+        stored = jobs.list_jobs(actor_id="owner", workspace_id="personal", limit=10)
+        self.assertEqual(len(stored), 1)
+        self.assertEqual(stored[0].operation, "apk.inspect")
+        self.assertEqual(stored[0].artifact_id, artifact_id)
+        self.assertEqual(stored[0].status, "queued")
+
+    def test_agent_tool_call_without_approved_artifact_never_dispatches_worker(self):
+        import json
+        from job_store import JobStore
+        secret = "owner-session-signing-secret-at-least-32-bytes"
+        token = self.make_session(secret)
+        jobs = JobStore(self.temp.name + "/agent-no-artifact-jobs.sqlite3")
+        replies = [
+            {"text": json.dumps({"type":"tool_call","operation":"apk.inspect"})},
+            {"text": json.dumps({"type":"final","text":"No artifact is attached."})},
+        ]
+        async def fake_provider(*_args):
+            return replies.pop(0)
+        with patch.dict(os.environ, {
+            "UAA_SESSION_SIGNING_SECRET": secret,
+            "UAA_JOB_DB_PATH": self.temp.name + "/agent-no-artifact-jobs.sqlite3",
+            "UAA_TOOL_AUDIT_DB_PATH": self.temp.name + "/agent-no-artifact-audit.sqlite3",
+        }, clear=False), patch.object(app, "_job_store", return_value=jobs), \
+             patch.object(app, "_provider_config", return_value={"id":"gemini","model":"test-model"}), \
+             patch.object(app, "_call_provider", new=AsyncMock(side_effect=fake_provider)):
+            response = self.client.post(
+                "/v1/agents/atlas/run",
+                headers={"Authorization":"Bearer " + token},
+                json={"taskId":"agent-tool-no-artifact","messages":[{"role":"user","content":"Inspect."}]},
+            )
+        self.assertEqual(response.status_code, 200, response.text)
+        self.assertEqual(response.json()["toolCalls"][0]["status"], "rejected")
+        self.assertEqual(jobs.list_jobs(actor_id="owner", workspace_id="personal", limit=10), [])
 
     def test_scanner_route_fails_closed_when_trusted_policy_is_missing(self):
         import zipfile
