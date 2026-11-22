@@ -46,6 +46,9 @@ MAX_RESPONSE_BYTES = 1_000_000
 _UNLOCK_ATTEMPTS: dict[str, list[float]] = {}
 _UNLOCK_WINDOW_SECONDS = 900
 _UNLOCK_MAX_ATTEMPTS = 5
+_PASSKEY_LOGIN_ATTEMPTS: dict[str, list[float]] = {}
+_PASSKEY_LOGIN_WINDOW_SECONDS = 900
+_PASSKEY_LOGIN_MAX_ATTEMPTS = 10
 _PASSWORD_HASHER = PasswordHasher(time_cost=3, memory_cost=65536, parallelism=2)
 _PROVIDER_RATE_LIMITS: dict[str, dict] = {}
 
@@ -114,6 +117,17 @@ def require_gateway_auth(authorization: str | None = Header(default=None)) -> Se
     if principal.subject != "owner" or principal.workspace_id != "personal" or principal.role != "owner":
         raise HTTPException(status_code=403, detail="This private assistant accepts only its owner session.")
     return principal
+
+
+def _check_passkey_login_attempt(request: Request) -> str:
+    host = request.client.host if request.client else "unknown"
+    now = time.monotonic()
+    attempts = [stamp for stamp in _PASSKEY_LOGIN_ATTEMPTS.get(host, []) if now - stamp < _PASSKEY_LOGIN_WINDOW_SECONDS]
+    if len(attempts) >= _PASSKEY_LOGIN_MAX_ATTEMPTS:
+        raise HTTPException(status_code=429, detail="Too many passkey login attempts. Try again later.")
+    attempts.append(now)
+    _PASSKEY_LOGIN_ATTEMPTS[host] = attempts
+    return host
 
 
 def require_owner_session(principal: SessionPrincipal | None = Depends(require_gateway_auth)) -> SessionPrincipal:
@@ -446,13 +460,16 @@ async def owner_passkey_registration_verify(payload: PasskeyVerifyRequest) -> di
 
 
 @app.post("/v1/admin/passkeys/authentication/options")
-async def owner_passkey_authentication_options() -> dict:
+async def owner_passkey_authentication_options(request: Request) -> dict:
+    _check_passkey_login_attempt(request)
     return passkey_auth.authentication_options()
 
 
 @app.post("/v1/admin/passkeys/authentication/verify")
-async def owner_passkey_authentication_verify(payload: PasskeyVerifyRequest) -> dict:
+async def owner_passkey_authentication_verify(request: Request, payload: PasskeyVerifyRequest) -> dict:
+    host = _check_passkey_login_attempt(request)
     passkey_auth.verify_authentication(payload.challenge_id, payload.credential)
+    _PASSKEY_LOGIN_ATTEMPTS.pop(host, None)
     return {"accessToken": issue_owner_session(), "tokenType": "Bearer", "expiresIn": 3600, "role": "owner"}
 
 
