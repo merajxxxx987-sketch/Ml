@@ -124,9 +124,6 @@ class AgentGatewayTests(unittest.TestCase):
             self.assertIsNone(app._provider_config("qwen"))
 
 
-if __name__ == "__main__":
-    unittest.main()
-
 
     def test_qwen_endpoint_rejects_invalid_ports_without_crashing(self):
         with patch.dict(os.environ, {
@@ -196,3 +193,7 @@ if __name__ == "__main__":
         self.assertEqual(captured["headers"]["Authorization"], "Bearer server-qwen-key")
         self.assertEqual(captured["body"]["messages"][0], {"role": "system", "content": "trusted Scout system prompt"})
         self.assertEqual(result["text"], "Qwen answer")
+
+
+if __name__ == "__main__":
+    unittest.main()
