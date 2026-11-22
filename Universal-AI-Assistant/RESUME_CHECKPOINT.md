@@ -606,3 +606,14 @@ This section is the authoritative handoff point. If the user opens a new chat/ta
 - PR #1 remains Draft/open/unmerged; main unchanged.
 - Remaining activation requirements: stable HTTPS gateway/RP domain, correct Android Asset Links for the final APK signing cert, private persistent `/data` volume, server-side environment settings, real passkey enrollment on Redmi 13C and a full app-restart login test.
 - AI-to-GitHub autonomous tool calling and owner-approved write/build queue are still **not implemented**. The fixed-repository GitHub bridge can be called by the authenticated app, but the agents' provider gateway still explicitly says tool dispatch is not connected. Next engineering phase: implement a typed GitHub proposal queue with preview + explicit owner approval, then wire a bounded agent tool-call loop; never give agents arbitrary shell, repository, branch or workflow access.
+
+
+## Follow-up passkey hardening — 2026-11-22
+- Hardened WebAuthn Base64URL decoding: reject invalid characters and impossible encoded lengths instead of permissive decoding.
+- Added a SQLite database trigger enforcing the maximum of five owner passkeys even if a future code path forgets the application-level check.
+- Serialized the enrollment count-and-insert sequence with BEGIN IMMEDIATE, preventing concurrent registration requests from exceeding the five-credential cap.
+- Added regression tests for the database-level five-passkey limit and malformed Base64URL values.
+- Commits: b5daf380e10bad96310fa187d5b051ec83989f13 (backend hardening) and ce568a584857d94ccbfbcce2892487d3fdb6c135 (tests).
+- Current combined commit status is empty and the GitHub connector's commit-run lookup only returns PR-triggered runs; it returned no run for the latest push commit. Therefore the new tests and current-head APK are NOT verified. Do not infer success from older CI.
+- Branch comparison currently reports 472 commits ahead and 5 behind main. The feature branch is still isolated; do not merge/rebase automatically.
+- Next: obtain an Actions run/job result for this exact commit; implement a persistent GitHub change-proposal/owner-approval queue before allowing agents to write; then connect a bounded provider tool-call dispatcher and the worker broker.
