@@ -126,3 +126,73 @@ class AgentGatewayTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+    def test_qwen_endpoint_rejects_invalid_ports_without_crashing(self):
+        with patch.dict(os.environ, {
+            "QWEN_API_KEY": "key", "QWEN_MODEL": "qwen-model",
+            "QWEN_BASE_URL": "https://workspace.maas.aliyuncs.com:bad/compatible-mode/v1",
+        }, clear=True):
+            self.assertIsNone(app._provider_config("qwen"))
+
+    def test_gemini_adapter_uses_server_key_and_injected_system_instruction(self):
+        import asyncio
+
+        captured = {}
+        payload = {"candidates": [{"content": {"parts": [{"text": "Gemini answer"}]}, "finishReason": "STOP"}],
+                   "usageMetadata": {"promptTokenCount": 7, "candidatesTokenCount": 4}}
+
+        class FakeResponse:
+            content = __import__("json").dumps(payload).encode()
+            def raise_for_status(self): pass
+            def json(self): return payload
+
+        class FakeClient:
+            async def __aenter__(self): return self
+            async def __aexit__(self, *args): return False
+            async def post(self, url, *, headers, json):
+                captured.update(url=url, headers=headers, body=json)
+                return FakeResponse()
+
+        request = app.AgentRunRequest(taskId="task-g", messages=[app.ChatMessage(role="user", content="hello")])
+        with patch.object(app.httpx, "AsyncClient", return_value=FakeClient()):
+            result = asyncio.run(app._call_provider(
+                {"id": "gemini", "key": "server-gemini-key", "model": "gemini-2.5-flash",
+                 "url": "https://generativelanguage.googleapis.com/v1beta"},
+                "trusted Mira system prompt", request
+            ))
+        self.assertEqual(captured["url"], "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent")
+        self.assertEqual(captured["headers"]["x-goog-api-key"], "server-gemini-key")
+        self.assertEqual(captured["body"]["systemInstruction"]["parts"][0]["text"], "trusted Mira system prompt")
+        self.assertEqual(result["text"], "Gemini answer")
+
+    def test_qwen_adapter_uses_workspace_compatible_endpoint(self):
+        import asyncio
+
+        captured = {}
+        payload = {"choices": [{"message": {"content": "Qwen answer"}, "finish_reason": "stop"}],
+                   "usage": {"prompt_tokens": 6, "completion_tokens": 3}}
+
+        class FakeResponse:
+            content = __import__("json").dumps(payload).encode()
+            def raise_for_status(self): pass
+            def json(self): return payload
+
+        class FakeClient:
+            async def __aenter__(self): return self
+            async def __aexit__(self, *args): return False
+            async def post(self, url, *, headers, json):
+                captured.update(url=url, headers=headers, body=json)
+                return FakeResponse()
+
+        request = app.AgentRunRequest(taskId="task-q", messages=[app.ChatMessage(role="user", content="hello")])
+        with patch.object(app.httpx, "AsyncClient", return_value=FakeClient()):
+            result = asyncio.run(app._call_provider(
+                {"id": "qwen", "key": "server-qwen-key", "model": "qwen-plus",
+                 "url": "https://workspace.ap-southeast-1.maas.aliyuncs.com/compatible-mode/v1"},
+                "trusted Scout system prompt", request
+            ))
+        self.assertEqual(captured["url"], "https://workspace.ap-southeast-1.maas.aliyuncs.com/compatible-mode/v1/chat/completions")
+        self.assertEqual(captured["headers"]["Authorization"], "Bearer server-qwen-key")
+        self.assertEqual(captured["body"]["messages"][0], {"role": "system", "content": "trusted Scout system prompt"})
+        self.assertEqual(result["text"], "Qwen answer")
