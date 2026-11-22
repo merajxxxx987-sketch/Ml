@@ -54,3 +54,6 @@ Do not deploy until:
 - The adapter uses parameterized SQL, a short connection timeout and PostgreSQL transaction-scoped advisory locking for atomic per-client unlock throttling.
 - The gateway image now installs the pinned psycopg 3 binary driver through requirements.
 - IMPORTANT: this is only the first persistence slice. Device-lock keys/challenges, GitHub proposals, worker broker metadata, audit records and artifact metadata still use their own SQLite stores. Do NOT deploy on ephemeral storage until each is migrated and restart-tested. No live database is provisioned or connected by this code change.
+
+- Follow-up implementation: the shared `UAA_DATABASE_URL` PostgreSQL backend now also covers the owner device-lock registry/challenges and the GitHub approval proposal queue. The device-lock adapter uses BYTEA for key/challenge material and a transaction-scoped advisory lock around one-time challenge verification/enrollment. The proposal adapter preserves the explicit approval transaction and stale-base checks. SQLite remains the default for local development.
+- Still NOT migrated: worker broker/job records, audit records, artifact metadata and quarantine file objects. Do not consider the full durability gate passed yet; those stores and object storage still need migration, restart tests and access-control verification.
