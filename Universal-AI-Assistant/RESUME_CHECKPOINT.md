@@ -159,3 +159,4 @@ The user explicitly asked to continue by preparing the app so its AI can use dev
 
 - Added same-branch workflow concurrency groups with cancellation of superseded runs to prevent every rapid commit/PR event from accumulating duplicate queued builds.
 - Remaining audit limitation: scanner and decompiler child processes still need production-enforced per-job disk/CPU/RAM and network-egress limits; the current worker is not a complete sandbox. Do not expose it publicly.
+- Hardened mobile task-history hydration: persisted JSON is validated before rendering, malformed storage no longer crashes the task list or gets silently overwritten on load, and invalid entries are skipped with a warning.
