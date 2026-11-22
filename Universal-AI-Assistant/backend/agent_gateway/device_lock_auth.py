@@ -48,6 +48,33 @@ def _connect():
     db.execute("PRAGMA foreign_keys=ON")
     db.execute("PRAGMA journal_mode=WAL")
     db.execute("PRAGMA busy_timeout=5000")
+    db.executescript(
+        """
+        CREATE TABLE IF NOT EXISTS device_lock_devices (
+            device_id TEXT PRIMARY KEY,
+            public_key_der BLOB NOT NULL,
+            created_at INTEGER NOT NULL,
+            last_used_at INTEGER,
+            revoked_at INTEGER
+        );
+        CREATE TABLE IF NOT EXISTS device_lock_challenges (
+            challenge_id TEXT PRIMARY KEY,
+            device_id TEXT NOT NULL,
+            purpose TEXT NOT NULL CHECK(purpose IN ('register','authenticate')),
+            challenge BLOB NOT NULL,
+            created_at INTEGER NOT NULL,
+            expires_at INTEGER NOT NULL,
+            public_key_der BLOB
+        );
+        CREATE INDEX IF NOT EXISTS device_lock_challenge_expiry
+            ON device_lock_challenges(expires_at);
+        CREATE TABLE IF NOT EXISTS device_lock_attempts (
+            client_key TEXT PRIMARY KEY,
+            window_started INTEGER NOT NULL,
+            attempts INTEGER NOT NULL
+        );
+        """
+    )
     try:
         os.chmod(path, 0o600)
     except OSError:
