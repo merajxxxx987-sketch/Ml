@@ -174,6 +174,12 @@ class AgentGatewayTests(unittest.TestCase):
         failed_events = [event["eventType"] for event in tool_audit.list_events(task_id="cancel-task")]
         self.assertIn("tool.cancel_failed", failed_events)
 
+        duplicate_cancel = self.client.post(
+            f"/v1/admin/tools/jobs/{job}/cancel",
+            headers={"Authorization": "Bearer " + owner_token},
+        )
+        self.assertEqual(duplicate_cancel.status_code, 409)
+
         completed_job = "22345678-1234-1234-1234-123456789012"
         tool_audit.record_event("cancel-task", "atlas", "tool.requested",
                                 operation="apk.inspect", job_id=completed_job, status="requested")

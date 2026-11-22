@@ -80,6 +80,7 @@ def record_event(task_id: str, agent_id: str, event_type: str, *, operation: str
             )""")
             db.execute("CREATE INDEX IF NOT EXISTS uaa_tool_audit_task_time ON uaa_tool_audit(task_id,created_at)")
             if normalized_job is not None:
+                db.execute("SELECT pg_advisory_xact_lock(hashtext(%s))", ("uaa-tool-cancel:" + normalized_job,))
                 latest = db.execute("SELECT MAX(created_at) FROM uaa_tool_audit WHERE job_id=%s",
                                     (normalized_job,)).fetchone()[0]
                 if latest is not None:
