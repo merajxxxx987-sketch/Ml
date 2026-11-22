@@ -106,11 +106,11 @@ def run_job(request: JobRequest) -> dict:
     if source.stat().st_size > MAX_APK_BYTES:
         raise HTTPException(status_code=413, detail="APK exceeds configured size limit")
     if request.operation == "apk.inspect":
-        return inspect_apk(source, request.job_id)
+        return inspect_apk(source, request.job_id, request.operation)
     return run_apk_tool(source, request)
 
 
-def inspect_apk(source: Path, job_id: uuid.UUID) -> dict:
+def inspect_apk(source: Path, job_id: uuid.UUID, operation: str) -> dict:
     try:
         with zipfile.ZipFile(source) as archive:
             entries = archive.infolist()
@@ -123,8 +123,8 @@ def inspect_apk(source: Path, job_id: uuid.UUID) -> dict:
                 for chunk in iter(lambda: stream.read(1024 * 1024), b""):
                     digest.update(chunk)
             return {
-                "job_id": str(request.job_id),
-                "operation": request.operation,
+                "job_id": str(job_id),
+                "operation": operation,
                 "status": "completed",
                 "artifact": {
                     "name": source.name,
