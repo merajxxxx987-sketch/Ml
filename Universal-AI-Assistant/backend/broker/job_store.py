@@ -18,9 +18,9 @@ from pathlib import Path
 from typing import Any, Iterator, Literal
 
 try:
-    from .audit_log import AuditLog
+    from .audit_log import AuditLog, _PostgresConnection, _postgres_url, psycopg, dict_row
 except ImportError:  # Support direct imports in the broker's standalone test runner.
-    from audit_log import AuditLog
+    from audit_log import AuditLog, _PostgresConnection, _postgres_url, psycopg, dict_row
 
 Operation = Literal[
     "apk.inspect", "apk.decompile", "apk.decode_resources",
@@ -94,7 +94,7 @@ class JobStore:
             raise ValueError("max_attempts must be positive")
         self.database = str(database)
         self.max_attempts = max_attempts
-        if self.database != ":memory:":
+        if not _postgres_url() and self.database != ":memory:":
             Path(self.database).parent.mkdir(parents=True, exist_ok=True)
         with self._connect() as db:
             db.execute("""
@@ -122,11 +122,21 @@ class JobStore:
             AuditLog.ensure_schema(db)
 
     @contextmanager
-    def _connect(self) -> Iterator[sqlite3.Connection]:
-        db = sqlite3.connect(self.database, timeout=10, isolation_level="IMMEDIATE")
-        db.row_factory = sqlite3.Row
+    def _connect(self):
+        url = _postgres_url()
+        if url:
+            if psycopg is None:
+                raise RuntimeError("psycopg is required when UAA_DATABASE_URL is configured")
+            raw = psycopg.connect(url, row_factory=dict_row, connect_timeout=5)
+            db = _PostgresConnection(raw)
+            # Serialize claim/requeue/idempotency transitions across worker processes.
+            db.execute("SELECT pg_advisory_xact_lock(hashtext('uaa-job-store'))")
+        else:
+            raw = sqlite3.connect(self.database, timeout=10, isolation_level="IMMEDIATE")
+            raw.row_factory = sqlite3.Row
+            raw.execute("PRAGMA foreign_keys = ON")
+            db = raw
         try:
-            db.execute("PRAGMA foreign_keys = ON")
             yield db
             db.commit()
         except Exception:
