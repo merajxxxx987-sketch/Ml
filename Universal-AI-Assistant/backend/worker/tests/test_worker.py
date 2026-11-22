@@ -17,18 +17,20 @@ class WorkerSafetyTests(unittest.TestCase):
             resolve_job_input(uuid.uuid4(), "../../etc/passwd")
 
     def test_rejects_non_apk(self):
-        job_id = uuid.uuid4()
-        root = WORKSPACE_ROOT / str(job_id)
-        root.mkdir(parents=True, exist_ok=True)
-        file_path = root / "source.txt"
-        file_path.write_text("not an apk")
-        try:
-            with self.assertRaises(HTTPException) as error:
-                run_job(JobRequest(job_id=job_id, operation="apk.inspect", input_path="source.txt"))
-            self.assertEqual(error.exception.status_code, 415)
-        finally:
-            file_path.unlink(missing_ok=True)
-            root.rmdir()
+        with tempfile.TemporaryDirectory() as temp:
+            job_id = uuid.uuid4()
+            root = Path(temp) / str(job_id)
+            root.mkdir(parents=True)
+            file_path = root / "source.txt"
+            file_path.write_text("not an apk")
+            try:
+                with patch("app.WORKSPACE_ROOT", Path(temp)):
+                    with self.assertRaises(HTTPException) as error:
+                        run_job(JobRequest(job_id=job_id, operation="apk.inspect", input_path="source.txt"))
+                self.assertEqual(error.exception.status_code, 415)
+            finally:
+                file_path.unlink(missing_ok=True)
+                root.rmdir()
 
     def test_inspects_apk_archive_without_executing_it(self):
         with tempfile.TemporaryDirectory() as temp:
@@ -44,6 +46,19 @@ class WorkerSafetyTests(unittest.TestCase):
             self.assertEqual(result["status"], "completed")
             self.assertTrue(result["apk"]["has_android_manifest"])
             self.assertEqual(result["apk"]["entry_count"], 2)
+
+    def test_rejects_symlink_input(self):
+        with tempfile.TemporaryDirectory() as temp:
+            job_id = uuid.uuid4()
+            root = Path(temp) / str(job_id)
+            root.mkdir()
+            outside = Path(temp) / "outside.apk"
+            outside.write_bytes(b"not a real apk")
+            link = root / "input.apk"
+            link.symlink_to(outside)
+            with patch("app.WORKSPACE_ROOT", Path(temp)):
+                with self.assertRaises(HTTPException):
+                    resolve_job_input(job_id, "input.apk")
 
     def test_probe_is_a_real_executable_lookup(self):
         with patch("app.shutil.which", return_value=None):
