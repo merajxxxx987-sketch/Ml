@@ -13,7 +13,7 @@ Cost protection: `UAA_FREE_ONLY` defaults to `true`. In this mode the gateway on
 
 ## Required server environment
 
-Copy `.env.example` into the hosting provider's secret/environment settings. Generate `UAA_GATEWAY_TOKEN` with at least 32 random characters. Add one or more provider keys and matching model names. For Qwen, use a workspace-specific HTTPS endpoint and an API key from the same region.
+Copy `.env.example` into the hosting provider's secret/environment settings. Configure `UAA_SESSION_SIGNING_SECRET` with at least 32 random characters, plus the exact issuer and audience shared with the trusted identity service. The issuer must create short-lived HS256 JWTs containing `sub`, `workspace_id`, `jti`, `iat`, and `exp`; maximum lifetime is one hour. The gateway validates signature, issuer, audience, time claims, subject, workspace and role before accepting requests. Keep `UAA_ALLOW_LEGACY_GATEWAY_TOKEN=false`; the old shared token is supported only when explicitly enabled for isolated local development. Add one or more provider keys and matching model names. For Qwen, use a workspace-specific HTTPS endpoint and an API key from the same region.
 
 Never commit actual keys, place them in `app.json`, Expo public variables, Android resources, or send them through chat.
 
@@ -23,7 +23,7 @@ Never commit actual keys, place them in `app.json`, Expo public variables, Andro
 - `GET /v1/agents`: authenticated agent directory and boolean provider-configuration status.
 - `POST /v1/agents/{agent_id}/run`: authenticated provider execution.
 
-All `/v1/*` endpoints require `Authorization: Bearer <UAA_GATEWAY_TOKEN>`. This shared-token mode is for a private development gateway only. Before connecting the public mobile app, replace it with signed per-user sessions, owner identity, workspace ACLs, rate limits, usage budgets and audit records. Do not embed this shared token in the APK.
+All `/v1/*` endpoints require `Authorization: Bearer <signed-session-JWT>`. Production defaults to short-lived signed user sessions; no login/issuer is included yet, so an external trusted identity issuer must mint these tokens. The verified principal contains a user subject, workspace ID, role and session ID. This validates identity claims but does not yet implement workspace data ACLs, owner-only administration, rate limits, usage budgets or request audit middleware. Do not embed signing secrets or shared gateway tokens in the APK.
 
 ## Local run
 
