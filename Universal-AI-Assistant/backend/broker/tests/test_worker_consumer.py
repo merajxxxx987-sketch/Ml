@@ -111,6 +111,43 @@ class WorkerConsumerTests(unittest.TestCase):
             with self.subTest(url=url), self.assertRaises(ConsumerError):
                 _validate_worker_endpoint(url, "x" * 32)
 
+    def test_specialist_operations_route_to_their_own_private_worker(self):
+        data = b"apk"
+        job = self.make_job(data)
+        with tempfile.TemporaryDirectory() as temp:
+            consumer = DurableWorkerConsumer(
+                jobs=FakeJobs(job), artifacts=FakeArtifacts(data),
+                worker_url="https://general.internal", worker_token="g" * 32,
+                reverse_worker_url="https://reverse.internal", reverse_worker_token="r" * 32,
+                source_worker_url="https://security.internal", source_worker_token="s" * 32,
+                workspace_root=temp, worker_id="consumer-test", heartbeat_interval=1,
+            )
+            self.assertEqual(
+                consumer._worker_endpoint_for_operation("apk.inspect"),
+                ("https://general.internal", "g" * 32),
+            )
+            self.assertEqual(
+                consumer._worker_endpoint_for_operation("apk.decompile"),
+                ("https://reverse.internal", "r" * 32),
+            )
+            self.assertEqual(
+                consumer._worker_endpoint_for_operation("source.semgrep"),
+                ("https://security.internal", "s" * 32),
+            )
+
+    def test_missing_specialist_worker_fails_closed(self):
+        data = b"apk"
+        with tempfile.TemporaryDirectory() as temp:
+            consumer = DurableWorkerConsumer(
+                jobs=FakeJobs(self.make_job(data)), artifacts=FakeArtifacts(data),
+                worker_url="https://general.internal", worker_token="g" * 32,
+                workspace_root=temp, worker_id="consumer-test", heartbeat_interval=1,
+            )
+            with self.assertRaises(ConsumerError):
+                consumer._worker_endpoint_for_operation("apk.decompile")
+            with self.assertRaises(ConsumerError):
+                consumer._worker_endpoint_for_operation("source.semgrep")
+
     def test_workspace_rejects_symlink_root_and_parent(self):
         with tempfile.TemporaryDirectory() as temp:
             base = Path(temp)
@@ -207,6 +244,7 @@ class WorkerConsumerTests(unittest.TestCase):
             consumer = DurableWorkerConsumer(
                 jobs=jobs, artifacts=artifacts, worker_url="https://worker.internal",
                 worker_token="x" * 32, workspace_root=temp, worker_id="consumer-test",
+                source_worker_url="https://security.internal", source_worker_token="s" * 32,
                 heartbeat_interval=1,
             )
             observed = {}
