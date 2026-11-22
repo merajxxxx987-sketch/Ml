@@ -45,11 +45,11 @@ The Android image sets `JAVA_HOME` explicitly and runs SDK manager with an expli
 - `GET /v1/tools/probe`: requires `Authorization: Bearer <WORKER_TOKEN>`.
 - `POST /v1/jobs`: requires the same token. APK operations accept a workspace-relative APK file. Security scan operations accept a workspace-relative source directory and are limited to 5,000 files / 1 GiB per scan. `source.semgrep` returns rule/path/line/severity metadata; `secrets.gitleaks` runs with full redaction and never returns secret values; `filesystem.trivy` returns vulnerability/misconfiguration/secret/license counts and bounded finding metadata. All scans have a 300-second timeout and a 32 MiB report cap.
 
-The trusted gateway must create `/workspaces/<job UUID>/` and place the uploaded file there before submitting the typed request. The worker rejects path traversal and symlink escapes. No shell string or arbitrary command is accepted.
+The trusted gateway must create `/workspaces/<job UUID>/` and place the uploaded file there before submitting the typed request. The worker rejects path traversal and symlink escapes. No shell string or arbitrary command is accepted. Each scanner/decompiler child process runs in its own process group with Linux `RLIMIT_CPU`, `RLIMIT_AS`, `RLIMIT_FSIZE`, `RLIMIT_NOFILE` and `RLIMIT_NPROC` limits; defaults are 300 CPU seconds, 4 GiB address space per process, 256 MiB per output file, 256 open descriptors and 64 processes per user. Operators can tune `MAX_PROCESS_MEMORY_BYTES` and `MAX_PROCESS_FILE_BYTES`. `POST /v1/jobs/<job UUID>/cancel` with the worker bearer token terminates the active process group and reports cancellation to the running request.
 
 ## Current limitations
-- No upload, account authentication, job broker, cancellation, event streaming, artifact store or mobile app connection yet.
-- The worker process is not itself a complete per-job isolation boundary. Never run untrusted APKs or source trees through a publicly reachable persistent worker. The gateway must launch disposable, resource-limited workers with network egress restrictions.
+- No upload, account authentication, broker-to-worker cancellation relay, event streaming, artifact store or mobile app connection yet.
+- These RLIMITs are per-process guardrails, not aggregate per-job cgroup quotas. They do not provide a total workspace disk quota or block network egress. The worker process is not itself a complete per-job isolation boundary. Never run untrusted APKs or source trees through a publicly reachable persistent worker. The gateway must launch disposable per-job containers/VMs with aggregate CPU/RAM/PID/disk quotas, read-only base filesystems, restricted mounts and network egress disabled.
 - APK inspection reads archive metadata only; it does not decompile, execute or install an APK.
 
 
