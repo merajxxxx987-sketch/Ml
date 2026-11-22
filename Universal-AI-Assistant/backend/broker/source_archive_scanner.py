@@ -226,6 +226,7 @@ class SourceArchiveScannerBackend:
                 "scanners": {
                     operation: {
                         "tool": report.get("tool"),
+                        "toolVersion": report.get("tool_version"),
                         "summary": report.get("summary"),
                         "scannedFileCount": report.get("scanned_file_count"),
                         "scannedBytes": report.get("scanned_bytes"),
@@ -233,13 +234,20 @@ class SourceArchiveScannerBackend:
                     for operation, report in reports.items()
                 },
             }
+            versions = [
+                reports[operation].get("tool_version")
+                for operation in ("source.semgrep", "secrets.gitleaks", "filesystem.trivy")
+            ]
+            if any(not isinstance(version, str) or not version.strip() or len(version) > 100
+                   for version in versions):
+                raise SourceArchiveScanError("one or more scanner versions could not be attested")
             decision = self.verdict_policy(policy_input)
-            if decision not in {"approved", "rejected"}:
+            if not isinstance(decision, str) or decision not in {"approved", "rejected"}:
                 raise SourceArchiveScanError("trusted source policy returned an invalid decision")
             return ScannerVerdict(
                 result=decision, scanned_sha256=measured,
                 engine_id="semgrep+gitleaks+trivy",
-                engine_version="private-worker-typed-api-v1",
+                engine_version=";".join(versions),
             )
         finally:
             if job_root is not None:
