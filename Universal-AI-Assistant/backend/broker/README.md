@@ -59,3 +59,14 @@ Keep the app gateway disabled until identity and authorization are configured. R
 - Fake-transport tests cover endpoint order, authentication header, response attestation, HTTPS/host restrictions, upload bounds, digest binding and fail-closed report handling. No live MobSF endpoint or API key is configured in this repository.
 - Compose currently exposes MobSF only on an internal Docker network and does not configure TLS. Before runtime connection, deploy an internal TLS endpoint/proxy with a certificate trusted by the broker, add the broker to the private scanner network, and supply the API key through a server-side secret manager. Do not weaken TLS verification or put the key in the app.
 - The client intentionally does not blindly retry POST requests: an upload/scan request may have reached MobSF even if the response was lost. The broker adapter revokes the one-use artifact lease on failure so the job can be retried safely; operators should monitor and periodically clean orphaned MobSF scan records.
+
+### MobSF server configuration
+The trusted backend composition factory is `mobsf_config.py`:
+- `MOBSF_BASE_URL`: internal HTTPS URL, for example `https://mobsf.internal`.
+- `MOBSF_API_KEY`: MobSF API key injected from the backend secret manager; never commit it or pass it to the app.
+- `MOBSF_ALLOWED_HOSTS`: comma-separated exact DNS hostnames; wildcards and URL syntax are rejected.
+- `MOBSF_ENGINE_VERSION`: operator-pinned MobSF image/build version recorded in scan attestations.
+- Optional limits: `MOBSF_MAX_UPLOAD_BYTES` (default 256 MiB), `MOBSF_MAX_RESPONSE_BYTES` (default 8 MiB), `MOBSF_TIMEOUT_SECONDS` (default 30), and `MOBSF_SCAN_TIMEOUT_SECONDS` (default 300).
+- Call `build_artifact_scanner(store, verdict_policy=...)` only from trusted backend startup code. The policy must be reviewed and explicitly supplied by the operator. Missing settings, non-HTTPS endpoints, wildcard hosts or invalid limits fail closed.
+- The MobSF API scan request includes the returned scan hash, APK scan type, sanitized file name and `re_scan=0`; the JSON report is fetched only after the scan request succeeds.
+- CI run `44992874796` broker-tests passed **86/86 tests** on the PR merge ref, including all MobSF client/config/backend regression tests. This is fake-transport and local-store integration coverage, not a live MobSF service scan.
