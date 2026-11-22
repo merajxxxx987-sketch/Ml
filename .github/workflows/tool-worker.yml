@@ -1,6 +1,7 @@
 name: Tool worker checks
 
 on:
+  workflow_dispatch:
   pull_request:
     paths:
       - "Universal-AI-Assistant/backend/worker/**"
