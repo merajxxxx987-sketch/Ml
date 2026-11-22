@@ -188,3 +188,12 @@
 ## APK scanner API configuration documentation — 2026-11-22
 - Documented the owner-only APK scan route and the required operator-installed MOBSF_VERDICT_POLICY module:function setting. No built-in score threshold or implicit approval policy exists; missing configuration remains fail-closed.
 - Gateway .env.example now shows the optional policy setting without credentials or a fabricated policy.
+
+
+## Current turn final verification — 2026-11-22
+- Static review caught and fixed a missing `ArtifactJobRequest` Pydantic declaration referenced by the newly added broker-job endpoint; without it the gateway module would fail at import time.
+- Static review also corrected the dotted-module policy validation regex and fixed the test's temporary ModuleType fixture.
+- Confirmed `job.heartbeat` is in the audit allowlist, and `renew_lease` validates an unexpired active lease before extending it with the same token and a hash-chained heartbeat event.
+- Scanner API accepts only APK artifacts and requires an operator-installed trusted Python policy callable plus MobSF HTTPS settings. It does not auto-approve on a numeric score; source archives are not covered by this endpoint.
+- Latest CI runs 45036430573 (Agent Core) and 45036430584 (Tool Worker) again failed with `steps=null` for all jobs; no runner executed the test suites. Changes remain CI-unverified and not deployed.
+- Current approximate overall progress: 50%. Next major implementation: durable worker consumer with safe artifact staging, lease heartbeat integration, cancellation relay and result callback; then scanner path for source archives and mobile Admin controls.
