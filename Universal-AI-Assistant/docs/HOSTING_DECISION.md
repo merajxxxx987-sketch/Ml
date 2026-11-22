@@ -46,3 +46,11 @@ Do not deploy until:
 3. Artifact object storage is private, checksum-bound and quarantine-first.
 4. Worker execution has an independent authentication boundary and resource/egress isolation.
 5. Spend limits are configured and all paid-provider fallbacks remain disabled.
+
+
+## Implemented in the gateway (partial migration)
+- The owner session registry and owner-unlock attempt throttle now support a managed PostgreSQL database when `UAA_DATABASE_URL` is set. SQLite remains the local-development fallback.
+- PostgreSQL tables are created idempotently by the session-store adapter: `uaa_owner_sessions` and `uaa_unlock_attempts`. Session IDs, issue/expiry checks, revocation and per-client throttling are preserved.
+- The adapter uses parameterized SQL, a short connection timeout and PostgreSQL transaction-scoped advisory locking for atomic per-client unlock throttling.
+- The gateway image now installs the pinned psycopg 3 binary driver through requirements.
+- IMPORTANT: this is only the first persistence slice. Device-lock keys/challenges, GitHub proposals, worker broker metadata, audit records and artifact metadata still use their own SQLite stores. Do NOT deploy on ephemeral storage until each is migrated and restart-tested. No live database is provisioned or connected by this code change.
