@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { fetchAgentDirectory, fetchProviderRateLimits, runRemoteAgent, unlockOwner, createGitHubChangeProposal, listGitHubChangeProposals, approveGitHubChangeProposal, createDeviceLockRegistrationChallenge, verifyDeviceLockRegistration, createDeviceLockAuthenticationChallenge, authenticateOwnerWithDeviceLock, revokeOwnerSession, fetchWorkerToolProbe, uploadQuarantinedArtifact, scanQuarantinedArtifact, createArtifactJob, fetchBrokerArtifactJob, cancelBrokerArtifactJob } from "../src/gateway-client.ts";
+import { fetchAgentDirectory, fetchProviderRateLimits, runRemoteAgent, unlockOwner, createGitHubChangeProposal, listGitHubChangeProposals, approveGitHubChangeProposal, createDeviceLockRegistrationChallenge, verifyDeviceLockRegistration, createDeviceLockAuthenticationChallenge, authenticateOwnerWithDeviceLock, revokeOwnerSession, fetchWorkerToolProbe, uploadQuarantinedArtifact, scanQuarantinedArtifact, createArtifactJob, fetchBrokerArtifactJob, cancelBrokerArtifactJob, fetchOwnedArtifacts, fetchBrokerJobs } from "../src/gateway-client.ts";
 
 const session = { baseUrl: "https://gateway.example.test", accessToken: "signed-user-session-token-123456" };
 
@@ -306,3 +306,25 @@ test("artifact client rejects mismatched file extensions and malformed job IDs b
   await assert.rejects(() => fetchBrokerArtifactJob(session,"bad-id"), /Job identifier is invalid/);
 });
 
+
+test("artifact and broker history are owner-session scoped and bounded", async () => {
+  const originalFetch = globalThis.fetch;
+  const calls = [];
+  globalThis.fetch = async (url, init) => {
+    calls.push({url:String(url),init});
+    const payload = String(url).includes("/artifacts?")
+      ? {artifacts:[]} : {jobs:[]};
+    return new Response(JSON.stringify(payload), {status:200,headers:{"Content-Type":"application/json"}});
+  };
+  try {
+    assert.deepEqual((await fetchOwnedArtifacts(session,25)).artifacts,[]);
+    assert.deepEqual((await fetchBrokerJobs(session,10)).jobs,[]);
+    assert.equal(calls[0].url,"https://gateway.example.test/v1/admin/artifacts?limit=25");
+    assert.equal(calls[1].url,"https://gateway.example.test/v1/admin/jobs?limit=10");
+    assert.equal(calls[0].init.headers.Authorization,"Bearer "+session.accessToken);
+    assert.throws(()=>fetchOwnedArtifacts(session,101),/limit is invalid/);
+    assert.throws(()=>fetchBrokerJobs(session,0),/limit is invalid/);
+  } finally {
+    globalThis.fetch=originalFetch;
+  }
+});
