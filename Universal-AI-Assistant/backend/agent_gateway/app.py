@@ -275,11 +275,40 @@ def _system_prompt(item: dict, artifact=None) -> str:
     return "\n".join(lines)
 
 
-async def _run_agent(agent_id: str, request: AgentRunRequest) -> dict:
+def _agent_tool_wait_seconds() -> int:
+    try:
+        configured = int(os.getenv("UAA_AGENT_TOOL_WAIT_SECONDS", "15"))
+    except ValueError:
+        configured = 15
+    return min(max(configured, 0), 900)
+
+
+async def _run_agent(
+    agent_id: str, request: AgentRunRequest, principal: SessionPrincipal | None = None
+) -> dict:
     item = PLAYBOOK_BY_ID.get(agent_id)
     if item is None:
         raise HTTPException(status_code=404, detail="Unknown agent.")
-    prompt = _system_prompt(item)
+    approved_artifact = None
+    if request.artifact_id:
+        if principal is None:
+            raise HTTPException(status_code=401, detail="A signed owner session is required to attach an artifact.")
+        try:
+            artifact_uuid = str(uuid.UUID(request.artifact_id))
+        except (ValueError, TypeError, AttributeError) as error:
+            raise HTTPException(status_code=422, detail="Artifact identifier is invalid.") from error
+        try:
+            approved_artifact = await asyncio.to_thread(
+                _artifact_store().get_metadata,
+                artifact_id=artifact_uuid,
+                actor_id=principal.subject,
+                workspace_id=principal.workspace_id,
+            )
+        except ArtifactNotFound as error:
+            raise HTTPException(status_code=404, detail="Attached artifact was not found.") from error
+        if approved_artifact.status != "approved":
+            raise HTTPException(status_code=409, detail="Only scanner-approved artifacts can be used by agents.")
+    prompt = _system_prompt(item, approved_artifact)
     tool_audit.record_event(request.task_id, agent_id, "task.started", status="running")
     last_error: Exception | None = None
     rate_limits: list[dict] = []
@@ -294,36 +323,74 @@ async def _run_agent(agent_id: str, request: AgentRunRequest) -> dict:
                 })
                 return await _call_provider(config, prompt, model_request)
 
-            async def execute_tool(operation: str, input_path: str) -> dict:
-                job_id = str(uuid.uuid4())
-                tool_audit.record_event(request.task_id, agent_id, "tool.requested",
-                                        operation=operation, job_id=job_id, status="requested",
-                                        metadata={"provider": provider})
+            async def execute_tool(operation: str, call_index: int) -> dict:
+                if principal is None or approved_artifact is None:
+                    return {"status": "rejected", "summary": "No signed owner session and approved artifact are attached."}
+                if operation not in item.get("allowedOperations", []):
+                    return {"status": "rejected", "summary": "This agent is not authorized for that operation."}
+                expected_kind = "apk" if operation in {"apk.inspect", "apk.decompile", "apk.decode_resources"} else "source_archive"
+                if approved_artifact.kind != expected_kind:
+                    return {"status": "rejected", "summary": "The selected artifact type does not support this operation."}
+                idempotency_key = "agent-" + hashlib.sha256(
+                    (request.task_id + "|" + agent_id + "|" + str(call_index) + "|" +
+                     operation + "|" + approved_artifact.artifact_id).encode("utf-8")
+                ).hexdigest()
+                jobs = _job_store()
                 try:
-                    result = await tool_dispatcher.dispatch(
-                        PLAYBOOK_BY_ID, agent_id, operation, job_id, input_path
+                    job = await asyncio.to_thread(
+                        jobs.create_job,
+                        actor_id=principal.subject,
+                        workspace_id=principal.workspace_id,
+                        operation=operation,
+                        artifact_id=approved_artifact.artifact_id,
+                        input_sha256=approved_artifact.sha256,
+                        idempotency_key=idempotency_key,
                     )
-                    status = str(result.get("status", "unknown"))[:32]
-                    tool_audit.record_event(request.task_id, agent_id, "tool.completed",
-                                            operation=operation, job_id=job_id, status=status,
-                                            metadata={"provider": provider})
-                    return {
-                        "job_id": job_id,
-                        "status": status,
-                        "summary": (result.get("result") or {}).get("summary", (result.get("result") or {}).get("message", "Typed worker job finished.")),
-                    }
-                except tool_dispatcher.ToolDispatchError as error:
-                    failure_status = ("cancelled" if error.status_code == 409 else
-                                       "unavailable" if error.status_code >= 500 else "rejected")
-                    event_type = "tool.cancelled" if failure_status == "cancelled" else "tool.failed"
-                    tool_audit.record_event(request.task_id, agent_id, event_type,
-                                            operation=operation, job_id=job_id, status=failure_status,
-                                            metadata={"provider": provider, "errorCode": str(error.status_code)})
-                    return {
-                        "job_id": job_id,
-                        "status": failure_status,
-                        "message": error.public_message,
-                    }
+                    tool_audit.record_event(
+                        request.task_id, agent_id, "tool.requested",
+                        operation=operation, job_id=job.job_id, status=job.status,
+                        metadata={"provider": provider},
+                    )
+                    deadline = time.monotonic() + _agent_tool_wait_seconds()
+                    current = job
+                    while current.status in {"queued", "leased", "running"} and time.monotonic() < deadline:
+                        await asyncio.sleep(1)
+                        current = await asyncio.to_thread(
+                            jobs.get_job, job_id=job.job_id, actor_id=principal.subject
+                        )
+                        if current.workspace_id != principal.workspace_id:
+                            raise BrokerUnauthorized("job belongs to another workspace")
+                    status = current.status
+                    if status == "succeeded":
+                        summary = json.dumps(current.result or {}, ensure_ascii=False, separators=(",", ":"))[:4000]
+                        tool_audit.record_event(
+                            request.task_id, agent_id, "tool.completed",
+                            operation=operation, job_id=job.job_id, status="completed",
+                            metadata={"provider": provider},
+                        )
+                    elif status == "failed":
+                        summary = "Broker job failed: " + str(current.error_code or "worker_failed")[:100]
+                        tool_audit.record_event(
+                            request.task_id, agent_id, "tool.failed",
+                            operation=operation, job_id=job.job_id, status="failed",
+                            metadata={"provider": provider, "errorCode": str(current.error_code or "worker_failed")},
+                        )
+                    elif status == "cancelled":
+                        summary = "Broker job was cancelled."
+                        tool_audit.record_event(
+                            request.task_id, agent_id, "tool.cancelled",
+                            operation=operation, job_id=job.job_id, status="cancelled",
+                            metadata={"provider": provider},
+                        )
+                    else:
+                        summary = "Broker job is still " + status + "; the owner can monitor or cancel it in Admin."
+                    return {"job_id": job.job_id, "status": status, "summary": summary}
+                except (BrokerError, ArtifactError, ArtifactNotFound, ValueError) as error:
+                    tool_audit.record_event(
+                        request.task_id, agent_id, "tool.failed", operation=operation,
+                        status="rejected", metadata={"provider": provider, "errorCode": type(error).__name__},
+                    )
+                    return {"status": "rejected", "summary": "Trusted broker rejected the artifact job."}
 
             initial_messages = [{"role": message.role, "content": message.content} for message in request.messages]
             result = await run_tool_loop(
