@@ -7,7 +7,9 @@ Standalone Android-first assistant with nine coordinated specialist agents. This
 - AI Coding: Atlas (Admin/Lead), Pixel, Forge, Sentinel, Skeptic
 
 ## Implemented foundation
-- Expo / React Native workspace with Home, Team, Tasks and Admin sections.
+- Expo / React Native workspace with Home, Team, Tasks, Admin and a Developer Tool Library screen.
+- Curated tool catalog for JADX, APKTool, Android SDK/Gradle, ADB/Logcat, MobSF, Semgrep, Gitleaks, Trivy, Git, Python, Node.js, JDK and Maestro; catalog entries are not proof of installation or execution.
+- Tool execution architecture documented for isolated backend workers; no arbitrary LLM-generated shell commands are permitted.
 - Nine-agent directory and the preserved legacy command-name registry.
 - `Admin/` urgent-priority parser with Atlas-first routing; it is not authentication or permission.
 - AsyncStorage-backed local task queue. Urgent Admin tasks are listed ahead of normal tasks.
