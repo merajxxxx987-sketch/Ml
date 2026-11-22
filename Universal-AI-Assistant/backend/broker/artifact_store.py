@@ -300,6 +300,8 @@ class ArtifactStore:
 
     def begin_scan(self, *, artifact_id: str, scan_job_id: str,
                    lease_seconds: int = 300) -> ScanLease:
+        if not isinstance(artifact_id, str) or not artifact_id.strip() or len(artifact_id) > 256:
+            raise ValueError("valid artifact ID is required")
         if not isinstance(scan_job_id, str) or not scan_job_id.strip() or len(scan_job_id) > 256:
             raise ValueError("trusted scanner job ID is required")
         if not 10 <= lease_seconds <= 1800:
@@ -334,7 +336,13 @@ class ArtifactStore:
 
     def finish_scan(self, *, artifact_id: str, scan_job_id: str, token: str,
                     scanned_sha256: str, result: ScanResult) -> Artifact:
-        if result not in {"approved", "rejected"}:
+        if not isinstance(artifact_id, str) or not artifact_id.strip() or len(artifact_id) > 256:
+            raise ValueError("valid artifact ID is required")
+        if not isinstance(scan_job_id, str) or not scan_job_id.strip() or len(scan_job_id) > 256:
+            raise ValueError("trusted scanner job ID is required")
+        if not isinstance(token, str) or len(token) < 16 or len(token) > 256:
+            raise ValueError("invalid scanner lease token")
+        if not isinstance(result, str) or result not in {"approved", "rejected"}:
             raise ValueError("invalid scanner result")
         if not isinstance(scanned_sha256, str) or not re.fullmatch(r"[0-9a-f]{64}", scanned_sha256):
             raise ValueError("scanner must return the exact SHA-256 digest")
