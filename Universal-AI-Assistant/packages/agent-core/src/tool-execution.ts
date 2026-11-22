@@ -49,9 +49,21 @@ export interface ToolDispatchPolicy {
  * workspace, artifact ownership, digest and approval checks server-side.
  */
 export function validateToolRequest(request: ToolRequest): ToolDispatchPolicy {
-  if (!request || !request.requestId?.trim() || !request.artifactId?.trim() ||
-      !request.workspaceId?.trim()) return { allowed: false, reason: "Missing request, artifact or workspace identity." };
-  if (!/^[a-f0-9]{64}$/i.test(request.expectedSha256)) return { allowed: false, reason: "A SHA-256 digest is required." };
+  if (!request || typeof request !== "object") {
+    return { allowed: false, reason: "A valid tool request is required." };
+  }
+  if (typeof request.requestId !== "string" || !request.requestId.trim() ||
+      typeof request.artifactId !== "string" || !request.artifactId.trim() ||
+      typeof request.workspaceId !== "string" || !request.workspaceId.trim()) {
+    return { allowed: false, reason: "Missing request, artifact or workspace identity." };
+  }
+  if (typeof request.expectedSha256 !== "string" ||
+      !/^[a-f0-9]{64}$/i.test(request.expectedSha256)) {
+    return { allowed: false, reason: "A SHA-256 digest is required." };
+  }
+  if (!["not-required", "required", "granted", "denied"].includes(request.approval)) {
+    return { allowed: false, reason: "Approval state is invalid." };
+  }
   const capability = TOOL_CAPABILITIES.find(item => item.operation === request.operation);
   if (!capability) return { allowed: false, reason: "Operation is not in the tool allowlist." };
   if (!capability.agents.includes(request.requestedBy)) return { allowed: false, reason: "This agent is not allowed to request the operation." };
