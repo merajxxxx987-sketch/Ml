@@ -95,6 +95,15 @@ class GitHubProposalTests(unittest.IsolatedAsyncioTestCase):
             )
         self.assertEqual(raised.exception.status_code, 400)
 
+    async def test_proposal_size_is_limited_to_complete_mobile_preview(self):
+        with self.assertRaises(HTTPException) as raised:
+            await github_proposals.create(
+                "Universal-AI-Assistant/apps/mobile/large.ts",
+                "x" * 64001,
+                "test: large proposal",
+            )
+        self.assertEqual(raised.exception.status_code, 413)
+
     async def test_proposal_path_cannot_escape_project_root(self):
         with self.assertRaises(HTTPException) as raised:
             await github_proposals.create("../../README.md", "safe", "test: escape")
