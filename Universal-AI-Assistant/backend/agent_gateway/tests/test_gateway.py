@@ -92,7 +92,7 @@ class AgentGatewayTests(unittest.TestCase):
             self.assertIn("Never invent sources", prompt)
             self.assertEqual(request.messages[0].content, "Say hello")
             return {
-                "provider": "gemini", "model": "test-model", "text": "Hello from test",
+                "provider": "gemini", "model": "test-model", "text": json.dumps({"type": "final", "text": "Hello from test"}),
                 "finishReason": "stop", "usage": {"inputTokens": 5, "outputTokens": 3}
             }
 
@@ -114,7 +114,7 @@ class AgentGatewayTests(unittest.TestCase):
             if config["id"] == "gemini":
                 raise httpx.ConnectTimeout("temporary timeout")
             return {
-                "provider": config["id"], "model": config["model"], "text": "fallback ok",
+                "provider": config["id"], "model": config["model"], "text": json.dumps({"type": "final", "text": "fallback ok"}),
                 "finishReason": "stop", "usage": {}
             }
 
@@ -291,8 +291,9 @@ class AgentGatewayTests(unittest.TestCase):
         self.assertIn("web-search", scout)
         self.assertIn("youtube-search", scout)
         self.assertIn("apk.inspect", atlas)
-        self.assertIn("Tool dispatch is not connected", atlas)
-        self.assertIn("Never claim or simulate a tool action", atlas)
+        self.assertIn("TOOL EXECUTION PROTOCOL", atlas)
+        self.assertIn('"type":"tool_call"', atlas)
+        self.assertIn("Never request shell commands", atlas)
 
     def test_groq_and_openrouter_use_fixed_server_controlled_endpoints(self):
         with patch.dict(os.environ, {
