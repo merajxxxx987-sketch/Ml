@@ -206,6 +206,30 @@ class WorkerConsumerTests(unittest.TestCase):
             self.assertGreaterEqual(jobs.renewals, 1)
             self.assertEqual(jobs.status, "succeeded")
 
+    def test_consumer_relays_cancel_when_lease_renewal_is_rejected(self):
+        data = b"approved-apk-bytes"
+        job = self.make_job(data)
+
+        class LeaseLostJobs(FakeJobs):
+            def renew_lease(self, **kwargs):
+                raise BrokerError("lease no longer active")
+
+        jobs = LeaseLostJobs(job)
+        with tempfile.TemporaryDirectory() as temp:
+            consumer = DurableWorkerConsumer(
+                jobs=jobs, artifacts=FakeArtifacts(data), worker_url="https://worker.internal",
+                worker_token="x" * 32, workspace_root=temp, worker_id="consumer-test",
+                heartbeat_interval=0.01, lease_seconds=30,
+            )
+            relayed = []
+            consumer._relay_cancel = lambda job_id, operation: relayed.append((job_id, operation))
+            consumer._invoke_worker = lambda *args: (time.sleep(0.04) or {
+                "status":"completed", "job_id":job.job_id, "operation":"apk.inspect"
+            })
+            self.assertTrue(consumer.run_once())
+            self.assertEqual(relayed, [(job.job_id, "apk.inspect")])
+            self.assertIsNone(jobs.completed)
+
     def test_consumer_relays_owner_cancellation_without_completing_job(self):
         data = b"approved-apk-bytes"
         job = self.make_job(data)
