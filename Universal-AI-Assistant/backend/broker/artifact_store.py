@@ -74,6 +74,8 @@ class ArtifactStore:
                 )
             """)
             db.execute("CREATE INDEX IF NOT EXISTS artifacts_owner_idx ON artifacts(actor_id, workspace_id)")
+        if self.database != ":memory:":
+            os.chmod(self.database, 0o600)
 
     @contextmanager
     def _connect(self) -> Iterator[sqlite3.Connection]:
