@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { fetchAgentDirectory, fetchProviderRateLimits, runRemoteAgent, unlockOwner, createGitHubChangeProposal, listGitHubChangeProposals, approveGitHubChangeProposal, createDeviceLockRegistrationChallenge, verifyDeviceLockRegistration, createDeviceLockAuthenticationChallenge, authenticateOwnerWithDeviceLock, revokeOwnerSession, fetchWorkerToolProbe, uploadQuarantinedArtifact, scanQuarantinedArtifact, createArtifactJob, fetchBrokerArtifactJob, cancelBrokerArtifactJob, fetchOwnedArtifacts, fetchBrokerJobs } from "../src/gateway-client.ts";
+import { fetchAgentDirectory, fetchProviderRateLimits, runRemoteAgent, unlockOwner, createGitHubChangeProposal, listGitHubChangeProposals, approveGitHubChangeProposal, createDeviceLockRegistrationChallenge, verifyDeviceLockRegistration, createDeviceLockAuthenticationChallenge, authenticateOwnerWithDeviceLock, revokeOwnerSession, fetchWorkerToolProbe, uploadQuarantinedArtifact, scanQuarantinedArtifact, createArtifactJob, fetchBrokerArtifactJob, cancelBrokerArtifactJob, fetchOwnedArtifacts, fetchBrokerJobs, cancelAgentToolJob } from "../src/gateway-client.ts";
 
 const session = { baseUrl: "https://gateway.example.test", accessToken: "signed-user-session-token-123456" };
 
@@ -340,6 +340,26 @@ test("artifact and broker history are owner-session scoped and bounded", async (
     assert.equal(calls[0].init.headers.Authorization,"Bearer "+session.accessToken);
     assert.throws(()=>fetchOwnedArtifacts(session,101),/limit is invalid/);
     assert.throws(()=>fetchBrokerJobs(session,0),/limit is invalid/);
+  } finally {
+    globalThis.fetch=originalFetch;
+  }
+});
+
+test("legacy agent tool cancellation client reflects durable broker terminal status", async () => {
+  const originalFetch = globalThis.fetch;
+  const jobId = "32345678-1234-4234-8234-123456789012";
+  let captured;
+  globalThis.fetch = async (url, init) => {
+    captured = {url:String(url),init};
+    return new Response(JSON.stringify({jobId,status:"cancelled",cancelled:true}), {
+      status:200,headers:{"Content-Type":"application/json"}
+    });
+  };
+  try {
+    const result = await cancelAgentToolJob(session,jobId);
+    assert.deepEqual(result,{jobId,status:"cancelled",cancelled:true});
+    assert.ok(captured.url.endsWith("/v1/admin/tools/jobs/"+jobId+"/cancel"));
+    assert.equal(captured.init.headers.Authorization,"Bearer "+session.accessToken);
   } finally {
     globalThis.fetch=originalFetch;
   }
