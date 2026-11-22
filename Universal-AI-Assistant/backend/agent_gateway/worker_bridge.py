@@ -24,7 +24,7 @@ def _config() -> tuple[str, str]:
             raise ValueError("HTTPS required")
         if not parsed.hostname or parsed.username or parsed.password or parsed.query or parsed.fragment:
             raise ValueError("Invalid worker URL")
-        if parsed.path not in ("", "/") or parsed.port not in (None, 443, 80):
+        if parsed.path not in ("", "/") or (not local and parsed.port not in (None, 443)) or (local and parsed.port not in (None, 80, 8080)):
             raise ValueError("Invalid worker URL")
     except ValueError as error:
         raise HTTPException(status_code=503, detail="Private tool worker URL is invalid.") from error
