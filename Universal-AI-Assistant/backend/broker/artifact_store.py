@@ -11,11 +11,14 @@ import stat
 import tempfile
 import uuid
 import zipfile
+from urllib.parse import urlsplit
 
 try:
     import boto3
+    from botocore.config import Config as BotoConfig
 except ImportError:  # S3-compatible storage is optional for local SQLite development.
     boto3 = None
+    BotoConfig = None
 from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
@@ -106,12 +109,21 @@ class ArtifactStore:
             if psycopg is None or boto3 is None:
                 raise RuntimeError("psycopg and boto3 are required for managed artifact storage")
             self._bucket = os.environ["UAA_OBJECT_STORAGE_BUCKET"].strip()
+            endpoint = os.environ.get("UAA_OBJECT_STORAGE_ENDPOINT", "").strip() or None
+            if endpoint:
+                parsed_endpoint = urlsplit(endpoint)
+                if (parsed_endpoint.scheme != "https" or not parsed_endpoint.hostname
+                        or parsed_endpoint.username or parsed_endpoint.password
+                        or parsed_endpoint.query or parsed_endpoint.fragment):
+                    raise RuntimeError("managed object storage endpoint must be a clean HTTPS URL")
             self._s3 = boto3.client(
                 "s3",
-                endpoint_url=os.environ.get("UAA_OBJECT_STORAGE_ENDPOINT") or None,
+                endpoint_url=endpoint,
                 aws_access_key_id=os.environ["UAA_OBJECT_STORAGE_ACCESS_KEY_ID"],
                 aws_secret_access_key=os.environ["UAA_OBJECT_STORAGE_SECRET_ACCESS_KEY"],
                 region_name=os.environ.get("UAA_OBJECT_STORAGE_REGION", "auto"),
+                config=BotoConfig(connect_timeout=5, read_timeout=30,
+                                  retries={"max_attempts": 2, "mode": "standard"}),
             )
         self.max_apk_bytes = max_apk_bytes
         self.max_archive_bytes = max_archive_bytes
