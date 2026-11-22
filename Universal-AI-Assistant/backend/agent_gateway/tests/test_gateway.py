@@ -12,6 +12,7 @@ import httpx
 from fastapi.testclient import TestClient
 
 import app
+import github_proposals
 import passkey_auth
 
 
@@ -408,6 +409,29 @@ class AgentGatewayTests(unittest.TestCase):
         for malformed in ("a", "bad$value", "not+base64"):
             with self.assertRaises(ValueError):
                 passkey_auth._b64decode(malformed)
+
+    def test_github_file_write_creates_proposal_and_requires_signed_owner_session(self):
+        import tempfile
+        secret = "owner-session-signing-secret-at-least-32-bytes"
+        token = self.make_session(secret)
+        with tempfile.TemporaryDirectory() as directory:
+            with patch.dict(os.environ, {
+                "UAA_SESSION_SIGNING_SECRET": secret,
+                "UAA_GITHUB_PROPOSALS_DB_PATH": directory + "/proposals.sqlite3",
+            }):
+                with patch.object(github_proposals, "create", new=AsyncMock(return_value={
+                    "proposalId": "a" * 32, "status": "pending", "path": "Universal-AI-Assistant/example.py"
+                })) as create:
+                    response = self.client.put(
+                        "/v1/github/file",
+                        headers={"Authorization": "Bearer " + token},
+                        json={"path": "Universal-AI-Assistant/example.py", "content": "safe", "message": "test: propose"},
+                    )
+                    self.assertEqual(response.status_code, 200)
+                    self.assertEqual(response.json()["status"], "pending")
+                    create.assert_awaited_once()
+                legacy = self.client.get("/v1/github/proposals", headers=self.headers())
+                self.assertEqual(legacy.status_code, 401)
 
     def test_owner_unlock_returns_short_lived_session_without_persisting_phrase(self):
         phrase = "owner-only-test-command"
