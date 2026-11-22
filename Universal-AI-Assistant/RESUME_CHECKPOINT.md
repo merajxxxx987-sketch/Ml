@@ -104,3 +104,13 @@ The user explicitly asked to continue by preparing the app so its AI can use dev
 - Gateway remains disabled: no identity provider, signed session validation, workspace ACL, artifact service, private worker channel, disposable worker launcher or production persistence deployment exists yet.
 - REA (Reverse Engineering Anything) is treated as the reverse-engineering workflow/capability that orchestrates approved typed tools; it is not a standalone executable that can be installed. JADX/APKTool/MobSF remain backend worker tools, not APK-embedded packages.
 - Latest CI for this new broker commit must be checked before claiming tests pass. No merge to main.
+
+
+## Private artifact storage foundation — 2026-11-22
+- Added `backend/broker/artifact_store.py`: streaming APK/source-ZIP ingestion, SHA-256 calculation, configurable size caps, server-generated UUID storage names, private file permissions, atomic writes, and actor/workspace-scoped metadata lookup.
+- Files are not extracted on upload. APKs require an AndroidManifest.xml entry. Every new upload is quarantined; worker reads are denied until a trusted scanner marks the artifact approved. Rejected uploads remain inaccessible.
+- Added 8 artifact-store tests for hashing, quarantine/approval, rejection, ownership isolation, malformed files, size limits, APK manifest checks and filename/path safety.
+- Expanded broker CI to run queue, lease and artifact-store tests.
+- This is a trusted-backend library only: no public upload/download routes, login, workspace ACL, scanner callback, artifact retention/deletion job, encryption-at-rest configuration or production volume exists yet.
+- An artifact file was briefly committed to the default branch by mistake, then immediately deleted in a follow-up commit. The default branch's file tree is restored (no artifact-store source remains there); all intended implementation is on `work/universal-ai-assistant-foundation`. Do not merge the feature branch.
+- Latest CI for the new commits must be checked; no test success is claimed until Actions reports completion.
