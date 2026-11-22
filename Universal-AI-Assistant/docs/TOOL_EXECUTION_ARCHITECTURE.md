@@ -82,3 +82,9 @@ This project is intentionally delivered as two coordinated tracks, not as a tool
 5. Connect agent capability selection and mobile task/result UI to the authenticated gateway.
 6. Run both workstreams' unit tests, integration tests, Docker builds, Android bundle/typecheck, APK build and physical-device checks.
 7. Keep the PR draft and main branch untouched until the user explicitly approves release/merge.
+
+
+## Artifact retention and deletion
+- Artifact ingestion now assigns a configurable expiry timestamp (default 30 days), with an additive SQLite migration for existing artifact databases.
+- Owner deletion is actor/workspace scoped, revokes worker access immediately, invalidates outstanding scan leases, and retains a metadata tombstone. Filesystem unlink is retried by the bounded expiry cleanup routine if an earlier cleanup was interrupted.
+- `purge_expired` is a trusted-backend primitive only. A production scheduler, audit integration and operational alerting are still required. Filesystem unlink does not guarantee erasure from SSD wear-leveling, snapshots or backups; use encrypted volume/key lifecycle and backup expiry for stronger erasure guarantees.
