@@ -29,6 +29,11 @@ def _connect() -> sqlite3.Connection:
         )"""
     )
     db.execute("CREATE INDEX IF NOT EXISTS owner_sessions_expiry ON owner_sessions(expires_at)")
+    db.execute("""CREATE TABLE IF NOT EXISTS unlock_attempts (
+        client_key TEXT NOT NULL,
+        attempted_at INTEGER NOT NULL
+    )""")
+    db.execute("CREATE INDEX IF NOT EXISTS unlock_attempts_client_time ON unlock_attempts(client_key,attempted_at)")
     try:
         os.chmod(path, 0o600)
     except OSError:
@@ -53,6 +58,46 @@ def register_session(token_id: str, issued_at: int, expires_at: int) -> None:
     except Exception:
         db.rollback()
         raise
+    finally:
+        db.close()
+
+
+def record_unlock_attempt(client_key: str, *, max_attempts: int = 5, window_seconds: int = 900, now: int | None = None) -> bool:
+    """Atomically record an unlock attempt in the shared session database."""
+    if not isinstance(client_key, str) or not client_key or len(client_key) > 128:
+        raise ValueError("Invalid unlock client key.")
+    if type(max_attempts) is not int or not 1 <= max_attempts <= 20:
+        raise ValueError("Invalid unlock attempt limit.")
+    if type(window_seconds) is not int or not 1 <= window_seconds <= 86400:
+        raise ValueError("Invalid unlock window.")
+    current = int(time.time()) if now is None else now
+    db = _connect()
+    try:
+        db.execute("BEGIN IMMEDIATE")
+        db.execute("DELETE FROM unlock_attempts WHERE attempted_at <= ?", (current - window_seconds,))
+        count = db.execute(
+            "SELECT COUNT(*) FROM unlock_attempts WHERE client_key=? AND attempted_at > ?",
+            (client_key, current - window_seconds),
+        ).fetchone()[0]
+        if count >= max_attempts:
+            db.commit()
+            return False
+        db.execute("INSERT INTO unlock_attempts(client_key,attempted_at) VALUES(?,?)", (client_key, current))
+        db.commit()
+        return True
+    except Exception:
+        db.rollback()
+        raise
+    finally:
+        db.close()
+
+
+def clear_unlock_attempts(client_key: str) -> None:
+    if not isinstance(client_key, str) or not client_key or len(client_key) > 128:
+        raise ValueError("Invalid unlock client key.")
+    db = _connect()
+    try:
+        db.execute("DELETE FROM unlock_attempts WHERE client_key=?", (client_key,))
     finally:
         db.close()
 
