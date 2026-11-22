@@ -1,0 +1,21 @@
+# Optional isolated MobSF service. Supply an immutable image digest, not a floating tag.
+services:
+  mobsf:
+    image: ${MOBSF_IMAGE:?Set MOBSF_IMAGE to a verified image@sha256 digest}
+    profiles: ["mobsf"]
+    restart: "no"
+    expose:
+      - "8000"
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    read_only: true
+    tmpfs:
+      - /tmp:size=512m,mode=1777
+    networks:
+      - scanner_internal
+
+networks:
+  scanner_internal:
+    internal: true
