@@ -6,7 +6,7 @@ This is an internal, typed worker service—not a public API and not a productio
 - Python 3.12 runtime and FastAPI worker API
 - Git, Node.js/npm, JDK 17, ADB, ZIP utilities
 - Authenticated tool probe endpoint
-- First read-only operation: `apk.inspect` (ZIP structure, manifest presence, SHA-256)
+- APK operations: `apk.inspect` (ZIP structure, manifest presence, SHA-256), `apk.decompile` (JADX), and `apk.decode_resources` (APKTool)
 
 Specialist images are now provided separately:
 - `AndroidBuild.Dockerfile`: Android command-line tools, API 35 platform/build-tools, platform-tools/ADB, JDK 17 and Gradle 9.9.2. The command-line-tools archive and Gradle distribution are SHA-256 verified.
@@ -42,7 +42,7 @@ The images use pinned versions and verify downloaded release files. The APKTool/
 ## API
 - `GET /health`: liveness only.
 - `GET /v1/tools/probe`: requires `Authorization: Bearer <WORKER_TOKEN>`.
-- `POST /v1/jobs`: requires the same token and currently accepts only `{"job_id":"UUID","operation":"apk.inspect","input_path":"input.apk"}`.
+- `POST /v1/jobs`: requires the same token. Supported operations are `apk.inspect`, `apk.decompile`, and `apk.decode_resources`; each accepts a job UUID and a workspace-relative APK path. JADX/APKTool operations require their respective specialist image.
 
 The trusted gateway must create `/workspaces/<job UUID>/` and place the uploaded file there before submitting the typed request. The worker rejects path traversal and symlink escapes. No shell string or arbitrary command is accepted.
 
