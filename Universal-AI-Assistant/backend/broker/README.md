@@ -75,7 +75,7 @@ Keep the app gateway disabled until identity and authorization are configured. R
 - `UAA_OBJECT_STORAGE_ACCESS_KEY_ID` and `UAA_OBJECT_STORAGE_SECRET_ACCESS_KEY`: server-side credentials; never commit them or expose them to mobile clients.
 - `UAA_OBJECT_STORAGE_ENDPOINT`: optional provider S3 endpoint URL. `UAA_OBJECT_STORAGE_REGION`: optional region (defaults to `auto`).
 - The bucket must have public access blocked and provider-side encryption enabled. Restrict the key to only the required bucket operations. Do not configure public-read ACLs or create public download URLs.
-- No live database or object bucket is provisioned by this repository. Validate upload/download/delete, object privacy, restart persistence, retention cleanup and backup/restore against a disposable provider bucket before production.
+- No live database or object bucket is provisioned by this repository. Once credentials are configured in the server environment, run `python managed_storage_preflight.py` from this directory. It checks PostgreSQL connectivity/schema and performs a random short-lived private-bucket put/get/delete canary without printing credentials. It does not verify public-access policy, encryption, backups or restore; check those independently before production.
 
 ### MobSF server configuration
 The trusted backend composition factory is `mobsf_config.py`:
