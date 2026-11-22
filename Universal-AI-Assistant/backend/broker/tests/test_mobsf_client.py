@@ -2,6 +2,7 @@ import hashlib
 import io
 import json
 import unittest
+import urllib.parse
 
 from mobsf_client import MobSFClient, MobSFError
 
@@ -43,6 +44,11 @@ class MobSFClientTests(unittest.TestCase):
         self.assertEqual([call[1] for call in transport.calls], [
             "/api/v1/upload", "/api/v1/scan", "/api/v1/report_json"
         ])
+        scan_form = urllib.parse.parse_qs(transport.calls[1][3].decode())
+        self.assertEqual(scan_form["hash"], ["a" * 32])
+        self.assertEqual(scan_form["scan_type"], ["apk"])
+        self.assertEqual(scan_form["file_name"], ["sample.apk"])
+        self.assertEqual(scan_form["re_scan"], ["0"])
         for call in transport.calls:
             self.assertEqual(call[2]["Authorization"], "server-secret")
             self.assertEqual(call[4], len(call[3]))
