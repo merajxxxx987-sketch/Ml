@@ -276,3 +276,8 @@ This section is the authoritative handoff point. If the user opens a new chat/ta
   2. The audit tamper test rewrote default details JSON `{}` to the identical `{}`, so no tampering occurred. Changed it to a different valid JSON payload `{"tampered":true}`, ensuring hash-chain verification is actually tested.
 - CI run `44989754338` broker-tests executed 57 tests; 55 passed, these two test fixtures failed. Scanner adapter's seven tests and retention scheduler tests all passed in that run.
 - Latest test fixture corrections committed in the next change; recheck CI for the branch head.
+
+
+## Mobile provider readiness surface — 2026-11-22
+- Home now shows the supported provider family (Gemini/Qwen/Groq/OpenRouter) and clearly separates the implemented typed contract from unavailable live execution. It explicitly states that credentials stay server-side and tasks remain local.
+- No provider keys, login, gateway routes or provider execution were added to the mobile app.
