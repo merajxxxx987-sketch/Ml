@@ -39,7 +39,7 @@ class ToolLoopTests(unittest.TestCase):
     def test_hard_tool_call_budget_stops_execution(self):
         count = {"tools":0}
         async def model(messages):
-            return {"text": json.dumps({"type":"tool_call","operation":"apk.inspect","inputPath":"uploads/a.apk"})}
+            return {"text": json.dumps({"type":"tool_call","operation":"apk.inspect"})}
         async def execute(operation, call_index):
             self.assertEqual(call_index, count["tools"] + 1)
             count["tools"] += 1
