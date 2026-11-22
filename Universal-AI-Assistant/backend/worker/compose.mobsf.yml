@@ -13,6 +13,7 @@ services:
     read_only: true
     tmpfs:
       - /tmp:size=512m,mode=1777
+      - /home/mobsf/.MobSF:size=1g,uid=9901,gid=9901,mode=0700
     networks:
       - scanner_internal
 
