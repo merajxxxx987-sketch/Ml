@@ -51,3 +51,11 @@ The trusted gateway must create `/workspaces/<job UUID>/` and place the uploaded
 - No upload, account authentication, job broker, cancellation, event streaming, artifact store or mobile app connection yet.
 - The worker process is not itself a complete per-job isolation boundary. Never run untrusted APKs or source trees through a publicly reachable persistent worker. The gateway must launch disposable, resource-limited workers with network egress restrictions.
 - APK inspection reads archive metadata only; it does not decompile, execute or install an APK.
+
+
+## Internal MobSF TLS edge
+- `compose.mobsf.yml` now defines an optional `mobsf_tls` Nginx edge beside MobSF. Both services are on the same Docker `internal: true` network; neither publishes a host port.
+- Nginx accepts TLS 1.2/1.3 on container port 8443 and proxies only to the MobSF service on the private network. The broker must connect to the TLS edge using a DNS name covered by the certificate SAN and trust the issuing CA; keep normal hostname/certificate verification enabled.
+- Supply `MOBSF_IMAGE` and `MOBSF_TLS_PROXY_IMAGE` as independently verified immutable `image@sha256:<64-hex>` references. Also supply `MOBSF_TLS_CONFIG_FILE`, `MOBSF_TLS_CERT_FILE`, and `MOBSF_TLS_KEY_FILE` as operator-managed host paths. The private key must be readable by the proxy but not exposed to the app or committed to Git.
+- The checked-in Nginx config uses `mobsf.internal` as its example server name; replace it and the certificate SAN together if another internal DNS name is used. Configure `MOBSF_BASE_URL=https://mobsf.internal:8443` and the exact matching host allowlist in the broker.
+- This is a hardened deployment template, not a deployed endpoint. The Docker network remains isolated; an operator must attach the broker to the same private network and provision certificates/secrets. Do not publish 8443 or the MobSF UI to the internet.
