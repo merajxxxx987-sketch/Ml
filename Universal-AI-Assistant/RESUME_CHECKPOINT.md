@@ -146,3 +146,13 @@ The user explicitly asked to continue by preparing the app so its AI can use dev
 
 - App track update: Tools screen now displays the quarantine and 30-day default retention policy and clearly labels upload/delete/scheduler as not connected. This is a status surface only; it does not pretend the mobile app can yet manage artifacts.
 - Follow-up CI runs for current artifact lifecycle tests and app changes: Tool worker run 44986315278 and Agent core run 44986315326 were queued at last check. No green result claimed.
+
+## Follow-up bug audit — 2026-11-22
+- Fixed artifact-expiry enforcement: expired artifacts are denied by worker reads even before a cleanup scheduler runs; expired quarantined artifacts cannot begin a scan, and an expired artifact cannot be approved by a late scanner callback.
+- Hardened ZIP metadata validation to reject special filesystem entries (for example FIFOs/devices), not only symbolic links.
+- Added regression tests for pre-scheduler expiry enforcement, expired scan denial and special ZIP entries.
+- Fixed a JobStore idempotency edge case: uppercase and lowercase representations of the same SHA-256 now normalize before comparison.
+- Hardened JobStore runtime validation for worker identity/error codes and rejected non-finite JSON results such as NaN; added regression tests.
+- Hardened the client-side tool-request planner against malformed runtime values and unknown approval states; added regression tests. This remains a planning guard, not server authorization.
+- Latest commits for this pass are on the same feature branch. GitHub Actions runs are queued; do not claim the new tests or image builds passed until their runs complete.
+- No gateway, scheduler, scanner adapter, live provider or agent execution, deployment, APK publication or merge to main has been enabled.
