@@ -255,6 +255,29 @@ class WorkerConsumerTests(unittest.TestCase):
             self.assertIsNone(jobs.completed)
             self.assertIsNone(jobs.failed)
 
+    def test_lease_heartbeat_continues_during_large_artifact_staging(self):
+        data = b"approved-apk-bytes"
+        job = self.make_job(data)
+        jobs = FakeJobs(job)
+        with tempfile.TemporaryDirectory() as temp:
+            consumer = DurableWorkerConsumer(
+                jobs=jobs, artifacts=FakeArtifacts(data),
+                worker_url="https://worker.internal", worker_token="x" * 32,
+                workspace_root=temp, worker_id="consumer-test",
+                lease_seconds=5, heartbeat_interval=0.01,
+            )
+            def slow_stage(_lease):
+                time.sleep(0.08)
+                return "input.apk"
+            consumer._stage_approved_artifact = slow_stage
+            consumer._invoke_worker = lambda job_id, operation, _path: {
+                "status": "completed", "job_id": job_id, "operation": operation,
+                "artifact": {}, "apk": {},
+            }
+            self.assertTrue(consumer.run_once())
+            self.assertGreaterEqual(jobs.renewals, 1)
+            self.assertEqual(jobs.status, "succeeded")
+
     def test_consumer_safely_stages_approved_source_archive_and_runs_scan(self):
         payload = io.BytesIO()
         with zipfile.ZipFile(payload, "w", zipfile.ZIP_DEFLATED) as archive:
