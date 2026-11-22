@@ -137,6 +137,37 @@ class AgentGatewayTests(unittest.TestCase):
         self.assertEqual(allowed.status_code, 200, allowed.text)
         self.assertEqual(len(allowed.json()["events"]), 2)
 
+    def test_owner_can_cancel_only_an_audited_inflight_tool_job(self):
+        import tool_audit
+        job = "12345678-1234-1234-1234-123456789012"
+        tool_audit.record_event("cancel-task", "atlas", "tool.requested",
+                                operation="apk.inspect", job_id=job, status="requested")
+        secret = "session-signing-secret-that-is-at-least-32-bytes"
+        with patch.dict(os.environ, {"UAA_SESSION_SIGNING_SECRET": secret}):
+            owner_token = self.make_session(secret)
+            with patch.object(app.worker_bridge, "cancel_job",
+                              new=AsyncMock(return_value={"jobId": job, "cancelled": True})) as cancel:
+                response = self.client.post(
+                    f"/v1/admin/tools/jobs/{job}/cancel",
+                    headers={"Authorization": "Bearer " + owner_token},
+                )
+        self.assertEqual(response.status_code, 200, response.text)
+        self.assertEqual(response.json()["status"], "cancel_requested")
+        cancel.assert_awaited_once_with(job)
+        events = tool_audit.list_events(task_id="cancel-task")
+        self.assertIn("tool.cancel_requested", [event["eventType"] for event in events])
+
+        completed_job = "22345678-1234-1234-1234-123456789012"
+        tool_audit.record_event("cancel-task", "atlas", "tool.requested",
+                                operation="apk.inspect", job_id=completed_job, status="requested")
+        tool_audit.record_event("cancel-task", "atlas", "tool.completed",
+                                operation="apk.inspect", job_id=completed_job, status="completed")
+        denied = self.client.post(
+            f"/v1/admin/tools/jobs/{completed_job}/cancel",
+            headers={"Authorization": "Bearer " + owner_token},
+        )
+        self.assertEqual(denied.status_code, 409)
+
     def test_provider_fallback_is_only_for_transient_failures(self):
         async def flaky_call(config, prompt, request):
             if config["id"] == "gemini":
