@@ -111,6 +111,10 @@ class DurableWorkerConsumer:
         worker_token: str,
         workspace_root: str | Path,
         worker_id: str,
+        reverse_worker_url: str = "",
+        reverse_worker_token: str = "",
+        source_worker_url: str = "",
+        source_worker_token: str = "",
         lease_seconds: int = 90,
         heartbeat_interval: float = 20.0,
         request_timeout: float = 310.0,
@@ -119,6 +123,10 @@ class DurableWorkerConsumer:
         self.artifacts = artifacts
         self.worker_url = _validate_worker_endpoint(worker_url, worker_token)
         self.worker_token = worker_token
+        self.reverse_worker_url = _validate_worker_endpoint(reverse_worker_url, reverse_worker_token) if reverse_worker_url or reverse_worker_token else ""
+        self.reverse_worker_token = reverse_worker_token
+        self.source_worker_url = _validate_worker_endpoint(source_worker_url, source_worker_token) if source_worker_url or source_worker_token else ""
+        self.source_worker_token = source_worker_token
         self.workspace_root = Path(workspace_root)
         if not worker_id or len(worker_id) > 128:
             raise ValueError("worker_id is required")
@@ -177,6 +185,19 @@ class DurableWorkerConsumer:
             raise
         return "input.apk"
 
+    def _worker_endpoint_for_operation(self, operation: str) -> tuple[str, str]:
+        if operation == "apk.inspect":
+            return self.worker_url, self.worker_token
+        if operation in {"apk.decompile", "apk.decode_resources"}:
+            if not self.reverse_worker_url:
+                raise ConsumerError("reverse_engineering_worker_not_configured")
+            return self.reverse_worker_url, self.reverse_worker_token
+        if operation in SOURCE_OPERATIONS:
+            if not self.source_worker_url:
+                raise ConsumerError("source_scanner_worker_not_configured")
+            return self.source_worker_url, self.source_worker_token
+        raise ConsumerError("unsupported_worker_operation")
+
     def _stage_approved_source_archive(self, lease: Lease) -> str:
         job = lease.job
         if job.operation not in SOURCE_OPERATIONS:
@@ -197,8 +218,8 @@ class DurableWorkerConsumer:
             from source_archive_scanner import SourceArchiveScannerBackend
             extractor = SourceArchiveScannerBackend(
                 workspace_root=self.workspace_root,
-                worker_url=self.worker_url,
-                worker_token=self.worker_token,
+                worker_url=self.source_worker_url,
+                worker_token=self.source_worker_token,
                 verdict_policy=lambda _summary: "rejected",
                 max_entries=self.artifacts.max_archive_entries,
                 max_expanded_bytes=self.artifacts.max_expanded_bytes,
@@ -225,6 +246,7 @@ class DurableWorkerConsumer:
         raise ConsumerError("unsupported_artifact_operation")
 
     def _invoke_worker(self, job_id: str, operation: str, input_path: str) -> dict:
+        worker_url, worker_token = self._worker_endpoint_for_operation(operation)
         body = {"job_id": job_id, "operation": operation, "input_path": input_path}
         with httpx.Client(
             timeout=httpx.Timeout(self.request_timeout, connect=5.0),
@@ -232,8 +254,8 @@ class DurableWorkerConsumer:
             trust_env=False,
         ) as client:
             response = client.post(
-                self.worker_url + "/v1/jobs",
-                headers={"Authorization": "Bearer " + self.worker_token, "Accept": "application/json"},
+                worker_url + "/v1/jobs",
+                headers={"Authorization": "Bearer " + worker_token, "Accept": "application/json"},
                 json=body,
             )
         if len(response.content) > WORKER_RESULT_LIMIT:
@@ -246,15 +268,16 @@ class DurableWorkerConsumer:
             raise ConsumerError("worker_result_invalid")
         return payload
 
-    def _relay_cancel(self, job_id: str) -> None:
+    def _relay_cancel(self, job_id: str, operation: str) -> None:
+        worker_url, worker_token = self._worker_endpoint_for_operation(operation)
         with httpx.Client(
             timeout=httpx.Timeout(10.0, connect=4.0),
             follow_redirects=False,
             trust_env=False,
         ) as client:
             response = client.post(
-                self.worker_url + "/v1/jobs/" + job_id + "/cancel",
-                headers={"Authorization": "Bearer " + self.worker_token, "Accept": "application/json"},
+                worker_url + "/v1/jobs/" + job_id + "/cancel",
+                headers={"Authorization": "Bearer " + worker_token, "Accept": "application/json"},
             )
         response.raise_for_status()
         payload = response.json()
@@ -316,7 +339,7 @@ class DurableWorkerConsumer:
                     except FutureTimeout:
                         if self._job_is_cancelled(lease):
                             try:
-                                self._relay_cancel(lease.job.job_id)
+                                self._relay_cancel(lease.job.job_id, lease.job.operation)
                             except (httpx.HTTPError, ValueError, ConsumerError):
                                 pass
                             return True
@@ -366,6 +389,10 @@ def main() -> None:
         worker_token=os.getenv("UAA_WORKER_TOKEN", ""),
         workspace_root=os.getenv("UAA_WORKER_WORKSPACE_ROOT", "/workspaces"),
         worker_id=os.getenv("UAA_BROKER_WORKER_ID", "uaa-worker-consumer-1"),
+        reverse_worker_url=os.getenv("UAA_REVERSE_WORKER_URL", ""),
+        reverse_worker_token=os.getenv("UAA_REVERSE_WORKER_TOKEN", ""),
+        source_worker_url=os.getenv("UAA_SOURCE_WORKER_URL", ""),
+        source_worker_token=os.getenv("UAA_SOURCE_WORKER_TOKEN", ""),
         lease_seconds=int(os.getenv("UAA_JOB_LEASE_SECONDS", "90")),
         heartbeat_interval=float(os.getenv("UAA_JOB_HEARTBEAT_SECONDS", "20")),
     )
