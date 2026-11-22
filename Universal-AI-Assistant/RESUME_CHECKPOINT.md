@@ -555,3 +555,16 @@ This section is the authoritative handoff point. If the user opens a new chat/ta
 - Current branch head is `99647d526074200f8683880fdd223999caf0f223` (mobile parser accepts `Admin/@unlock-command` and `Admin/ @unlock-command`).
 - Latest current-head Agent Core run `45001819032` is queued; Tool Worker run `45001818943` is pending. Earlier Tool Worker run `45001759921` has broker tests and MobSF compose validation passing while image and worker tests remain in progress. Wait for latest-head CI before claiming all checks green.
 - No app gateway URL, GitHub token, Argon2id hash, signing secret or AI provider key has been configured. The new APK UI is source code only until the private gateway is deployed and build variables/secrets are configured.
+
+
+## Provider quota reset visibility — 2026-11-22
+- Added provider-specific rate-limit metadata extraction for HTTP 429 responses from Gemini, Qwen, Groq and OpenRouter adapters.
+- Reset time is parsed only from provider response metadata: `Retry-After` (seconds or HTTP date), `X-RateLimit-Reset` (Unix timestamp), or Google-style `retryDelay` details. The gateway does not invent a reset time when the provider omits it.
+- Added owner-authenticated `GET /v1/providers/limits` endpoint. It reports active in-process provider cooldowns and removes entries only after a known reset time has passed or a later successful request clears that provider's limit.
+- Mobile Home now has an AI Provider Quota / Reset Tracker with a manual status refresh. Exact reset timestamps are rendered in `Asia/Dhaka` (Bangladesh time); if no reliable provider reset metadata exists, the UI explicitly says the exact time is unknown.
+- Added gateway unit tests for numeric Retry-After, Unix reset timestamps, unknown reset values and owner-authenticated status access; added mobile gateway-client contract test.
+- Follow-up fix corrected decimal retry-delay parsing.
+- Commits for this milestone: `2e6d4e5` (gateway metadata/status API), `dff9699` (typed client), `42bd479` (gateway tests), `7328ec4` (client test), `c799287` (mobile UI), `6241f90` (retry-delay parser fix).
+- Important limitations: quota status is currently held in gateway process memory and will be lost if the gateway restarts or is redeployed; durable database storage and automatic background refresh are not implemented. The app currently offers manual status refresh. The mobile UI does not yet initiate live agent requests; the gateway API is the component that records a provider 429 when a live request reaches it.
+- No provider API keys, gateway deployment, paid provider, or live provider request has been configured or performed. Free-only policy remains unchanged.
+- Current feature branch remains `work/universal-ai-assistant-foundation`; Draft PR #1 remains unmerged. Latest code commit at this checkpoint update: `6241f909e7f46887113929378f3ca5669b5862e3`. GitHub connector did not report any PR-triggered workflow runs for this commit at the time of checking; CI is therefore **not verified** for this milestone.
