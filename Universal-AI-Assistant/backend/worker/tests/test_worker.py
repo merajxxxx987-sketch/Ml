@@ -151,7 +151,7 @@ class WorkerSafetyTests(unittest.TestCase):
                 archive.writestr("AndroidManifest.xml", b"manifest")
             request = JobRequest(job_id=job_id, operation="apk.decode_resources", input_path="sample.apk")
             completed = subprocess.CompletedProcess(args=[], returncode=0, stdout="", stderr="")
-            with patch("app.WORKSPACE_ROOT", Path(temp)), patch("app.shutil.which", return_value="/usr/local/bin/apktool"), patch("app.subprocess.run", return_value=completed) as run:
+            with patch("app.WORKSPACE_ROOT", Path(temp)), patch("app.shutil.which", return_value="/usr/local/bin/apktool"), patch("app._run_limited", return_value=completed) as run:
                 result = run_job(request)
             self.assertEqual(result["tool"], "apktool")
             self.assertEqual(run.call_args.args[1], ["/usr/local/bin/apktool", "d", "-f", "-o", str(root / "apktool-output"), str(apk)])
