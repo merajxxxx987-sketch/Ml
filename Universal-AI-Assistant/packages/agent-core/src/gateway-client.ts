@@ -407,6 +407,125 @@ export async function cancelAgentToolJob(
   return { jobId, status: "cancel_requested" };
 }
 
+
+export type ArtifactKind = "apk" | "source_archive";
+export type ArtifactStatus = "quarantined" | "approved" | "rejected";
+export type ArtifactJobOperation =
+  | "apk.inspect" | "apk.decompile" | "apk.decode_resources"
+  | "source.semgrep" | "secrets.gitleaks" | "filesystem.trivy";
+export interface OwnedArtifact {
+  artifactId: string;
+  kind: ArtifactKind;
+  originalName: string;
+  sizeBytes: number;
+  sha256: string;
+  status: ArtifactStatus;
+  createdAt: string;
+  expiresAt: string;
+}
+export interface BrokerArtifactJob {
+  jobId: string;
+  operation: ArtifactJobOperation;
+  artifactId: string;
+  inputSha256: string;
+  status: "queued" | "leased" | "running" | "succeeded" | "failed" | "cancelled";
+  attempt: number;
+  createdAt: string;
+  updatedAt: string;
+  result: Record<string, unknown> | null;
+  errorCode: string | null;
+}
+
+async function artifactResponse<T>(response: Response): Promise<T> {
+  const raw = await response.text();
+  let payload: unknown = {};
+  try { payload = raw ? JSON.parse(raw) : {}; } catch { /* sanitized below */ }
+  if (!response.ok) {
+    const detail = payload && typeof payload === "object" && "detail" in payload &&
+      typeof (payload as {detail?:unknown}).detail === "string"
+      ? (payload as {detail:string}).detail : "Artifact request failed.";
+    throw new Error(detail);
+  }
+  return payload as T;
+}
+
+export async function uploadQuarantinedArtifact(
+  session: AgentGatewaySession, kind: ArtifactKind, filename: string, body: Blob
+): Promise<OwnedArtifact> {
+  const suffix = kind === "apk" ? ".apk" : ".zip";
+  if (typeof filename !== "string" || filename.length > 255 ||
+      !filename.toLowerCase().endsWith(suffix) || !(body instanceof Blob) ||
+      body.size <= 0 || body.size > (kind === "apk" ? 512 : 1024) * 1024 * 1024) {
+    throw new Error("Selected artifact is invalid or exceeds the upload limit.");
+  }
+  const query = new URLSearchParams({kind, filename});
+  const response = await fetch(endpoint(session, "/v1/admin/artifacts?" + query.toString()), {
+    method: "POST",
+    headers: {
+      Accept: "application/json",
+      "Content-Type": "application/octet-stream",
+      Authorization: "Bearer " + session.accessToken
+    },
+    body
+  });
+  const artifact = await artifactResponse<OwnedArtifact>(response);
+  if (!artifact.artifactId || artifact.kind !== kind || artifact.status !== "quarantined" ||
+      artifact.sha256?.length !== 64 || artifact.sizeBytes !== body.size) {
+    throw new Error("Gateway returned invalid artifact metadata.");
+  }
+  return artifact;
+}
+
+export async function scanQuarantinedArtifact(
+  session: AgentGatewaySession, artifactId: string
+): Promise<OwnedArtifact> {
+  if (!/^[0-9a-f-]{36}$/i.test(artifactId)) throw new Error("Artifact identifier is invalid.");
+  const result = await requestJson<OwnedArtifact>(
+    session, "/v1/admin/artifacts/" + encodeURIComponent(artifactId) + "/scan", {method:"POST"}
+  );
+  if (result.artifactId !== artifactId || !["approved", "rejected"].includes(result.status)) {
+    throw new Error("Gateway returned an invalid scan result.");
+  }
+  return result;
+}
+
+export async function createArtifactJob(
+  session: AgentGatewaySession, artifactId: string, operation: ArtifactJobOperation
+): Promise<BrokerArtifactJob> {
+  if (!/^[0-9a-f-]{36}$/i.test(artifactId)) throw new Error("Artifact identifier is invalid.");
+  const idempotencyKey = "mobile-" + artifactId.replace(/-/g, "") + "-" + operation.replace(/[^a-z.]/g, "");
+  const result = await requestJson<BrokerArtifactJob>(
+    session, "/v1/admin/artifacts/" + encodeURIComponent(artifactId) + "/jobs",
+    {method:"POST", body:JSON.stringify({operation,idempotencyKey})}
+  );
+  if (result.artifactId !== artifactId || result.operation !== operation || !result.jobId) {
+    throw new Error("Gateway returned an invalid broker job.");
+  }
+  return result;
+}
+
+export async function fetchBrokerArtifactJob(
+  session: AgentGatewaySession, jobId: string
+): Promise<BrokerArtifactJob> {
+  if (!/^[0-9a-f-]{36}$/i.test(jobId)) throw new Error("Job identifier is invalid.");
+  const result = await requestJson<BrokerArtifactJob>(
+    session, "/v1/admin/jobs/" + encodeURIComponent(jobId), {method:"GET"}
+  );
+  if (result.jobId !== jobId) throw new Error("Gateway returned a different job.");
+  return result;
+}
+
+export async function cancelBrokerArtifactJob(
+  session: AgentGatewaySession, jobId: string
+): Promise<BrokerArtifactJob> {
+  if (!/^[0-9a-f-]{36}$/i.test(jobId)) throw new Error("Job identifier is invalid.");
+  const result = await requestJson<BrokerArtifactJob>(
+    session, "/v1/admin/jobs/" + encodeURIComponent(jobId) + "/cancel", {method:"POST"}
+  );
+  if (result.jobId !== jobId) throw new Error("Gateway returned a different job.");
+  return result;
+}
+
 export interface AgentGatewayMessage {
   role: "user" | "assistant";
   content: string;
