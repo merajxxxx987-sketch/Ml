@@ -6,7 +6,6 @@ signature, expiry and revocation. Never construct it from request JSON/headers.
 """
 from __future__ import annotations
 
-import hmac
 import sqlite3
 from dataclasses import dataclass
 from datetime import datetime, timezone
@@ -104,7 +103,9 @@ class WorkspaceACL:
         """Trusted onboarding only: first owner is derived from verified subject."""
         _assert_live(owner)
         workspace_id = _required(workspace_id, "workspace ID")
-        with self._connect() as db:
+        db = self._connect()
+        try:
+            db.execute("BEGIN IMMEDIATE")
             db.execute("INSERT INTO workspaces(workspace_id, created_at) VALUES(?,?)",
                        (workspace_id, self._now()))
             db.execute("""
@@ -112,7 +113,11 @@ class WorkspaceACL:
                 VALUES(?,?, 'owner', ?)
             """, (workspace_id, owner.subject, self._now()))
             db.commit()
-        db.close()
+        except Exception:
+            db.rollback()
+            raise
+        finally:
+            db.close()
 
     def role_for(self, principal: VerifiedPrincipal, workspace_id: str) -> Role | None:
         _assert_live(principal)
@@ -142,11 +147,18 @@ class WorkspaceACL:
         subject_id = _required(subject_id, "member subject")
         if role not in ROLE_LEVEL:
             raise ValueError("unknown workspace role")
-        actor_role = self.require_access(actor, workspace_id, "admin")
-        if actor_role != "owner" and role != "member":
-            raise ACLDenied("only the owner may grant owner or admin roles")
+        _assert_live(actor)
         db = self._connect()
         try:
+            db.execute("BEGIN IMMEDIATE")
+            actor_row = db.execute("""
+                SELECT role FROM workspace_members WHERE workspace_id=? AND subject_id=?
+            """, (workspace_id, actor.subject)).fetchone()
+            actor_role = actor_row["role"] if actor_row else None
+            if actor_role not in {"owner", "admin"}:
+                raise ACLDenied("workspace owner or admin role is required")
+            if actor_role != "owner" and role != "member":
+                raise ACLDenied("only the owner may grant owner or admin roles")
             existing = db.execute("""
                 SELECT role FROM workspace_members WHERE workspace_id=? AND subject_id=?
             """, (workspace_id, subject_id)).fetchone()
@@ -169,9 +181,16 @@ class WorkspaceACL:
         _assert_live(actor)
         workspace_id = _required(workspace_id, "workspace ID")
         subject_id = _required(subject_id, "member subject")
-        actor_role = self.require_access(actor, workspace_id, "admin")
+        _assert_live(actor)
         db = self._connect()
         try:
+            db.execute("BEGIN IMMEDIATE")
+            actor_row = db.execute("""
+                SELECT role FROM workspace_members WHERE workspace_id=? AND subject_id=?
+            """, (workspace_id, actor.subject)).fetchone()
+            actor_role = actor_row["role"] if actor_row else None
+            if actor_role not in {"owner", "admin"}:
+                raise ACLDenied("workspace owner or admin role is required")
             target = db.execute("""
                 SELECT role FROM workspace_members WHERE workspace_id=? AND subject_id=?
             """, (workspace_id, subject_id)).fetchone()
