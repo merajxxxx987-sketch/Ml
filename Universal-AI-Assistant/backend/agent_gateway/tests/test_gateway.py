@@ -224,6 +224,45 @@ class AgentGatewayTests(unittest.TestCase):
         self.assertEqual(result["text"], "Qwen answer")
 
 
+    def test_provider_rate_limit_reset_metadata_is_exact_or_unknown(self):
+        class Headers:
+            def __init__(self, values): self.values = values
+            def get(self, key): return self.values.get(key)
+        class Response:
+            status_code = 429
+            def __init__(self, headers, payload=None):
+                self.headers = Headers(headers)
+                self._payload = payload or {}
+            def json(self): return self._payload
+
+        seconds = app._provider_rate_limit_info("gemini", Response({"retry-after": "120"}))
+        self.assertTrue(seconds["resetKnown"])
+        self.assertGreaterEqual(seconds["retryAfterSeconds"], 119)
+        self.assertTrue(seconds["retryAt"].endswith("Z"))
+
+        epoch = int(time.time()) + 300
+        reset = app._provider_rate_limit_info("groq", Response({"x-ratelimit-reset": str(epoch)}))
+        self.assertTrue(reset["resetKnown"])
+        self.assertEqual(reset["provider"], "groq")
+
+        unknown = app._provider_rate_limit_info("qwen", Response({}))
+        self.assertFalse(unknown["resetKnown"])
+        self.assertIsNone(unknown["retryAt"])
+        self.assertIsNone(unknown["retryAfterSeconds"])
+
+    def test_provider_limit_status_is_owner_authenticated_and_expires(self):
+        app._PROVIDER_RATE_LIMITS.clear()
+        app._PROVIDER_RATE_LIMITS["gemini"] = {
+            "provider": "gemini", "limited": True, "retryAt": None,
+            "retryAfterSeconds": None, "resetKnown": False, "checkedAt": "2026-11-22T00:00:00Z"
+        }
+        response = self.client.get("/v1/providers/limits", headers=self.headers())
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["rateLimits"][0]["provider"], "gemini")
+        denied = self.client.get("/v1/providers/limits")
+        self.assertEqual(denied.status_code, 401)
+        app._PROVIDER_RATE_LIMITS.clear()
+
     def test_agent_prompt_exposes_tool_scope_without_claiming_tool_execution(self):
         scout = app._system_prompt(app.PLAYBOOK_BY_ID["scout"])
         atlas = app._system_prompt(app.PLAYBOOK_BY_ID["atlas"])
