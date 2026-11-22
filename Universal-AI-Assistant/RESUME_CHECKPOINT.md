@@ -70,3 +70,15 @@ The user explicitly asked to continue by preparing the app so its AI can use dev
 - Commits are on `work/universal-ai-assistant-foundation`; main remains untouched.
 - Not deployed or connected to mobile. The first image does NOT yet include JADX, APKTool, Android SDK command-line tools, Gradle, MobSF, Semgrep, Gitleaks, Trivy or Maestro. No user-facing upload/gateway/job broker exists.
 - Next: verify new CI run; add checksum-pinned specialist tool images (MobSF separately), then authenticated gateway + job broker + ephemeral sandbox and only then connect the mobile app without exposing worker tokens.
+
+
+## Specialist tool images and typed APK operations — 2026-11-22
+- Added AndroidBuild.Dockerfile: Android command-line tools (SHA-256 pinned), API 35 platform/build-tools, platform-tools/ADB, JDK 17 and Gradle 9.9.2 (official SHA-256 pin).
+- Added ReverseEngineering.Dockerfile: JADX 1.5.2 and APKTool 2.11.1 with SHA-256 verification before extraction/install.
+- Added SecurityScan.Dockerfile: Semgrep 1.186.0, Gitleaks 8.30.0 and Trivy 0.76.2 with version/checksum pins.
+- Added internal-only compose.mobsf.yml service template. Requires an immutable MobSF image digest from the operator; it is not API-connected.
+- Extended typed worker operations to apk.decompile and apk.decode_resources; commands are fixed argument arrays, 300-second timeout, bounded logs, isolated output directories.
+- Added tests for missing-tool behavior and fixed command argument lists.
+- Extended CI to test worker safety, build the base image, syntax-check specialist Dockerfiles and validate the MobSF compose template.
+- CI has not yet been confirmed passing. No image has yet been built/deployed in a real worker host; no app/backend gateway connection exists.
+- No merge to main.
