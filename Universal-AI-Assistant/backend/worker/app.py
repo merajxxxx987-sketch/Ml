@@ -412,6 +412,9 @@ def run_apk_tool(source: Path, request: JobRequest) -> dict:
             stderr_size = stderr_file.tell()
             stderr_file.seek(max(0, stderr_size - MAX_TOOL_OUTPUT))
             stderr = stderr_file.read(MAX_TOOL_OUTPUT).decode("utf-8", errors="replace")
+    except HTTPException:
+        shutil.rmtree(output_dir, ignore_errors=True)
+        raise
     except subprocess.TimeoutExpired:
         shutil.rmtree(output_dir, ignore_errors=True)
         raise HTTPException(status_code=408, detail=f"{tool_id} timed out")
