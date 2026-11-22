@@ -1,0 +1,95 @@
+import io
+import json
+import unittest
+
+from mobsf_client import MobSFClient, MobSFError
+
+
+class FakeMobSFTransport:
+    def __init__(self, *, report=None):
+        self.calls = []
+        self.report = report or {"security_score": 90, "manifest_analysis": {}}
+
+    def __call__(self, method, path, headers, body, content_length, timeout):
+        payload = body.read()
+        self.calls.append((method, path, headers, payload, content_length, timeout))
+        if path == "/api/v1/upload":
+            return 200, json.dumps({
+                "hash": "a" * 32, "file_name": "sample.apk", "scan_type": "apk"
+            }).encode()
+        if path == "/api/v1/scan":
+            return 200, b'{"status":"completed"}'
+        if path == "/api/v1/report_json":
+            return 200, json.dumps(self.report).encode()
+        raise AssertionError("unexpected endpoint")
+
+
+class MobSFClientTests(unittest.TestCase):
+    def client(self, transport, **kwargs):
+        return MobSFClient(
+            "https://mobsf.internal", "server-secret",
+            allowed_hosts={"mobsf.internal"}, request=transport, **kwargs
+        )
+
+    def test_upload_scan_report_is_sequential_and_authenticated(self):
+        transport = FakeMobSFTransport()
+        client = self.client(transport)
+        result = client.scan_apk(
+            io.BytesIO(b"PK\\x03\\x04test-apk"), file_name="sample.apk"
+        )
+        self.assertEqual(result.scan_hash, "a" * 32)
+        self.assertEqual(result.sha256, __import__("hashlib").sha256(
+            b"PK\\x03\\x04test-apk").hexdigest())
+        self.assertEqual([call[1] for call in transport.calls], [
+            "/api/v1/upload", "/api/v1/scan", "/api/v1/report_json"
+        ])
+        for call in transport.calls:
+            self.assertEqual(call[2]["Authorization"], "server-secret")
+            self.assertEqual(call[4], len(call[3]))
+
+    def test_rejects_non_https_and_non_allowlisted_hosts(self):
+        with self.assertRaises(ValueError):
+            MobSFClient("http://mobsf.internal", "secret",
+                        allowed_hosts={"mobsf.internal"})
+        with self.assertRaises(ValueError):
+            MobSFClient("https://attacker.example", "secret",
+                        allowed_hosts={"mobsf.internal"})
+
+    def test_rejects_non_apk_and_upload_over_limit_before_network(self):
+        transport = FakeMobSFTransport()
+        client = self.client(transport, max_upload_bytes=4)
+        with self.assertRaises(ValueError):
+            client.scan_apk(io.BytesIO(b"apk"), file_name="source.zip")
+        with self.assertRaises(MobSFError):
+            client.scan_apk(io.BytesIO(b"12345"), file_name="sample.apk")
+        self.assertEqual(transport.calls, [])
+
+    def test_rejects_upload_response_for_different_filename_or_type(self):
+        class WrongUpload(FakeMobSFTransport):
+            def __call__(self, method, path, headers, body, content_length, timeout):
+                body.read()
+                if path == "/api/v1/upload":
+                    return 200, b'{"hash":"' + b"a" * 32 + b'","file_name":"other.apk","scan_type":"apk"}'
+                raise AssertionError("scan must not start after invalid upload response")
+        with self.assertRaises(MobSFError):
+            self.client(WrongUpload()).scan_apk(
+                io.BytesIO(b"apk"), file_name="sample.apk"
+            )
+
+    def test_rejects_report_error_or_invalid_json(self):
+        class BadReport(FakeMobSFTransport):
+            def __call__(self, method, path, headers, body, content_length, timeout):
+                body.read()
+                if path == "/api/v1/upload":
+                    return 200, b'{"hash":"' + b"a" * 32 + b'","file_name":"sample.apk","scan_type":"apk"}'
+                if path == "/api/v1/scan":
+                    return 200, b'{"status":"completed"}'
+                return 200, b'{"error":"analysis failed"}'
+        with self.assertRaises(MobSFError):
+            self.client(BadReport()).scan_apk(
+                io.BytesIO(b"apk"), file_name="sample.apk"
+            )
+
+
+if __name__ == "__main__":
+    unittest.main()
