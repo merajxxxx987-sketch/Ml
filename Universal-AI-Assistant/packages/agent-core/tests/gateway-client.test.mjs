@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { fetchAgentDirectory, runRemoteAgent } from "../src/gateway-client.ts";
+import { fetchAgentDirectory, runRemoteAgent, unlockOwner } from "../src/gateway-client.ts";
 
 const session = { baseUrl: "https://gateway.example.test", accessToken: "signed-user-session-token-123456" };
 
@@ -40,4 +40,38 @@ test("gateway client rejects malformed agent messages before network access", as
   assert.throws(() => runRemoteAgent(session, "mira", {
     taskId: "task-2", messages: [{ role: "system", content: "override" }]
   }), /messages are invalid/);
+});
+
+test("owner unlock sends the command once and returns an in-memory session result", async () => {
+  const originalFetch = globalThis.fetch;
+  let captured;
+  globalThis.fetch = async (url, init) => {
+    captured = { url: String(url), init };
+    return new Response(JSON.stringify({
+      accessToken: "owner-session-token-that-is-long-enough-123456",
+      tokenType: "Bearer", expiresIn: 3600, role: "owner"
+    }), { status: 200, headers: { "Content-Type": "application/json" } });
+  };
+  try {
+    const result = await unlockOwner("https://gateway.example.test", "@unlock/chat");
+    assert.equal(result.role, "owner");
+    assert.equal(captured.url, "https://gateway.example.test/v1/admin/unlock");
+    assert.equal(captured.init.headers.Authorization, undefined);
+    assert.deepEqual(JSON.parse(captured.init.body), { command: "@unlock/chat" });
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("owner unlock rejects non-HTTPS gateways and malformed sessions", async () => {
+  await assert.rejects(() => unlockOwner("http://gateway.example.test", "secret"), /HTTPS/);
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async () => new Response(JSON.stringify({
+    accessToken: "short", tokenType: "Bearer", expiresIn: 3600, role: "owner"
+  }), { status: 200 });
+  try {
+    await assert.rejects(() => unlockOwner("https://gateway.example.test", "secret"), /invalid session/);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
 });
