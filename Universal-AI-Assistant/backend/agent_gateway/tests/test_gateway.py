@@ -230,8 +230,8 @@ class AgentGatewayTests(unittest.TestCase):
             "UAA_ARTIFACT_ROOT": self.temp.name + "/source-scan-artifacts",
             "UAA_ARTIFACT_DB_PATH": self.temp.name + "/source-scan-artifacts.sqlite3",
             "SOURCE_VERDICT_POLICY": "test_gateway:approve_source_only_when_all_scanners_are_clean",
-            "UAA_WORKER_URL": "https://worker.internal",
-            "UAA_WORKER_TOKEN": "w" * 40,
+            "UAA_SOURCE_WORKER_URL": "https://worker.internal",
+            "UAA_SOURCE_WORKER_TOKEN": "w" * 40,
             "UAA_WORKER_WORKSPACE_ROOT": self.temp.name + "/shared-workspaces",
         }, clear=False):
             headers = {"Authorization": "Bearer " + token, "Content-Type": "application/octet-stream"}
@@ -270,8 +270,8 @@ class AgentGatewayTests(unittest.TestCase):
             "UAA_ARTIFACT_ROOT": self.temp.name + "/source-reject-artifacts",
             "UAA_ARTIFACT_DB_PATH": self.temp.name + "/source-reject-artifacts.sqlite3",
             "SOURCE_VERDICT_POLICY": "test_gateway:reject_source_archive",
-            "UAA_WORKER_URL": "https://worker.internal",
-            "UAA_WORKER_TOKEN": "w" * 40,
+            "UAA_SOURCE_WORKER_URL": "https://worker.internal",
+            "UAA_SOURCE_WORKER_TOKEN": "w" * 40,
             "UAA_WORKER_WORKSPACE_ROOT": self.temp.name + "/source-reject-workspaces",
         }, clear=False):
             headers = {"Authorization": "Bearer " + token, "Content-Type": "application/octet-stream"}
