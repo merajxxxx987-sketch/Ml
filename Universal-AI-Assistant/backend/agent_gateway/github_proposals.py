@@ -159,7 +159,10 @@ async def approve(proposal_id: str) -> dict:
                 raise
         if current_sha != proposal["baseSha"]:
             raise HTTPException(status_code=409, detail="The GitHub file changed after this proposal was created. Review and create a fresh proposal.")
-        result = await github_bridge.write_file(proposal["path"], proposal["content"], proposal["message"])
+        result = await github_bridge.write_file(
+            proposal["path"], proposal["content"], proposal["message"],
+            expected_sha=proposal["baseSha"], enforce_expected=True,
+        )
         db = _database()
         try:
             db.execute("""
