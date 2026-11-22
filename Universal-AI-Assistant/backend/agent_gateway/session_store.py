@@ -101,10 +101,10 @@ def record_unlock_attempt(client_key: str, *, max_attempts: int = 5, window_seco
 
 
 def clear_unlock_attempts(client_key: str) -> None:
-    if _using_postgres():
-        return _postgres_clear_unlock_attempts(client_key)
     if not isinstance(client_key, str) or not client_key or len(client_key) > 128:
         raise ValueError("Invalid unlock client key.")
+    if _using_postgres():
+        return _postgres_clear_unlock_attempts(client_key)
     db = _connect()
     try:
         db.execute("DELETE FROM unlock_attempts WHERE client_key=?", (client_key,))
