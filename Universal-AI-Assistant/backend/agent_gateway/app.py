@@ -786,6 +786,30 @@ def _job_payload(job) -> dict:
     }
 
 
+@app.get("/v1/admin/artifacts")
+def list_owned_artifacts(
+    limit: int = 50,
+    principal: SessionPrincipal = Depends(require_owner_session),
+) -> dict:
+    if not 1 <= limit <= 100:
+        raise HTTPException(status_code=422, detail="Artifact list limit must be between 1 and 100.")
+    items = _artifact_store().list_owned(
+        actor_id=principal.subject, workspace_id=principal.workspace_id, limit=limit)
+    return {"artifacts": [_artifact_payload(item) for item in items]}
+
+
+@app.get("/v1/admin/jobs")
+def list_owned_broker_jobs(
+    limit: int = 50,
+    principal: SessionPrincipal = Depends(require_owner_session),
+) -> dict:
+    if not 1 <= limit <= 100:
+        raise HTTPException(status_code=422, detail="Job list limit must be between 1 and 100.")
+    items = _job_store().list_jobs(
+        actor_id=principal.subject, workspace_id=principal.workspace_id, limit=limit)
+    return {"jobs": [_job_payload(item) for item in items]}
+
+
 @app.post("/v1/admin/artifacts/{artifact_id}/scan")
 async def scan_owned_artifact(
     artifact_id: uuid.UUID,
