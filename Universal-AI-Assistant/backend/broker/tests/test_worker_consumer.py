@@ -3,6 +3,7 @@ import io
 import tempfile
 import time
 import unittest
+import zipfile
 from contextlib import contextmanager
 from pathlib import Path
 from types import SimpleNamespace
@@ -18,14 +19,19 @@ from worker_consumer import (
 
 class FakeArtifacts:
     max_apk_bytes = 1024 * 1024
+    max_archive_bytes = 1024 * 1024
+    max_archive_entries = 100
+    max_expanded_bytes = 2 * 1024 * 1024
+    max_compression_ratio = 200
 
-    def __init__(self, data: bytes):
+    def __init__(self, data: bytes, kind: str = "apk"):
         self.data = data
+        self.kind = kind
         self.digest = hashlib.sha256(data).hexdigest()
 
     def get_metadata(self, *, artifact_id, actor_id, workspace_id):
         return SimpleNamespace(
-            kind="apk", status="approved", sha256=self.digest,
+            kind=self.kind, status="approved", sha256=self.digest,
             size_bytes=len(self.data),
         )
 
@@ -171,6 +177,37 @@ class WorkerConsumerTests(unittest.TestCase):
             self.assertEqual(relayed, [job.job_id])
             self.assertIsNone(jobs.completed)
             self.assertIsNone(jobs.failed)
+
+    def test_consumer_safely_stages_approved_source_archive_and_runs_scan(self):
+        payload = io.BytesIO()
+        with zipfile.ZipFile(payload, "w", zipfile.ZIP_DEFLATED) as archive:
+            archive.writestr("src/main.py", "print('safe')")
+        data = payload.getvalue()
+        job = self.make_job(data)
+        job = Job(**{**job.__dict__, "operation": "source.semgrep"})
+        jobs = FakeJobs(job)
+        artifacts = FakeArtifacts(data, kind="source_archive")
+        with tempfile.TemporaryDirectory() as temp:
+            consumer = DurableWorkerConsumer(
+                jobs=jobs, artifacts=artifacts, worker_url="https://worker.internal",
+                worker_token="x" * 32, workspace_root=temp, worker_id="consumer-test",
+                heartbeat_interval=1,
+            )
+            observed = {}
+
+            def fake_invoke(job_id, operation, input_path):
+                staged = Path(temp) / job_id / input_path / "src" / "main.py"
+                observed["content"] = staged.read_text()
+                observed["operation"] = operation
+                return {"status": "completed", "job_id": job_id, "operation": operation,
+                        "tool": "semgrep", "summary": {"finding_count": 0}}
+
+            consumer._invoke_worker = fake_invoke
+            self.assertTrue(consumer.run_once())
+            self.assertEqual(observed["content"], "print('safe')")
+            self.assertEqual(observed["operation"], "source.semgrep")
+            self.assertEqual(jobs.completed["operation"], "source.semgrep")
+            self.assertFalse((Path(temp) / job.job_id).exists())
 
     def test_consumer_fails_closed_for_source_archive_operations(self):
         data = b"source-archive"
