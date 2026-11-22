@@ -19,7 +19,8 @@
     "react-native": "0.81.4",
     "@react-native-async-storage/async-storage": "2.2.0",
     "@uaa/agent-core": "0.1.0",
-    "react-native-passkeys": "0.4.2"
+    "react-native-passkeys": "0.4.2",
+    "uaa-device-lock": "file:modules/uaa-device-lock"
   },
   "devDependencies": {
     "@types/react": "~19.1.0",
