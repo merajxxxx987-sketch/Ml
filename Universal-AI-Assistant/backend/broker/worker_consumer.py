@@ -180,9 +180,12 @@ class DurableWorkerConsumer:
                 digest.hexdigest(), job.input_sha256.lower()
             ):
                 raise ArtifactAccessDenied("staged artifact digest mismatch")
-        except Exception:
+        except (ArtifactError, ArtifactNotFound, ConsumerError, OSError, ValueError):
             shutil.rmtree(job_dir, ignore_errors=True)
             raise
+        except Exception as exc:
+            shutil.rmtree(job_dir, ignore_errors=True)
+            raise ConsumerError("apk_staging_failed") from exc
         return "input.apk"
 
     def _worker_endpoint_for_operation(self, operation: str) -> tuple[str, str]:
@@ -234,9 +237,12 @@ class DurableWorkerConsumer:
                 measured = extractor._extract_validated(source, job_dir / "source")
             if not hmac.compare_digest(measured, job.input_sha256.lower()):
                 raise ArtifactAccessDenied("staged source archive digest mismatch")
-        except Exception:
+        except (ArtifactError, ArtifactNotFound, ConsumerError, OSError, ValueError):
             _cleanup_workspace(self.workspace_root, job.job_id)
             raise
+        except Exception as exc:
+            _cleanup_workspace(self.workspace_root, job.job_id)
+            raise ConsumerError("source_archive_staging_failed") from exc
         return "source"
 
     def _stage_approved_artifact(self, lease: Lease) -> str:
