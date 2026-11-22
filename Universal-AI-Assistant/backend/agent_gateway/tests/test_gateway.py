@@ -216,6 +216,12 @@ class AgentGatewayTests(unittest.TestCase):
         with zipfile.ZipFile(archive, "w") as output:
             output.writestr("src/main.py", "print('safe')")
         calls = []
+        adapter_options = []
+        real_adapter = app.ArtifactScannerAdapter
+
+        def capture_adapter(store, backend, **kwargs):
+            adapter_options.append(kwargs)
+            return real_adapter(store, backend, **kwargs)
 
         def fake_worker(self_backend, job_id, operation, input_path):
             calls.append((job_id, operation, input_path))
@@ -240,13 +246,15 @@ class AgentGatewayTests(unittest.TestCase):
                 content=archive.getvalue(), headers=headers,
             )
             self.assertEqual(uploaded.status_code, 200, uploaded.text)
-            with patch.object(SourceArchiveScannerBackend, "_call_worker", fake_worker):
+            with patch.object(SourceArchiveScannerBackend, "_call_worker", fake_worker), \
+                 patch.object(app, "ArtifactScannerAdapter", side_effect=capture_adapter):
                 scanned = self.client.post(
                     f"/v1/admin/artifacts/{uploaded.json()['artifactId']}/scan",
                     headers={"Authorization": "Bearer " + token},
                 )
             self.assertEqual(scanned.status_code, 200, scanned.text)
             self.assertEqual(scanned.json()["status"], "approved")
+            self.assertEqual(adapter_options, [{"lease_seconds": 1200}])
             self.assertEqual([item[1] for item in calls],
                              ["source.semgrep", "secrets.gitleaks", "filesystem.trivy"])
             self.assertEqual(len({item[0] for item in calls}), 1)
