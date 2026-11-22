@@ -305,7 +305,7 @@ def _provider_rate_limit_info(provider: str, response: httpx.Response) -> dict:
             duration_header = response.headers.get(header_name)
             if not duration_header:
                 continue
-            match = re.fullmatch(r"([0-9]+(?:\\.[0-9]+)?)(ms|s|m|h)", duration_header.strip())
+            match = re.fullmatch(r"([0-9]+(?:\.[0-9]+)?)(ms|s|m|h)", duration_header.strip())
             if match:
                 amount = float(match.group(1))
                 unit = match.group(2)
