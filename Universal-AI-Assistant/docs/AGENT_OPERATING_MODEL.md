@@ -4,7 +4,7 @@
 
 The project has nine registered agent identities. Each now has an explicit source-controlled playbook, role objective, responsibilities, safety boundaries, provider preference order and least-privilege tool mapping.
 
-The nine playbooks now live in one canonical JSON registry shared by TypeScript and the Python gateway. A FastAPI server-side gateway implements Gemini, Qwen, Groq and OpenRouter request adapters, injects each agent's system prompt, validates requests and retries only transient provider failures. A mobile-safe client contract is also present. However, the gateway is not deployed, no real API keys are configured, and no signed per-user session issuer or workspace ACL exists. The mobile app still stores tasks locally; no live agent session is connected.
+The nine playbooks now live in one canonical JSON registry shared by TypeScript and the Python gateway. A FastAPI server-side gateway implements Gemini, Qwen, Groq and OpenRouter request adapters, injects each agent's system prompt, validates requests and retries only transient provider failures. A mobile-safe client contract and a remote orchestration adapter are also present; the latter delegates each task to its assigned specialist and sends completed results to a separate Skeptic review when requested. However, the gateway is not deployed, no real API keys are configured, and no signed per-user session issuer or workspace ACL exists. The mobile app still stores tasks locally; no live agent session is connected.
 
 ## Agent directory
 
