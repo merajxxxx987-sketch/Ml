@@ -45,7 +45,7 @@ def validate_project_path(path: str) -> str:
     if not path.startswith("Universal-AI-Assistant/"):
         raise HTTPException(status_code=403, detail="Only the UAA project directory is writable.")
     parts = {part.lower() for part in path.split("/")}
-    if parts & BLOCKED_PARTS or path.lower().endswith(BLOCKED_SUFFIXES):
+    if parts & BLOCKED_PARTS or any("credential" in part or "secret" in part for part in parts) or path.lower().endswith(BLOCKED_SUFFIXES):
         raise HTTPException(status_code=403, detail="This path is protected from the app GitHub bridge.")
     if any(part.startswith(".") for part in path.split("/")) or any("secret" in part.lower() for part in path.split("/")):
         raise HTTPException(status_code=403, detail="Hidden and secret-related repository paths are protected.")
