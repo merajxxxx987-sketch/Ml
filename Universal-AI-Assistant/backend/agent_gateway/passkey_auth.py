@@ -46,8 +46,11 @@ def _config() -> tuple[str, str, str]:
             )
         except ValueError:
             valid_origin = False
-    if (not rp_id or any(ch in rp_id for ch in "/:@ ") or len(rp_id) > 253 or
-            not valid_origin or len(origin) > 500 or not rp_name or len(rp_name) > 64):
+    valid_rp_id = bool(re.fullmatch(
+        r"(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)(?:\.(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?))+",
+        rp_id,
+    ))
+    if (not valid_rp_id or not valid_origin or len(origin) > 500 or not rp_name or len(rp_name) > 64):
         raise HTTPException(status_code=503, detail="Passkey login is not configured for the private gateway domain and app signing identity yet.")
     return rp_id, origin, rp_name
 
@@ -57,8 +60,14 @@ def _database():
     raw_path = os.getenv("UAA_AUTH_DB_PATH", "/data/uaa-auth.sqlite3")
     path = Path(raw_path)
     if raw_path != ":memory:":
-        path.parent.mkdir(parents=True, exist_ok=True)
+        path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
     connection = sqlite3.connect(raw_path, timeout=10)
+    if raw_path != ":memory:":
+        try:
+            os.chmod(raw_path, 0o600)
+        except OSError:
+            connection.close()
+            raise
     connection.row_factory = sqlite3.Row
     connection.execute("PRAGMA foreign_keys = ON")
     connection.execute("""
