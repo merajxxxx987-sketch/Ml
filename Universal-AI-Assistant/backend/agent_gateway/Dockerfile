@@ -9,6 +9,7 @@ RUN pip install --no-cache-dir -r requirements.txt \
 COPY backend/agent_gateway/app.py ./app.py
 COPY backend/agent_gateway/session_auth.py ./session_auth.py
 COPY backend/agent_gateway/passkey_auth.py ./passkey_auth.py
+COPY backend/agent_gateway/device_lock_auth.py ./device_lock_auth.py
 COPY backend/agent_gateway/github_bridge.py ./github_bridge.py
 COPY backend/agent_gateway/github_proposals.py ./github_proposals.py
 COPY packages/agent-core/agent-playbooks.json ./agent-playbooks.json
