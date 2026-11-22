@@ -193,8 +193,7 @@ class ArtifactStore:
 
     def _put_object(self, key: str, source: Path) -> None:
         if self._s3 is not None:
-            self._s3.upload_file(str(source), self._bucket, key,
-                                 ExtraArgs={"ServerSideEncryption": "AES256"})
+            self._s3.upload_file(str(source), self._bucket, key)
             return
         destination = self.root / key
         if destination.parent != self.root:
