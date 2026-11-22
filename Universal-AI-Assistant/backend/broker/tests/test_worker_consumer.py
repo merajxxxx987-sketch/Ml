@@ -1,0 +1,140 @@
+import hashlib
+import io
+import tempfile
+import unittest
+from contextlib import contextmanager
+from pathlib import Path
+from types import SimpleNamespace
+
+from job_store import Job, Lease
+from worker_consumer import (
+    ConsumerError,
+    DurableWorkerConsumer,
+    _prepare_workspace,
+    _validate_worker_endpoint,
+)
+
+
+class FakeArtifacts:
+    max_apk_bytes = 1024 * 1024
+
+    def __init__(self, data: bytes):
+        self.data = data
+        self.digest = hashlib.sha256(data).hexdigest()
+
+    def get_metadata(self, *, artifact_id, actor_id, workspace_id):
+        return SimpleNamespace(
+            kind="apk", status="approved", sha256=self.digest,
+            size_bytes=len(self.data),
+        )
+
+    @contextmanager
+    def open_for_worker(self, *, artifact_id, actor_id, workspace_id):
+        yield io.BytesIO(self.data)
+
+
+class FakeJobs:
+    def __init__(self, job):
+        self.lease = Lease(job, "consumer-test", "opaque-lease-token", "2099-01-01T00:00:00+00:00")
+        self.status = "leased"
+        self.completed = None
+        self.failed = None
+
+    def claim_next(self, *, worker_id, lease_seconds):
+        return self.lease
+
+    def mark_running(self, **kwargs):
+        self.status = "running"
+
+    def get_job(self, *, job_id, actor_id):
+        return SimpleNamespace(status=self.status)
+
+    def renew_lease(self, **kwargs):
+        return self.lease
+
+    def complete(self, *, result, **kwargs):
+        self.completed = result
+        self.status = "succeeded"
+
+    def fail(self, *, error_code, **kwargs):
+        self.failed = error_code
+        self.status = "failed"
+
+
+class WorkerConsumerTests(unittest.TestCase):
+    def make_job(self, data):
+        return Job(
+            job_id="d2d4d55e-3a84-4f83-9ac2-6a2b7d15f2a1",
+            actor_id="owner", workspace_id="personal", operation="apk.inspect",
+            artifact_id="artifact", input_sha256=hashlib.sha256(data).hexdigest(),
+            status="queued", attempt=0, created_at="now", updated_at="now",
+        )
+
+    def test_worker_endpoint_requires_private_https_or_local_http(self):
+        self.assertEqual(
+            _validate_worker_endpoint("https://worker.internal", "x" * 32),
+            "https://worker.internal",
+        )
+        self.assertEqual(
+            _validate_worker_endpoint("http://127.0.0.1:8080", "x" * 32),
+            "http://127.0.0.1:8080",
+        )
+        for url in (
+            "http://worker.internal", "https://user:pass@worker.internal",
+            "https://worker.internal/path", "https://worker.internal?next=x",
+        ):
+            with self.subTest(url=url), self.assertRaises(ConsumerError):
+                _validate_worker_endpoint(url, "x" * 32)
+
+    def test_workspace_rejects_symlink_root(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp) / "linked"
+            root.symlink_to(Path(temp), target_is_directory=True)
+            with self.assertRaises(ConsumerError):
+                _prepare_workspace(root, "d2d4d55e-3a84-4f83-9ac2-6a2b7d15f2a1")
+
+    def test_consumer_stages_verified_apk_and_completes_job(self):
+        data = b"approved-apk-bytes"
+        job = self.make_job(data)
+        jobs = FakeJobs(job)
+        artifacts = FakeArtifacts(data)
+        with tempfile.TemporaryDirectory() as temp:
+            consumer = DurableWorkerConsumer(
+                jobs=jobs, artifacts=artifacts, worker_url="https://worker.internal",
+                worker_token="x" * 32, workspace_root=temp, worker_id="consumer-test",
+                heartbeat_interval=1,
+            )
+            observed = {}
+
+            def fake_invoke(job_id, operation, input_path):
+                staged = Path(temp) / job_id / input_path
+                observed["bytes"] = staged.read_bytes()
+                observed["operation"] = operation
+                return {"status": "completed", "result": {"summary": "inspected"}}
+
+            consumer._invoke_worker = fake_invoke
+            self.assertTrue(consumer.run_once())
+            self.assertEqual(observed["bytes"], data)
+            self.assertEqual(observed["operation"], "apk.inspect")
+            self.assertEqual(jobs.completed, {"summary": "inspected"})
+            self.assertEqual(jobs.status, "succeeded")
+            self.assertFalse((Path(temp) / job.job_id).exists())
+
+    def test_consumer_fails_closed_for_source_archive_operations(self):
+        data = b"source-archive"
+        job = self.make_job(data)
+        job = Job(**{**job.__dict__, "operation": "source.semgrep"})
+        jobs = FakeJobs(job)
+        with tempfile.TemporaryDirectory() as temp:
+            consumer = DurableWorkerConsumer(
+                jobs=jobs, artifacts=FakeArtifacts(data), worker_url="https://worker.internal",
+                worker_token="x" * 32, workspace_root=temp, worker_id="consumer-test",
+                heartbeat_interval=1,
+            )
+            self.assertTrue(consumer.run_once())
+            self.assertEqual(jobs.failed, "worker_execution_failed")
+            self.assertFalse((Path(temp) / job.job_id).exists())
+
+
+if __name__ == "__main__":
+    unittest.main()
