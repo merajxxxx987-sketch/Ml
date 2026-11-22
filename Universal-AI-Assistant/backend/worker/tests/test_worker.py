@@ -166,6 +166,44 @@ class WorkerSafetyTests(unittest.TestCase):
             with self.assertRaises(HTTPException):
                 _scan_tree_limits(root)
 
+
+    def test_malformed_scanner_report_structures_return_controlled_errors(self):
+        from app import _scan_summary
+        cases = [
+            ("source.semgrep", json.dumps({"results": "not-a-list"})),
+            ("source.semgrep", json.dumps({"results": [{"extra": "bad"}]})),
+            ("secrets.gitleaks", json.dumps({"secret": "not-a-list"})),
+            ("secrets.gitleaks", json.dumps(["not-an-object"])),
+            ("filesystem.trivy", json.dumps({"Results": [{"Secrets": "not-a-list"}]})),
+            ("filesystem.trivy", json.dumps({"Results": ["not-an-object"]})),
+        ]
+        with tempfile.TemporaryDirectory() as temp:
+            report = Path(temp) / "report.json"
+            for operation, payload in cases:
+                with self.subTest(operation=operation, payload=payload):
+                    report.write_text(payload)
+                    with self.assertRaises(HTTPException) as error:
+                        _scan_summary(operation, report)
+                    self.assertEqual(error.exception.status_code, 422)
+
+    def test_gitleaks_stderr_is_suppressed_before_response(self):
+        from app import run_security_scan
+        with tempfile.TemporaryDirectory() as temp:
+            source = Path(temp) / "source"
+            source.mkdir()
+            (source / "main.py").write_text("print('safe')")
+            request = JobRequest(job_id=uuid.uuid4(), operation="secrets.gitleaks", input_path="source")
+            completed = subprocess.CompletedProcess(args=[], returncode=0, stdout="", stderr="")
+            def fake_run(command, **kwargs):
+                kwargs["stderr"].write(b"LEAKED_SECRET_SHOULD_NOT_RETURN")
+                kwargs["stdout"].write(b"[]")
+                return completed
+            with patch("app.shutil.which", return_value="/usr/bin/gitleaks"), \
+                 patch("app.subprocess.run", side_effect=fake_run):
+                result = run_security_scan(source, request)
+            self.assertNotIn("LEAKED_SECRET_SHOULD_NOT_RETURN", str(result))
+            self.assertIn("suppressed", result["stderr"])
+
     def test_gitleaks_summary_never_returns_secret_values(self):
         from app import _scan_summary
         with tempfile.TemporaryDirectory() as temp:

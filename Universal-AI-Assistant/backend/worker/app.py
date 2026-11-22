@@ -185,18 +185,28 @@ def _scan_summary(operation: str, report_path: Path) -> dict:
 
     findings = []
     if operation == "source.semgrep":
+        if (not isinstance(payload, dict)
+                or not isinstance(payload.get("results", []), list)
+                or not isinstance(payload.get("errors", []), list)
+                or any(not isinstance(item, dict) for item in payload.get("results", []))):
+            raise HTTPException(status_code=422, detail="Semgrep returned an invalid report structure")
         for item in payload.get("results", []):
             extra = item.get("extra") or {}
+            start = item.get("start") or {}
+            if not isinstance(extra, dict) or not isinstance(start, dict):
+                raise HTTPException(status_code=422, detail="Semgrep returned malformed finding metadata")
             findings.append({
                 "rule_id": item.get("check_id"),
                 "path": item.get("path"),
-                "line": (item.get("start") or {}).get("line"),
+                "line": start.get("line"),
                 "severity": extra.get("severity"),
             })
         return {"finding_count": len(payload.get("results", [])),
                 "error_count": len(payload.get("errors", [])), "findings": findings[:MAX_SCAN_FINDINGS]}
     if operation == "secrets.gitleaks":
-        items = payload if isinstance(payload, list) else []
+        if not isinstance(payload, list) or any(not isinstance(item, dict) for item in payload):
+            raise HTTPException(status_code=422, detail="Gitleaks returned an invalid report structure")
+        items = payload
         for item in items:
             findings.append({
                 "rule_id": item.get("RuleID"),
@@ -207,14 +217,20 @@ def _scan_summary(operation: str, report_path: Path) -> dict:
             })
         return {"finding_count": len(items), "findings": findings[:MAX_SCAN_FINDINGS],
                 "secret_values_returned": False}
+    if not isinstance(payload, dict) or not isinstance(payload.get("Results") or [], list):
+        raise HTTPException(status_code=422, detail="Trivy returned an invalid report structure")
     results = payload.get("Results") or []
     counts = {"vulnerabilities": 0, "misconfigurations": 0, "secrets": 0, "licenses": 0}
     for target in results:
+        if not isinstance(target, dict):
+            raise HTTPException(status_code=422, detail="Trivy returned malformed target metadata")
         target_name = target.get("Target")
         for field, key in (("Vulnerabilities", "vulnerabilities"),
                            ("Misconfigurations", "misconfigurations"),
                            ("Secrets", "secrets"), ("Licenses", "licenses")):
             items = target.get(field) or []
+            if not isinstance(items, list) or any(not isinstance(item, dict) for item in items):
+                raise HTTPException(status_code=422, detail="Trivy returned malformed finding metadata")
             counts[key] += len(items)
             for item in items:
                 findings.append({
@@ -264,6 +280,9 @@ def run_security_scan(source: Path, request: JobRequest) -> dict:
             raise HTTPException(status_code=408, detail=f"{tool_id} scan timed out")
         except OSError:
             raise HTTPException(status_code=500, detail=f"{tool_id} could not be started")
+        if request.operation == "secrets.gitleaks" and stderr:
+            # Do not surface raw scanner diagnostics; only redacted findings are returned.
+            stderr = "Gitleaks diagnostics suppressed to prevent accidental secret disclosure."
         if result.returncode not in (0, 1):
             raise HTTPException(status_code=422, detail={"tool": tool_id, "exit_code": result.returncode,
                 "stderr": stderr})
