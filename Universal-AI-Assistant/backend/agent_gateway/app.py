@@ -835,8 +835,8 @@ async def scan_owned_artifact(
             policy = load_source_verdict_policy()
             backend = SourceArchiveScannerBackend(
                 workspace_root=os.getenv("UAA_WORKER_WORKSPACE_ROOT", "/workspaces"),
-                worker_url=os.getenv("UAA_WORKER_URL", ""),
-                worker_token=os.getenv("UAA_WORKER_TOKEN", ""),
+                worker_url=os.getenv("UAA_SOURCE_WORKER_URL", ""),
+                worker_token=os.getenv("UAA_SOURCE_WORKER_TOKEN", ""),
                 verdict_policy=policy,
                 max_expanded_bytes=store.max_expanded_bytes,
                 max_entries=store.max_archive_entries,
@@ -854,7 +854,7 @@ async def scan_owned_artifact(
     except (InvalidScanAttestation, ArtifactAccessDenied, SourceArchiveScanError) as error:
         raise HTTPException(status_code=502, detail="Scanner attestation failed; artifact remains unavailable.") from error
     except Exception as error:
-        raise HTTPException(status_code=502, detail="Trusted APK scanner failed; artifact remains quarantined.") from error
+        raise HTTPException(status_code=502, detail="Trusted artifact scanner failed; artifact remains quarantined.") from error
     return {
         "artifactId": execution.artifact.artifact_id,
         "status": execution.artifact.status,
