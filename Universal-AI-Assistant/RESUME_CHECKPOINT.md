@@ -632,3 +632,12 @@ This section is the authoritative handoff point. If the user opens a new chat/ta
 - GitHub Actions runs appeared for the latest code commit: Agent Core run 45005625248 and Tool Worker run 45005625292. Both were pending with no jobs returned at the last poll. Their results are not verified; the current APK is not confirmed built.
 - Current branch comparison: 494 commits ahead and 5 behind main at the last comparison. Do not merge/rebase automatically. Draft PR #1 remains open.
 - Manual activation still requires private gateway hosting/domain, owner hash and session-signing secret, GitHub token, persistent /data volume, and final Android signing fingerprint + assetlinks.json. Do not put any secrets in chat or the APK.
+
+
+## CI root-cause fix and rerun — 2026-11-22
+- Current PR head before this checkpoint: 6902e7aaecd39f73871481cf5e30597ccf0d0655.
+- Run 45005793012 exposed one exact syntax defect: an extra backslash in publicGatewayEndpoint URL trimming at gateway-client.ts line 198. This caused both the agent-core gateway-client/gateway-runner test files and mobile TypeScript check to fail at parse time; gateway Python tests passed.
+- Corrected the malformed regex to the same valid slash-trimming pattern used by the other gateway URL helpers. Commit: 6902e7aaecd39f73871481cf5e30597ccf0d0655.
+- Fresh Agent Core run 45005867510: unit-tests COMPLETED SUCCESS; mobile-typecheck and gateway-tests were still IN PROGRESS at last poll. This workflow also runs Android export, native prebuild and assembleDebug within the mobile job; no APK success is confirmed yet.
+- Tool Worker run 45005867534 was PENDING with no job list returned at last poll.
+- Do not merge or release until all latest-head jobs finish and the APK artifact is confirmed.
