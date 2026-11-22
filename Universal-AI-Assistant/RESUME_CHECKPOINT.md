@@ -249,3 +249,10 @@ This section is the authoritative handoff point. If the user opens a new chat/ta
 - Latest code CI before this checkpoint-only handoff: Tool worker run `44988800617`, Agent core run `44988800618`; both were queued and no passing result had been confirmed. A checkpoint-only commit may create a newer Agent core run; always check the newest branch-head run before claiming CI success.
 - The editing runtime cannot reach GitHub from its shell, so local clone-based test execution was unavailable. GitHub Actions is the verification source; do not infer success from committed tests.
 - Continue from the branch head and inspect newest Actions runs. Do not merge, publish APK, expose gateway, or claim deployed scanner/scheduler/provider integrations.
+
+
+## CI duplicate-trigger correction — 2026-11-22
+- Identified why recent CI queues accumulated duplicate runs: both workflows triggered on `push` and `pull_request` for the same open PR branch, while the concurrency group used different ref formats for the two events.
+- Removed the redundant `push` trigger from both workflows while the active feature work is covered by Draft PR #1; retained `pull_request` and `workflow_dispatch`.
+- Normalized concurrency grouping to `github.event.pull_request.head.ref || github.ref_name`, so future event types for the same branch share one concurrency group.
+- This reduces duplicate runner demand; it does not guarantee immediate runner availability. Recheck the newest PR-triggered runs after this commit.

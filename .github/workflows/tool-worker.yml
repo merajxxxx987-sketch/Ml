@@ -8,18 +8,10 @@ on:
       - "Universal-AI-Assistant/backend/broker/**"
       - "Universal-AI-Assistant/docs/**"
       - ".github/workflows/tool-worker.yml"
-  push:
-    branches:
-      - "work/universal-ai-assistant-foundation"
-    paths:
-      - "Universal-AI-Assistant/backend/worker/**"
-      - "Universal-AI-Assistant/backend/broker/**"
-      - "Universal-AI-Assistant/docs/**"
-      - ".github/workflows/tool-worker.yml"
 
 # Avoid spending runners on superseded commits from the same PR/branch.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.head.ref || github.ref }}
+  group: ${{ github.workflow }}-${{ github.event.pull_request.head.ref || github.ref_name }}
   cancel-in-progress: true
 
 permissions:

@@ -1,9 +1,5 @@
 name: Agent core checks
 on:
-  push:
-    paths:
-      - "Universal-AI-Assistant/**"
-      - ".github/workflows/universal-ai-assistant.yml"
   pull_request:
     paths:
       - "Universal-AI-Assistant/**"
@@ -11,7 +7,7 @@ on:
   workflow_dispatch:
 # Avoid spending runners on superseded commits from the same PR/branch.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.head.ref || github.ref }}
+  group: ${{ github.workflow }}-${{ github.event.pull_request.head.ref || github.ref_name }}
   cancel-in-progress: true
 
 jobs:
