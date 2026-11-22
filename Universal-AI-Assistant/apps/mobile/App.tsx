@@ -42,6 +42,7 @@ export default function App() {
   const [ownerToken,setOwnerToken] = useState<string | null>(null);
   const [githubBridgeMessage,setGithubBridgeMessage] = useState("GitHub status has not been checked.");
   const [providerLimits,setProviderLimits] = useState<ProviderRateLimit[]>([]);
+  const [providerLimitsLoaded,setProviderLimitsLoaded] = useState(false);
   const [providerLimitMessage,setProviderLimitMessage] = useState("No provider quota status checked yet.");
   const gatewayBaseUrl = process.env.EXPO_PUBLIC_UAA_GATEWAY_URL ?? "";
 
@@ -93,9 +94,10 @@ export default function App() {
       }
     }).catch(() => {
       // A malformed cache is ignored; it is never used as authority for provider availability.
-    });
+    }).finally(() => setProviderLimitsLoaded(true));
   }, []);
   useEffect(() => {
+    if (!providerLimitsLoaded) return;
     if (providerLimits.length) {
       AsyncStorage.setItem(PROVIDER_LIMITS_KEY, JSON.stringify(providerLimits)).catch(() => {
         setProviderLimitMessage("Quota report is available now but could not be saved on this device.");
