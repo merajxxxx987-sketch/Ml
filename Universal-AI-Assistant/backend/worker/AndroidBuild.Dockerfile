@@ -30,7 +30,12 @@ RUN set -eux; \
     yes | sdkmanager --sdk_root="$ANDROID_SDK_ROOT" --licenses >/dev/null; \
     sdkmanager --sdk_root="$ANDROID_SDK_ROOT" \
       "platform-tools" "platforms;android-${ANDROID_API_LEVEL}" "build-tools;${ANDROID_BUILD_TOOLS}"; \
-    chmod -R a+rX "$ANDROID_SDK_ROOT"
+    chmod -R a+rX "$ANDROID_SDK_ROOT"; \
+    curl --fail --location --retry 3 "https://services.gradle.org/distributions/gradle-${GRADLE_VERSION}-bin.zip" -o /tmp/gradle.zip; \
+    echo "${GRADLE_SHA256}  /tmp/gradle.zip" | sha256sum --check --strict; \
+    unzip -q /tmp/gradle.zip -d /opt; \
+    rm /tmp/gradle.zip; \
+    ln -s "/opt/gradle-${GRADLE_VERSION}/bin/gradle" /usr/local/bin/gradle
 
 WORKDIR /opt/worker
 COPY requirements.txt .
