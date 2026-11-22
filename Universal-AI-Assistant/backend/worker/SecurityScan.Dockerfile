@@ -1,4 +1,4 @@
-# Security scanner image. All release versions and upstream SHA-256 values are mandatory.
+# Security scanner image. Versions and upstream checksums are pinned; change them only with verified release metadata.
 FROM python:3.12-slim-bookworm
 
 ARG SEMGREP_VERSION=1.186.0
