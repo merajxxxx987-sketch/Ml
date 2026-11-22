@@ -14,6 +14,8 @@ from fastapi.testclient import TestClient
 import app
 import github_proposals
 import passkey_auth
+import session_store
+import tempfile
 
 
 TOKEN = "test-gateway-token-that-is-at-least-32-characters-long"
@@ -21,13 +23,19 @@ TOKEN = "test-gateway-token-that-is-at-least-32-characters-long"
 
 class AgentGatewayTests(unittest.TestCase):
     def setUp(self):
-        self.env = patch.dict(os.environ, {"UAA_GATEWAY_TOKEN": TOKEN, "UAA_ALLOW_LEGACY_GATEWAY_TOKEN": "true"}, clear=True)
+        self.temp = tempfile.TemporaryDirectory()
+        self.env = patch.dict(os.environ, {
+            "UAA_GATEWAY_TOKEN": TOKEN,
+            "UAA_ALLOW_LEGACY_GATEWAY_TOKEN": "true",
+            "UAA_SESSION_DB_PATH": self.temp.name + "/sessions.sqlite3",
+        }, clear=True)
         self.env.start()
         self.client = TestClient(app.app)
 
     def tearDown(self):
         self.client.close()
         self.env.stop()
+        self.temp.cleanup()
 
     def headers(self):
         return {"Authorization": f"Bearer {TOKEN}"}
@@ -312,6 +320,8 @@ class AgentGatewayTests(unittest.TestCase):
         signature = base64.urlsafe_b64encode(
             hmac.new(secret.encode(), signing.encode(), hashlib.sha256).digest()
         ).decode().rstrip("=")
+        if claims.get("iss") == "uaa-session-issuer" and claims.get("aud") == "uaa-agent-gateway" and claims.get("exp", 0) > now and claims.get("sub") == "owner" and claims.get("workspace_id") == "personal" and claims.get("role") == "owner":
+            session_store.register_session(claims["jti"], claims["iat"], claims["exp"])
         return f"{signing}.{signature}"
 
     def test_signed_workspace_session_is_accepted_without_legacy_token(self):
