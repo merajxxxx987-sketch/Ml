@@ -18,7 +18,7 @@ export interface AgentPlaybook {
   providerPreference: readonly ProviderId[];
 }
 
-import PLAYBOOK_DATA from "../agent-playbooks.json";
+import PLAYBOOK_DATA from "../agent-playbooks.json" with { type: "json" };
 
 const PLAYBOOKS = PLAYBOOK_DATA as readonly AgentPlaybook[];
 
