@@ -7,7 +7,6 @@ from typing import Awaitable, Callable
 MAX_TOOL_CALLS = 3
 MAX_TOOL_RESULT_CHARS = 4000
 _OPERATION = re.compile(r"^[a-z][a-z0-9_.-]{1,39}$")
-_PATH = re.compile(r"^[A-Za-z0-9_./-]{1,512}$")
 
 
 class ToolLoopProtocolError(ValueError):
@@ -27,21 +26,18 @@ def parse_agent_envelope(raw: str) -> dict:
         if set(value) != {"type", "text"} or not isinstance(value["text"], str) or not value["text"].strip() or len(value["text"]) > 10000:
             raise ToolLoopProtocolError("Invalid final response envelope.")
         return {"type": "final", "text": value["text"]}
-    if set(value) != {"type", "operation", "inputPath"}:
+    if set(value) != {"type", "operation"}:
         raise ToolLoopProtocolError("Invalid tool-call envelope.")
-    operation, path = value["operation"], value["inputPath"]
+    operation = value["operation"]
     if not isinstance(operation, str) or not _OPERATION.fullmatch(operation):
         raise ToolLoopProtocolError("Invalid tool operation.")
-    if (not isinstance(path, str) or not _PATH.fullmatch(path) or path.startswith("/")
-            or "\\\\" in path or any(part in (".", "..", "") for part in path.split("/"))):
-        raise ToolLoopProtocolError("Invalid workspace-relative tool input path.")
-    return {"type": "tool_call", "operation": operation, "inputPath": path}
+    return {"type": "tool_call", "operation": operation}
 
 
 async def run_tool_loop(
     messages: list[dict],
     call_model: Callable[[list[dict]], Awaitable[dict]],
-    execute_tool: Callable[[str, str], Awaitable[dict]],
+    execute_tool: Callable[[str, int], Awaitable[dict]],
     *,
     max_tool_calls: int = MAX_TOOL_CALLS,
 ) -> dict:
@@ -56,7 +52,7 @@ async def run_tool_loop(
             return {"text": envelope["text"], "toolCalls": executions, "finishReason": "stop"}
         if len(executions) >= max_tool_calls:
             break
-        result = await execute_tool(envelope["operation"], envelope["inputPath"])
+        result = await execute_tool(envelope["operation"], len(executions) + 1)
         # Only bounded typed metadata is returned to the model; never forward raw logs or secrets.
         safe_result = {
             "status": str(result.get("status", "unknown"))[:32],
