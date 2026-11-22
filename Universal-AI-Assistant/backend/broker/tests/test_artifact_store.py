@@ -268,6 +268,19 @@ class ArtifactStoreTests(unittest.TestCase):
         self.assertEqual(events[-1]["resource_id"], item.artifact_id)
 
 
+
+    def test_completed_tombstone_is_not_reprocessed_and_repeat_delete_is_safe(self):
+        item, _ = self.ingest()
+        self.assertTrue(self.store.delete_owned(
+            artifact_id=item.artifact_id, actor_id="owner", workspace_id="ws"))
+        self.assertFalse(self.store.delete_owned(
+            artifact_id=item.artifact_id, actor_id="owner", workspace_id="ws"))
+        self.assertEqual(self.store.purge_expired(limit=1), [])
+        with self.store._connect() as db:
+            row = db.execute("SELECT storage_key FROM artifacts WHERE artifact_id=?",
+                             (item.artifact_id,)).fetchone()
+        self.assertEqual(row["storage_key"], "")
+
     def test_existing_database_gets_retention_deadlines_on_upgrade(self):
         legacy_db = Path(self.temp.name) / "legacy.sqlite3"
         with sqlite3.connect(legacy_db) as db:

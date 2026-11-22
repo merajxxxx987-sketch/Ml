@@ -29,7 +29,7 @@ The future gateway must verify a real signed user session (issuer, audience, sig
 ## Still required before production
 - Identity provider/session validation, workspace ACL database and authenticated API gateway.
 - Public upload/download service, scanner executable adapter/callback, worker launcher and mobile connection.
-- Artifact expiry scheduler, stronger secure-deletion guarantees, audit export/unification across databases, off-host immutable audit storage, encrypted volumes, backups and restore tests.
+- Deployment/monitoring of the trusted retention scheduler, stronger secure-deletion guarantees, audit export/unification across databases, off-host immutable audit storage, encrypted volumes, backups and restore tests.
 - Disposable per-job container/VM, deny-by-default egress, enforced CPU/RAM/disk/time quotas and operational monitoring.
 
 Keep the app gateway disabled until identity and authorization are configured. Rebuild, edits, install, signing, device control, release, deployment, deletion and outbound network operations require separate server-side owner approval.
@@ -38,6 +38,7 @@ Keep the app gateway disabled until identity and authorization are configured. R
 ## Artifact lifecycle and retention
 - New artifacts receive a configurable expiry timestamp (30 days by default); the database migration adds the expiry column to existing installations.
 - Trusted owners can revoke an artifact within their actor + workspace scope. Revocation marks a durable `deleted` tombstone and removes any active scan lease before unlinking the private object.
-- A trusted scheduler can call `purge_expired(now=..., limit=...)` in bounded batches. It also retries file cleanup for tombstones left behind by an interrupted filesystem unlink.
+- `retention_scheduler.py` wraps `purge_expired` in a SQLite single-runner lease, bounded batch count and explicit run summary. An expired lease permits crash recovery; overlapping runs are rejected. It is a trusted-backend library, not a public endpoint or deployed cron job.
+- Successfully unlinked objects have their private storage key cleared while tombstone metadata remains. If unlink fails or the process crashes first, the key remains and the next run retries cleanup. Completed tombstones no longer occupy every future purge batch.
 - On every worker open, the stored file is opened with `O_NOFOLLOW` where supported, checked as a regular file, and re-hashed against the scanner-approved SHA-256 before bytes are returned. This detects post-approval mutation and blocks symlink replacement; it is defense in depth, not a substitute for private volume permissions and a hardened host.\n- Worker access is denied immediately after revocation. Tombstone metadata remains for audit correlation; this is not a promise of forensic/physical erasure on SSD, snapshots or backups.
 - No scheduler, API endpoint or user-facing deletion screen is enabled yet; deployment must schedule the method from trusted backend code and separately audit the action.

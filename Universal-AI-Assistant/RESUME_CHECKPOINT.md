@@ -225,3 +225,13 @@ This section is the authoritative handoff point. If the user opens a new chat/ta
 - The initial attempts were cancelled by rapid same-branch updates. A retry attempt has queued the reverse-engineering image job (`137103491991`) and Agent core mobile typecheck (`137103528061`).
 - Other jobs in those runs still show cancelled; the retry API returned a 403 for additional jobs because the containing run was already active. Recheck statuses before claiming tests pass. Broker-tests job from that run was cancelled and still needs a successful run.
 - Latest checkpoint commit is newer than the code-triggered run because checkpoint/docs commits do not match all workflow path filters. The tested source commit is `816d72fd88a6c7cf192c1ab827f2b9b918d38a84`.
+
+
+## Retention scheduler and purge-queue correction — 2026-11-22
+- Fixed a purge starvation bug: previously every completed `deleted` tombstone remained eligible forever and could consume every bounded batch. Successfully unlinked objects now have `storage_key=''`; tombstone metadata remains, but completed rows no longer re-enter the purge queue.
+- Failed/interrupted unlink remains retryable because the storage key is cleared only after unlink succeeds. Repeated owner deletion safely handles already-cleared keys.
+- Added `backend/broker/retention_scheduler.py`: trusted-backend wrapper with a SQLite single-runner lease, bounded batch size/count, lease renewal/release and explicit summary. Overlapping runs are rejected; a crashed run can be retried after lease expiry. No public endpoint or deployed cron/scheduler is enabled.
+- Added scheduler regression tests for overlap rejection, bounded batches, crash/unlink retry, tombstone starvation and invalid limits; added repeated-delete/tombstone regression coverage.
+- Latest implementation commit sequence: purge-queue correction `5e54e8084b12f197e462d0836cd1e4e75d64bec8`, scheduler `19c861c51d8724f9ba2715cee028fcf7fc2157c2`, scheduler tests `f36fe2b09335adf667c1520b9e8a158449b5115c`. A follow-up combined correction/checkpoint commit is pending.
+- CI runs on earlier rapid commits were cancelled by same-branch concurrency; latest workflow attempts for commit `380c15586b62c85e27654f1644dfb38027a8177b` were queued at the last poll. Recheck CI on the final combined commit; no tests or image builds are claimed passing yet.
+- Scheduler is not deployed, and physical unlink is not a guarantee of erasure from snapshots/backups. Gateway remains disabled.

@@ -56,10 +56,12 @@ class RetentionSchedulerTests(unittest.TestCase):
         first = self.add_expired("first.zip")
         second = self.add_expired("second.zip")
         scheduler = RetentionScheduler(self.store, batch_size=1, lease_seconds=30)
-        scheduler.run(max_batches=1)
-        result = scheduler.run(max_batches=1)
-        self.assertEqual(result.artifact_ids, (second.artifact_id,))
-        self.assertNotEqual(first.artifact_id, second.artifact_id)
+        first_batch = scheduler.run(max_batches=1)
+        second_batch = scheduler.run(max_batches=1)
+        self.assertEqual(first_batch.deleted_count, 1)
+        self.assertEqual(second_batch.deleted_count, 1)
+        self.assertEqual(set(first_batch.artifact_ids + second_batch.artifact_ids),
+                         {first.artifact_id, second.artifact_id})
 
     def test_overlapping_scheduler_run_is_rejected(self):
         scheduler = RetentionScheduler(self.store, batch_size=1, lease_seconds=30)

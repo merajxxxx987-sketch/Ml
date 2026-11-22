@@ -397,15 +397,16 @@ class ArtifactStore:
                     db, event_type="artifact.deleted", actor_id=owner["actor_id"],
                     workspace_id=owner["workspace_id"], resource_id=artifact_id,
                     details={"reason": "owner_revocation"})
-        path = self.root / row["storage_key"]
-        if path.parent != self.root or path.is_symlink():
-            raise ArtifactError("artifact storage path is invalid")
-        path.unlink(missing_ok=True)
-        # Clear the private object key only after unlink succeeds. If the process
-        # crashes first, the tombstone retains the key so the scheduler can retry.
-        with self._connect() as db:
-            db.execute("UPDATE artifacts SET storage_key='' WHERE artifact_id=? AND status='deleted'",
-                       (artifact_id,))
+        if row["storage_key"]:
+            path = self.root / row["storage_key"]
+            if path.parent != self.root or path.is_symlink():
+                raise ArtifactError("artifact storage path is invalid")
+            path.unlink(missing_ok=True)
+            # Clear the private object key only after unlink succeeds. If the process
+            # crashes first, the tombstone retains the key so the scheduler can retry.
+            with self._connect() as db:
+                db.execute("UPDATE artifacts SET storage_key='' WHERE artifact_id=? AND status='deleted'",
+                           (artifact_id,))
         return was_active
 
     def purge_expired(self, *, now: datetime | None = None,
