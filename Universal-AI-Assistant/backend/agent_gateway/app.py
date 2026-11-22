@@ -962,8 +962,11 @@ async def list_agents() -> dict:
     }
 
 
-@app.post("/v1/agents/{agent_id}/run", dependencies=[Depends(require_gateway_auth)])
-async def run_agent(agent_id: str, request: AgentRunRequest) -> dict:
+@app.post("/v1/agents/{agent_id}/run")
+async def run_agent(
+    agent_id: str, request: AgentRunRequest,
+    principal: SessionPrincipal | None = Depends(require_gateway_auth),
+) -> dict:
     if len(request.messages) > 40 or sum(len(message.content) for message in request.messages) > 60000:
         raise HTTPException(status_code=413, detail="Conversation input exceeds the configured limit.")
-    return await _run_agent(agent_id, request)
+    return await _run_agent(agent_id, request, principal)
