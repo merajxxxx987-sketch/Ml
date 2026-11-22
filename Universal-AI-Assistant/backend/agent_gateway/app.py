@@ -19,6 +19,7 @@ from argon2.exceptions import InvalidHashError, VerificationError, VerifyMismatc
 
 from session_auth import SessionPrincipal, issue_owner_session, verify_session_token
 import github_bridge
+import passkey_auth
 
 PLAYBOOK_FILE = Path(__file__).resolve().parent.parent.parent / "packages" / "agent-core" / "agent-playbooks.json"
 if not PLAYBOOK_FILE.is_file():
@@ -83,6 +84,12 @@ class OwnerUnlockRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
     command: str = Field(min_length=1, max_length=256)
 
+
+class PasskeyVerifyRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    challenge_id: str = Field(alias="challengeId", min_length=1, max_length=128)
+    credential: dict
+
 def _gateway_token() -> str:
     token = os.getenv("UAA_GATEWAY_TOKEN", "")
     if len(token) < 32:
@@ -106,6 +113,12 @@ def require_gateway_auth(authorization: str | None = Header(default=None)) -> Se
     principal = verify_session_token(supplied)
     if principal.subject != "owner" or principal.workspace_id != "personal" or principal.role != "owner":
         raise HTTPException(status_code=403, detail="This private assistant accepts only its owner session.")
+    return principal
+
+
+def require_owner_session(principal: SessionPrincipal | None = Depends(require_gateway_auth)) -> SessionPrincipal:
+    if principal is None or principal.subject != "owner" or principal.workspace_id != "personal" or principal.role != "owner":
+        raise HTTPException(status_code=401, detail="A signed owner session is required for passkey management.")
     return principal
 
 
@@ -414,6 +427,32 @@ async def unlock_owner(request: Request, payload: OwnerUnlockRequest) -> dict:
         raise HTTPException(status_code=401, detail="Owner unlock command was not accepted.")
 
     _UNLOCK_ATTEMPTS.pop(host, None)
+    return {"accessToken": issue_owner_session(), "tokenType": "Bearer", "expiresIn": 3600, "role": "owner"}
+
+
+@app.get("/v1/admin/passkeys/status", dependencies=[Depends(require_owner_session)])
+async def owner_passkey_status() -> dict:
+    return passkey_auth.status()
+
+
+@app.post("/v1/admin/passkeys/registration/options", dependencies=[Depends(require_owner_session)])
+async def owner_passkey_registration_options() -> dict:
+    return passkey_auth.registration_options()
+
+
+@app.post("/v1/admin/passkeys/registration/verify", dependencies=[Depends(require_owner_session)])
+async def owner_passkey_registration_verify(payload: PasskeyVerifyRequest) -> dict:
+    return passkey_auth.verify_registration(payload.challenge_id, payload.credential)
+
+
+@app.post("/v1/admin/passkeys/authentication/options")
+async def owner_passkey_authentication_options() -> dict:
+    return passkey_auth.authentication_options()
+
+
+@app.post("/v1/admin/passkeys/authentication/verify")
+async def owner_passkey_authentication_verify(payload: PasskeyVerifyRequest) -> dict:
+    passkey_auth.verify_authentication(payload.challenge_id, payload.credential)
     return {"accessToken": issue_owner_session(), "tokenType": "Bearer", "expiresIn": 3600, "role": "owner"}
 
 
