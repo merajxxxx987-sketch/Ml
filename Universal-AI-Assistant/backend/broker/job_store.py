@@ -6,6 +6,7 @@ and workspace membership. It never accepts client-supplied roles or filesystem p
 from __future__ import annotations
 
 import hashlib
+from contextlib import contextmanager
 import hmac
 import json
 import secrets
@@ -14,7 +15,7 @@ import uuid
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
-from typing import Any, Literal
+from typing import Any, Iterator, Literal
 
 Operation = Literal[
     "apk.inspect", "apk.decompile", "apk.decode_resources",
@@ -114,11 +115,19 @@ class JobStore:
             """)
             db.execute("CREATE INDEX IF NOT EXISTS jobs_queue_idx ON jobs(status, created_at)")
 
-    def _connect(self) -> sqlite3.Connection:
+    @contextmanager
+    def _connect(self) -> Iterator[sqlite3.Connection]:
         db = sqlite3.connect(self.database, timeout=10, isolation_level="IMMEDIATE")
         db.row_factory = sqlite3.Row
-        db.execute("PRAGMA foreign_keys = ON")
-        return db
+        try:
+            db.execute("PRAGMA foreign_keys = ON")
+            yield db
+            db.commit()
+        except Exception:
+            db.rollback()
+            raise
+        finally:
+            db.close()
 
     @staticmethod
     def _job(row: sqlite3.Row) -> Job:
