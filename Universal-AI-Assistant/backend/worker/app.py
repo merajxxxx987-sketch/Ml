@@ -223,9 +223,9 @@ def _validate_apk_container(source: Path) -> None:
             has_manifest = False
             for entry in entries:
                 name = entry.filename
-                normalized = name.replace("\\\\", "/")
+                                normalized = name.replace("\\", "/")
                 path_parts = normalized.rstrip("/").split("/")
-                if (not name or "\\x00" in name or normalized.startswith("/")
+                if (not name or "\x00" in name or normalized.startswith("/")
                         or any(part in ("", ".", "..") for part in path_parts)
                         or stat.S_ISLNK((entry.external_attr >> 16) & 0o170000)):
                     raise HTTPException(status_code=422, detail="APK contains an unsafe ZIP entry path or link")
