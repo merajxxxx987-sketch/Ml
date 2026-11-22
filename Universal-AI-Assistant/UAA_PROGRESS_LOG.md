@@ -86,3 +86,13 @@
 - CI caveat: run `45030672274` Tool Worker suite succeeded; run `45030672234` Gateway and unit tests succeeded, but its APK job was cancelled during build. Later runs `45031780593` and `45031787048` ended with no assigned runner/no steps; run `45031902664` was cancelled. Latest audit changes therefore still need a full CI run on an allocated runner.
 - Prior APK run `45028952217` did complete Gradle debug APK and artifact upload, but no physical Redmi 13C test has happened. No APK link before full release completion.
 - Estimated overall progress: ~41%. Next implementation focus: persistent worker job lifecycle, cancellation/retry controls, then secure upload quarantine and sandbox enforcement.
+
+
+## Owner-controlled tool job cancellation — 2026-11-22
+- Added `tool_audit.get_cancellable_job` to validate a job against an existing nonterminal `tool.requested` audit event.
+- Added gateway endpoint `POST /v1/admin/tools/jobs/{job_id}/cancel`, protected by a signed owner session. It cannot cancel arbitrary IDs or jobs already completed/failed/cancelled.
+- Added `worker_bridge.cancel_job` to call only the authenticated private worker cancellation endpoint over HTTPS; mapped worker HTTP 409 to the tool loop's cancelled status.
+- Tool loop and persistent audit now record cancellation requested/cancelled events. Added unit/integration tests for bridge payload, terminal-state rejection and owner-only route.
+- CI on recent commits is not executing test steps: GitHub Actions jobs are being marked failed with `runner_id=0` / no step logs, and reruns return the same condition. This appears to be runner allocation/infrastructure, not a test assertion failure. Previous actual run 45030672234 passed gateway/unit tests; run 45030672274 passed all six worker jobs, but the APK build on the former run was later cancelled.
+- Current code head before this log commit: `0a42d772549af4a8c82e62a8f984867f1385df78`. Full CI and APK build must be rerun on a functioning GitHub runner before calling this milestone verified.
+- Progress estimate: ~42%. Next: durable queued/running/terminal task status exposed to the mobile admin view, then secure file staging/quarantine, sandbox policy validation and live worker deployment.
