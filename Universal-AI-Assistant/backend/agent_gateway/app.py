@@ -349,6 +349,12 @@ async def github_dispatch_build() -> dict:
     return await github_bridge.dispatch_build()
 
 
+
+@app.get("/v1/github/builds/latest", dependencies=[Depends(require_gateway_auth)])
+async def github_latest_build_status() -> dict:
+    return await github_bridge.latest_build_status()
+
+
 @app.get("/v1/github/builds/{run_id}", dependencies=[Depends(require_gateway_auth)])
 async def github_build_status(run_id: int) -> dict:
     return await github_bridge.build_status(run_id)
