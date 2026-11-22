@@ -20,6 +20,19 @@ class ManagedArtifactStoreConfigTests(unittest.TestCase):
                 with self.assertRaisesRegex(RuntimeError, "private object storage configuration"):
                     ArtifactStore(Path(temp) / "objects", ":memory:")
 
+    def test_managed_object_storage_rejects_insecure_endpoint(self):
+        with tempfile.TemporaryDirectory() as temp:
+            settings = {
+                "UAA_DATABASE_URL": "postgresql://db.invalid/uaa",
+                "UAA_OBJECT_STORAGE_BUCKET": "private-artifacts",
+                "UAA_OBJECT_STORAGE_ACCESS_KEY_ID": "test-access",
+                "UAA_OBJECT_STORAGE_SECRET_ACCESS_KEY": "test-secret",
+                "UAA_OBJECT_STORAGE_ENDPOINT": "http://storage.invalid",
+            }
+            with patch.dict(os.environ, settings, clear=False):
+                with self.assertRaisesRegex(RuntimeError, "HTTPS URL"):
+                    ArtifactStore(Path(temp) / "objects", ":memory:")
+
     def test_sqlite_mode_remains_local_and_does_not_require_s3(self):
         with tempfile.TemporaryDirectory() as temp:
             with patch.dict(os.environ, {}, clear=False):
