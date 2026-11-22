@@ -3,8 +3,9 @@ export type TaskStatus = "queued" | "running" | "waiting" | "completed" | "faile
 export interface AgentTask { id:string; title:string; description:string; assignedTo:AgentId; status:TaskStatus; dependsOn?:string[]; }
 export interface AgentResult { taskId:string; agentId:AgentId; summary:string; details?:string; evidence?:Array<{label:string;url?:string;note?:string}>; warnings?:string[]; completedAt:string; }
 export interface AgentReview { reviewerId:AgentId; approved:boolean; summary:string; findings?:string[]; }
+export interface AgentRunContext { dependencyResults:AgentResult[]; }
 export interface AgentRunner {
- run(task:AgentTask,signal?:AbortSignal):Promise<AgentResult>;
+ run(task:AgentTask,signal?:AbortSignal,context?:AgentRunContext):Promise<AgentResult>;
  /** Optional, separately executed reviewer. Must be independent from task assignees. */
  review?(plan:OrchestrationPlan,results:AgentResult[],signal?:AbortSignal):Promise<AgentReview>;
 }
