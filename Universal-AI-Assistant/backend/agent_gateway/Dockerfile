@@ -8,6 +8,7 @@ RUN pip install --no-cache-dir -r requirements.txt \
     && useradd --system --uid 10001 --create-home gateway
 COPY backend/agent_gateway/app.py ./app.py
 COPY backend/agent_gateway/session_auth.py ./session_auth.py
+COPY backend/agent_gateway/session_store.py ./session_store.py
 COPY backend/agent_gateway/passkey_auth.py ./passkey_auth.py
 COPY backend/agent_gateway/device_lock_auth.py ./device_lock_auth.py
 COPY backend/agent_gateway/github_bridge.py ./github_bridge.py
