@@ -277,6 +277,14 @@ def _provider_rate_limit_info(provider: str, response: httpx.Response) -> dict:
                 retry_at = None
 
     if retry_at is None:
+        retry_after_ms = response.headers.get("retry-after-ms")
+        if retry_after_ms:
+            try:
+                retry_at = now.timestamp() + max(0.0, float(retry_after_ms)) / 1000
+            except ValueError:
+                retry_at = None
+
+    if retry_at is None:
         reset = response.headers.get("x-ratelimit-reset")
         if reset:
             try:
@@ -284,7 +292,26 @@ def _provider_rate_limit_info(provider: str, response: httpx.Response) -> dict:
                 if candidate > 0:
                     retry_at = candidate
             except ValueError:
-                retry_at = None
+                try:
+                    parsed = datetime.fromisoformat(reset.replace("Z", "+00:00"))
+                    if parsed.tzinfo is None:
+                        parsed = parsed.replace(tzinfo=timezone.utc)
+                    retry_at = parsed.timestamp()
+                except (TypeError, ValueError, OverflowError):
+                    retry_at = None
+
+    if retry_at is None:
+        for header_name in ("x-ratelimit-reset-requests", "x-ratelimit-reset-tokens"):
+            duration_header = response.headers.get(header_name)
+            if not duration_header:
+                continue
+            match = re.fullmatch(r"([0-9]+(?:\\.[0-9]+)?)(ms|s|m|h)", duration_header.strip())
+            if match:
+                amount = float(match.group(1))
+                unit = match.group(2)
+                multiplier = {"ms": 0.001, "s": 1, "m": 60, "h": 3600}[unit]
+                retry_at = now.timestamp() + amount * multiplier
+                break
 
     if retry_at is None:
         try:
