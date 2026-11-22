@@ -387,7 +387,8 @@ def run_security_scan(source: Path, request: JobRequest) -> dict:
             with tempfile.TemporaryFile() as stdout_file, tempfile.TemporaryFile() as stderr_file:
                 result = _run_limited(request.job_id, command, cwd=str(source), stdout_file=stdout_file,
                     stderr_file=stderr_file,
-                    env={"PATH": os.environ.get("PATH", ""), "HOME": str(source), "LANG": "C.UTF-8"})
+                    env={"PATH": os.environ.get("PATH", ""), "HOME": str(source), "LANG": "C.UTF-8",
+                         "TRIVY_CACHE_DIR": os.getenv("TRIVY_CACHE_DIR", "/opt/trivy-cache")})
                 if request.operation != "secrets.gitleaks":
                     stdout_file.seek(0, os.SEEK_END)
                     if stdout_file.tell() > MAX_SCAN_REPORT_BYTES:
