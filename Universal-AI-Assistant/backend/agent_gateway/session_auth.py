@@ -3,6 +3,7 @@ from __future__ import annotations
 import base64
 import hashlib
 import hmac
+import base64
 import json
 import os
 import re
@@ -74,3 +75,31 @@ def verify_session_token(token: str, *, now: int | None = None) -> SessionPrinci
         raise
     except Exception as error:
         raise HTTPException(status_code=401, detail="A valid signed user session is required.") from error
+
+
+
+def issue_owner_session(*, now: int | None = None, lifetime_seconds: int = 3600) -> str:
+    """Issue a short-lived, single-owner session after successful server-side unlock."""
+    secret = os.getenv("UAA_SESSION_SIGNING_SECRET", "")
+    if len(secret.encode("utf-8")) < 32:
+        raise HTTPException(status_code=503, detail="Owner session signing is not configured.")
+    current = int(time.time()) if now is None else now
+    lifetime = max(300, min(int(lifetime_seconds), 3600))
+    encode = lambda value: base64.urlsafe_b64encode(
+        json.dumps(value, separators=(",", ":")).encode("utf-8")
+    ).decode("ascii").rstrip("=")
+    header = encode({"alg": "HS256", "typ": "JWT"})
+    claims = {
+        "iss": os.getenv("UAA_SESSION_ISSUER", "uaa-session-issuer"),
+        "aud": os.getenv("UAA_SESSION_AUDIENCE", "uaa-agent-gateway"),
+        "sub": "owner",
+        "workspace_id": "personal",
+        "role": "owner",
+        "jti": base64.urlsafe_b64encode(os.urandom(18)).decode("ascii").rstrip("="),
+        "iat": current,
+        "exp": current + lifetime,
+    }
+    payload = encode(claims)
+    signing_input = f"{header}.{payload}".encode("ascii")
+    signature = hmac.new(secret.encode("utf-8"), signing_input, hashlib.sha256).digest()
+    return f"{header}.{payload}." + base64.urlsafe_b64encode(signature).decode("ascii").rstrip("=")
