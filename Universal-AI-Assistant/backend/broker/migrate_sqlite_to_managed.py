@@ -59,6 +59,8 @@ def _safe_object_copy(store: ArtifactStore, source_root: Path, row: sqlite3.Row)
     if source_root.is_symlink():
         raise RuntimeError("source artifact root must not be a symlink")
     root = source_root.resolve(strict=True)
+    if stat.S_IMODE(root.stat().st_mode) & 0o077:
+        raise RuntimeError("source artifact root permissions must be owner-only")
     path = root / key
     flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0)
     descriptor = os.open(path, flags)
@@ -67,6 +69,8 @@ def _safe_object_copy(store: ArtifactStore, source_root: Path, row: sqlite3.Row)
         info = os.fstat(descriptor)
         if not stat.S_ISREG(info.st_mode):
             raise RuntimeError(f"artifact object is not a regular file: {row['artifact_id']}")
+        if stat.S_IMODE(info.st_mode) & 0o077:
+            raise RuntimeError(f"artifact object permissions are too broad: {row['artifact_id']}")
         scratch = tempfile.NamedTemporaryFile(mode="w+b", prefix=".uaa-migrate-", dir=store.root, delete=False)
         digest = hashlib.sha256()
         size = 0
@@ -143,6 +147,8 @@ def _verify_local_object(source_root: Path, row: sqlite3.Row) -> None:
     if source_root.is_symlink():
         raise RuntimeError("source artifact root must not be a symlink")
     root = source_root.resolve(strict=True)
+    if stat.S_IMODE(root.stat().st_mode) & 0o077:
+        raise RuntimeError("source artifact root permissions must be owner-only")
     descriptor = os.open(root / key, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0))
     try:
         info = os.fstat(descriptor)
