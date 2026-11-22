@@ -31,6 +31,8 @@ A prior Agent Core run passed **26/26 agent-core tests**, mobile TypeScript type
 
 The separately extracted legacy Python suite also passed **22/22 offline tests**, and Python syntax compilation passed. Its source remains under review and is not yet migrated or enabled.
 
+Passkey storage received a further hardening pass: strict Base64URL decoding, a database-level five-credential cap and serialized enrollment. Regression tests were added, but the latest commit has not yet been verified by GitHub Actions.
+
 ## Not connected yet
 The agent gateway and provider adapters now exist in source, but they are **not deployed** and no real provider API keys or private host are configured. The app has a signed-session client contract and passkey UI/source, but passkeys remain inactive until a stable HTTPS gateway domain is selected, the Android Digital Asset Links `assetlinks.json` is hosted with the final APK signing fingerprint, and the gateway is deployed with a persistent private `/data` volume. The original Admin command remains the recovery fallback. Therefore no agent is marked active and tasks remain local. Scout/Verity web and YouTube connectors, worker-to-agent tool dispatch, agent-approved GitHub write plans, persistent server history, cancellation relay, audit persistence and real-time task updates still require end-to-end integration. Never embed the private development gateway token in the APK.
 
