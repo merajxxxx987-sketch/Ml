@@ -137,8 +137,8 @@ class AgentGatewayTests(unittest.TestCase):
         import asyncio
 
         captured = {}
-        payload = {"candidates": [{"content": {"parts": [{"text": "Gemini answer"}]}, "finishReason": "STOP"}],
-                   "usageMetadata": {"promptTokenCount": 7, "candidatesTokenCount": 4}}
+        payload = {"status": "completed", "steps": [{"type": "model_output", "content": [{"type": "text", "text": "Gemini answer"}]}],
+                   "usage": {"input_tokens": 7, "output_tokens": 4}}
 
         class FakeResponse:
             content = __import__("json").dumps(payload).encode()
@@ -159,9 +159,11 @@ class AgentGatewayTests(unittest.TestCase):
                  "url": "https://generativelanguage.googleapis.com/v1beta"},
                 "trusted Mira system prompt", request
             ))
-        self.assertEqual(captured["url"], "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent")
+        self.assertEqual(captured["url"], "https://generativelanguage.googleapis.com/v1beta/interactions")
         self.assertEqual(captured["headers"]["x-goog-api-key"], "server-gemini-key")
-        self.assertEqual(captured["body"]["systemInstruction"]["parts"][0]["text"], "trusted Mira system prompt")
+        self.assertEqual(captured["body"]["system_instruction"], "trusted Mira system prompt")
+        self.assertFalse(captured["body"]["store"])
+        self.assertEqual(captured["body"]["input"][0], {"type": "user_input", "content": "hello"})
         self.assertEqual(result["text"], "Gemini answer")
 
     def test_qwen_adapter_uses_workspace_compatible_endpoint(self):
