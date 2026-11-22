@@ -389,7 +389,9 @@ class ArtifactStore:
             raise
 
     def finish_scan(self, *, artifact_id: str, scan_job_id: str, token: str,
-                    scanned_sha256: str, result: ScanResult) -> Artifact:
+                    scanned_sha256: str, result: ScanResult,
+                    scanner_engine: str | None = None,
+                    scanner_version: str | None = None) -> Artifact:
         if not isinstance(artifact_id, str) or not artifact_id.strip() or len(artifact_id) > 256:
             raise ValueError("valid artifact ID is required")
         if not isinstance(scan_job_id, str) or not scan_job_id.strip() or len(scan_job_id) > 256:
@@ -400,6 +402,13 @@ class ArtifactStore:
             raise ValueError("invalid scanner result")
         if not isinstance(scanned_sha256, str) or not re.fullmatch(r"[0-9a-f]{64}", scanned_sha256):
             raise ValueError("scanner must return the exact SHA-256 digest")
+        if ((scanner_engine is None) != (scanner_version is None)):
+            raise ValueError("scanner engine and version must be supplied together")
+        if scanner_engine is not None:
+            for value in (scanner_engine, scanner_version):
+                if (not isinstance(value, str) or not value.strip() or len(value) > 100
+                        or any(ord(char) < 32 for char in value)):
+                    raise ValueError("invalid scanner engine identity or version")
         with self._connect() as db:
             artifact = db.execute("SELECT * FROM artifacts WHERE artifact_id=?",
                                   (artifact_id,)).fetchone()
@@ -426,7 +435,11 @@ class ArtifactStore:
                 db, event_type="artifact.approved" if result == "approved" else "artifact.rejected",
                 actor_id=artifact["actor_id"], workspace_id=artifact["workspace_id"],
                 resource_id=artifact_id,
-                details={"scan_job_id": scan_job_id, "sha256": scanned_sha256})
+                details={
+                    "scan_job_id": scan_job_id, "sha256": scanned_sha256,
+                    **({"scanner_engine": scanner_engine, "scanner_version": scanner_version}
+                       if scanner_engine is not None else {}),
+                })
             return self._artifact(artifact, result)
 
     def abort_scan(self, *, artifact_id: str, scan_job_id: str,

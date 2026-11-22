@@ -58,8 +58,11 @@ class ArtifactScannerAdapterTests(unittest.TestCase):
         self.assertEqual(result.artifact.status, "approved")
         self.assertEqual(scanner.received, self.payload)
         self.assertEqual(result.engine_id, "test-scanner")
-        self.assertEqual([event["event_type"] for event in self.events()],
+        events = self.events()
+        self.assertEqual([event["event_type"] for event in events],
                          ["artifact.ingested", "artifact.scan_started", "artifact.approved"])
+        self.assertEqual(events[-1]["details"]["scanner_engine"], "test-scanner")
+        self.assertEqual(events[-1]["details"]["scanner_version"], "1.0")
 
     def test_digest_mismatch_aborts_lease_and_keeps_artifact_quarantined(self):
         scanner = FakeScanner(wrong_digest=True)
@@ -90,6 +93,34 @@ class ArtifactScannerAdapterTests(unittest.TestCase):
         result = ArtifactScannerAdapter(self.store, scanner).scan(
             artifact_id=self.item.artifact_id, scan_job_id="scan-job-5")
         self.assertEqual(result.artifact.status, "rejected")
+
+
+    def test_scanner_open_rejects_bytes_changed_after_lease_creation(self):
+        lease = self.store.begin_scan(
+            artifact_id=self.item.artifact_id, scan_job_id="tamper-job")
+        with self.store._connect() as db:
+            row = db.execute("SELECT storage_key FROM artifacts WHERE artifact_id=?",
+                             (self.item.artifact_id,)).fetchone()
+        (self.store.root / row["storage_key"]).write_bytes(b"changed after quarantine")
+        from artifact_store import ArtifactAccessDenied
+        with self.assertRaises(ArtifactAccessDenied):
+            self.store.open_for_scanner(
+                artifact_id=self.item.artifact_id, scan_job_id="tamper-job",
+                token=lease.token)
+
+    def test_abort_scan_requires_matching_job_and_token(self):
+        lease = self.store.begin_scan(
+            artifact_id=self.item.artifact_id, scan_job_id="abort-job")
+        self.assertFalse(self.store.abort_scan(
+            artifact_id=self.item.artifact_id, scan_job_id="wrong-job",
+            token=lease.token))
+        self.assertFalse(self.store.abort_scan(
+            artifact_id=self.item.artifact_id, scan_job_id="abort-job",
+            token="x" * 32))
+        self.assertTrue(self.store.abort_scan(
+            artifact_id=self.item.artifact_id, scan_job_id="abort-job",
+            token=lease.token))
+        self.assertEqual(self.events()[-1]["event_type"], "artifact.scan_failed")
 
     def test_scanner_cannot_open_artifact_with_another_jobs_lease(self):
         lease = self.store.begin_scan(

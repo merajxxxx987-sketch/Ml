@@ -45,7 +45,6 @@ class RetentionSchedulerTests(unittest.TestCase):
         self.assertTrue(first.acquired)
         self.assertEqual(first.batches, 2)
         self.assertEqual(first.deleted_count, 2)
-        self.assertEqual(first.deleted_count, 2)
         remaining = {item.artifact_id for item in items} - set(first.artifact_ids)
         self.assertEqual(len(remaining), 1)
         second = scheduler.run(max_batches=2)

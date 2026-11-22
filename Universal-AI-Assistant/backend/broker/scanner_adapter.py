@@ -75,7 +75,8 @@ class ArtifactScannerAdapter:
             artifact = self.store.finish_scan(
                 artifact_id=artifact_id, scan_job_id=scan_job_id,
                 token=lease.token, scanned_sha256=verdict.scanned_sha256,
-                result=verdict.result)
+                result=verdict.result, scanner_engine=verdict.engine_id,
+                scanner_version=verdict.engine_version)
             return ScanExecution(artifact, verdict.engine_id, verdict.engine_version)
         except Exception as exc:
             reason = "invalid_attestation" if isinstance(exc, InvalidScanAttestation) else "scanner_error"
