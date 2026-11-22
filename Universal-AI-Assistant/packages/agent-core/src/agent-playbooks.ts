@@ -113,7 +113,7 @@ const PLAYBOOKS: readonly AgentPlaybook[] = [
   }
 ] as const;
 
-const BY_ID = new Map<AgentId, AgentPlaybook>(PLAYBOOKS.map(item => [item.agentId, item]));
+const BY_ID = new Map<AgentId, AgentPlaybook>(PLAYBOOKS.map(item => [item.agentId, item] as const));
 
 export function getAgentPlaybook(agentId: AgentId): AgentPlaybook | undefined {
   return BY_ID.get(agentId);
