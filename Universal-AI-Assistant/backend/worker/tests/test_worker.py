@@ -209,8 +209,8 @@ class WorkerSafetyTests(unittest.TestCase):
             (source / "main.py").write_text("print('safe')")
             request = JobRequest(job_id=uuid.uuid4(), operation="secrets.gitleaks", input_path="source")
             completed = subprocess.CompletedProcess(args=[], returncode=0, stdout="", stderr="")
-            def fake_run(command, **kwargs):
-                kwargs["stderr"].write(b"LEAKED_SECRET_SHOULD_NOT_RETURN")
+            def fake_run(job_id, command, **kwargs):
+                kwargs["stderr_file"].write(b"LEAKED_SECRET_SHOULD_NOT_RETURN")
                 report_path = Path(command[command.index("--report-path") + 1])
                 report_path.write_text("[]")
                 return completed
