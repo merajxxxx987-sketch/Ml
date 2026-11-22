@@ -77,7 +77,7 @@ class ChatMessage(BaseModel):
 
 class AgentRunRequest(BaseModel):
     model_config = ConfigDict(populate_by_name=True, extra="forbid")
-    task_id: str = Field(alias="taskId", min_length=1, max_length=128)
+    task_id: str = Field(alias="taskId", min_length=1, max_length=128, pattern=r"^[A-Za-z0-9_.:-]{1,128}$")
     messages: list[ChatMessage] = Field(min_length=1, max_length=40)
     max_output_tokens: int = Field(default=1024, alias="maxOutputTokens", ge=64, le=8192)
     temperature: float | None = Field(default=0.4, ge=0, le=2)
