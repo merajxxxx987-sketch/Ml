@@ -18,6 +18,12 @@ BLOCKED_PARTS = {
     "user_profile", "user-profile", "private",
 }
 BLOCKED_SUFFIXES = (".pem", ".key", ".p12", ".pfx", ".jks", ".keystore", ".apk", ".aab")
+SECRET_PATTERNS = (
+    re.compile(r"-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----"),
+    re.compile(r"\bgh[pousr]_[A-Za-z0-9]{20,}\b"),
+    re.compile(r"\bAIza[0-9A-Za-z_-]{30,}\b"),
+    re.compile(r"(?i)\b(?:api[_-]?key|client[_-]?secret|access[_-]?token)\s*[:=]\s*['\"][^'\"]{12,}"),
+)
 
 
 def github_config() -> tuple[str, str, str]:
@@ -41,8 +47,8 @@ def validate_project_path(path: str) -> str:
     parts = {part.lower() for part in path.split("/")}
     if parts & BLOCKED_PARTS or path.lower().endswith(BLOCKED_SUFFIXES):
         raise HTTPException(status_code=403, detail="This path is protected from the app GitHub bridge.")
-    if any(part.startswith(".") for part in path.split("/")):
-        raise HTTPException(status_code=403, detail="Hidden repository paths are protected.")
+    if any(part.startswith(".") for part in path.split("/")) or any("secret" in part.lower() for part in path.split("/")):
+        raise HTTPException(status_code=403, detail="Hidden and secret-related repository paths are protected.")
     return path
 
 
@@ -95,6 +101,10 @@ async def list_tree(path: str = "Universal-AI-Assistant") -> dict:
     for item in data.get("tree", []):
         item_path = item.get("path", "")
         if item_path == path or item_path.startswith(prefix):
+            try:
+                validate_project_path(item_path)
+            except HTTPException:
+                continue
             entries.append({
                 "path": item_path,
                 "type": item.get("type"),
@@ -128,6 +138,8 @@ async def write_file(path: str, content: str, message: str) -> dict:
         raise HTTPException(status_code=413, detail="Repository write exceeds the 512 KB text limit.")
     if not isinstance(message, str) or not message.strip() or len(message) > 160:
         raise HTTPException(status_code=400, detail="A concise commit message is required.")
+    if any(pattern.search(content) for pattern in SECRET_PATTERNS):
+        raise HTTPException(status_code=400, detail="Potential credential material was detected; the write was blocked.")
     token, repository, branch = github_config()
     endpoint = f"/repos/{repository}/contents/{quote(path, safe='/')}"
     existing = None
