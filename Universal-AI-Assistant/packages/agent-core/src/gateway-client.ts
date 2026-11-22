@@ -354,6 +354,59 @@ export async function authenticateOwnerWithDeviceLock(
   return result;
 }
 
+export interface ToolAuditEvent {
+  eventId: string;
+  taskId: string;
+  agentId: string;
+  eventType: string;
+  operation: string | null;
+  jobId: string | null;
+  status: string;
+  createdAt: number;
+  metadata: Record<string, unknown>;
+}
+
+export interface ToolAuditResponse {
+  events: ToolAuditEvent[];
+  retentionDays: number;
+}
+
+export function fetchToolAudit(
+  session: AgentGatewaySession,
+  limit = 50,
+  taskId?: string
+): Promise<ToolAuditResponse> {
+  if (!Number.isInteger(limit) || limit < 1 || limit > 200) {
+    throw new Error("Audit limit must be between 1 and 200.");
+  }
+  const query = new URLSearchParams({ limit: String(limit) });
+  if (taskId !== undefined) {
+    if (!/^[A-Za-z0-9_.:-]{1,128}$/.test(taskId)) {
+      throw new Error("Invalid task identifier.");
+    }
+    query.set("task_id", taskId);
+  }
+  return requestJson<ToolAuditResponse>(session, "/v1/admin/tool-audit?" + query.toString(), { method: "GET" });
+}
+
+export async function cancelAgentToolJob(
+  session: AgentGatewaySession,
+  jobId: string
+): Promise<{ jobId: string; status: "cancel_requested" }> {
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(jobId)) {
+    throw new Error("Invalid worker job identifier.");
+  }
+  const result = await requestJson<{ jobId: string; status: string }>(
+    session,
+    "/v1/admin/tools/jobs/" + encodeURIComponent(jobId) + "/cancel",
+    { method: "POST" }
+  );
+  if (result.jobId !== jobId || result.status !== "cancel_requested") {
+    throw new Error("Gateway returned an invalid cancellation result.");
+  }
+  return { jobId, status: "cancel_requested" };
+}
+
 export interface AgentGatewayMessage {
   role: "user" | "assistant";
   content: string;

@@ -96,3 +96,12 @@
 - CI on recent commits is not executing test steps: GitHub Actions jobs are being marked failed with `runner_id=0` / no step logs, and reruns return the same condition. This appears to be runner allocation/infrastructure, not a test assertion failure. Previous actual run 45030672234 passed gateway/unit tests; run 45030672274 passed all six worker jobs, but the APK build on the former run was later cancelled.
 - Current code head before this log commit: `0a42d772549af4a8c82e62a8f984867f1385df78`. Full CI and APK build must be rerun on a functioning GitHub runner before calling this milestone verified.
 - Progress estimate: ~42%. Next: durable queued/running/terminal task status exposed to the mobile admin view, then secure file staging/quarantine, sandbox policy validation and live worker deployment.
+
+
+## Admin task / worker activity view — 2026-11-22
+- Added typed mobile gateway-client methods for the owner-only task/tool audit endpoint and worker-job cancellation endpoint. Both enforce bounded inputs; cancellation requires a UUID and validates the server response.
+- Added an Admin screen activity panel showing the latest 100 server audit events: task lifecycle, agent, operation, status, timestamps and abbreviated job IDs. It intentionally never renders prompts, uploaded bytes, credentials or raw worker logs.
+- The panel exposes Cancel only for a tool.requested job with no recorded completion, failure, cancellation request or cancellation event. The gateway remains authoritative and re-checks job state before contacting the private worker.
+- This view reports actual gateway audit events only; local AsyncStorage task queue entries are still explicitly separate and are not presented as remotely executed work.
+- Typecheck / Android build has not yet run for this commit. Latest GitHub Actions runs 45032287229 and 45032287264 failed before any steps were assigned (runner_id=0 / steps=null); treat as runner allocation infrastructure failure, not a passing test.
+- Draft PR #1 remains open and unmerged. No live gateway/worker deployment or physical Redmi 13C verification is claimed. Estimated progress remains approximately 43%.

@@ -793,3 +793,12 @@ This section is the authoritative handoff point. If the user opens a new chat/ta
 - CI continues to report immediate job failures with no runner assignment and no steps (for example Agent Core run `45032196957`); prior fully executed tests on run `45030672234` showed Gateway and unit tests passing, but its APK job was cancelled. Tool Worker run `45030672274` completed all six jobs successfully. Latest cancellation/audit changes have not yet had a full test execution due to GitHub runner allocation failure; rerun when a runner is available.
 - Latest feature scope still does not include a live worker deployment, provider key, artifact upload/staging, production database/hosting, or Redmi 13C physical test. APK download remains withheld until all requested features and release tests are complete.
 - Updated rough progress estimate: ~42%. Keep PR #1 Draft/unmerged, use free-only resources, and do not create external paid resources.
+
+
+## Admin task / worker activity view — 2026-11-22
+- Added typed mobile gateway-client methods for the owner-only task/tool audit endpoint and worker-job cancellation endpoint. Both enforce bounded inputs; cancellation requires a UUID and validates the server response.
+- Added an Admin screen activity panel showing the latest 100 server audit events: task lifecycle, agent, operation, status, timestamps and abbreviated job IDs. It intentionally never renders prompts, uploaded bytes, credentials or raw worker logs.
+- The panel exposes Cancel only for a tool.requested job with no recorded completion, failure, cancellation request or cancellation event. The gateway remains authoritative and re-checks job state before contacting the private worker.
+- This view reports actual gateway audit events only; local AsyncStorage task queue entries are still explicitly separate and are not presented as remotely executed work.
+- Typecheck / Android build has not yet run for this commit. Latest GitHub Actions runs 45032287229 and 45032287264 failed before any steps were assigned (runner_id=0 / steps=null); treat as runner allocation infrastructure failure, not a passing test.
+- Draft PR #1 remains open and unmerged. No live gateway/worker deployment or physical Redmi 13C verification is claimed. Estimated progress remains approximately 43%.
