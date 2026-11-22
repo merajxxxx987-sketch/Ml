@@ -3,6 +3,7 @@ import tempfile
 import unittest
 import uuid
 import zipfile
+import subprocess
 from pathlib import Path
 from unittest.mock import patch
 
@@ -79,6 +80,36 @@ class WorkerSafetyTests(unittest.TestCase):
                 with self.assertRaises(HTTPException) as error:
                     run_job(request)
             self.assertEqual(error.exception.status_code, 503)
+
+    def test_jadx_operation_uses_fixed_argument_list(self):
+        with tempfile.TemporaryDirectory() as temp:
+            job_id = uuid.uuid4()
+            root = Path(temp) / str(job_id)
+            root.mkdir()
+            apk = root / "sample.apk"
+            with zipfile.ZipFile(apk, "w") as archive:
+                archive.writestr("AndroidManifest.xml", b"manifest")
+            request = JobRequest(job_id=job_id, operation="apk.decompile", input_path="sample.apk")
+            completed = subprocess.CompletedProcess(args=[], returncode=0, stdout="", stderr="")
+            with patch("app.WORKSPACE_ROOT", Path(temp)), patch("app.shutil.which", return_value="/usr/bin/jadx"), patch("app.subprocess.run", return_value=completed) as run:
+                result = run_job(request)
+            self.assertEqual(result["tool"], "jadx")
+            self.assertEqual(run.call_args.args[0], ["/usr/bin/jadx", "--output-dir", str(root / "jadx-output"), str(apk)])
+
+    def test_apktool_operation_uses_fixed_argument_list(self):
+        with tempfile.TemporaryDirectory() as temp:
+            job_id = uuid.uuid4()
+            root = Path(temp) / str(job_id)
+            root.mkdir()
+            apk = root / "sample.apk"
+            with zipfile.ZipFile(apk, "w") as archive:
+                archive.writestr("AndroidManifest.xml", b"manifest")
+            request = JobRequest(job_id=job_id, operation="apk.decode_resources", input_path="sample.apk")
+            completed = subprocess.CompletedProcess(args=[], returncode=0, stdout="", stderr="")
+            with patch("app.WORKSPACE_ROOT", Path(temp)), patch("app.shutil.which", return_value="/usr/local/bin/apktool"), patch("app.subprocess.run", return_value=completed) as run:
+                result = run_job(request)
+            self.assertEqual(result["tool"], "apktool")
+            self.assertEqual(run.call_args.args[0], ["/usr/local/bin/apktool", "d", "-f", "-o", str(root / "apktool-output"), str(apk)])
 
     def test_probe_is_a_real_executable_lookup(self):
         with patch("app.shutil.which", return_value=None):
