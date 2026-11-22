@@ -579,3 +579,16 @@ This section is the authoritative handoff point. If the user opens a new chat/ta
 - Tool Worker workflow run `45002647658` was still pending with no jobs reported at the last poll. Its result is not verified.
 - A previous Agent Core attempt for the intermediate commit was cancelled by newer commits; use the later run above as the current verification.
 - Branch remains separate from main; Draft PR #1 remains open and unmerged. Do not merge or release based on partial checks.
+
+
+## Passwordless owner passkey authentication — 2026-11-22
+- Preserved the existing `Admin/ @unlock/chat` owner command as a recovery/fallback method; it remains server-hash verified and is never stored in the APK or local app storage.
+- Added `backend/agent_gateway/passkey_auth.py` using pinned `webauthn==2.2.0`: WebAuthn registration and assertion verification, required user verification, 5-minute single-use challenges, persistent SQLite credential records, sign-counter updates, and a maximum of five owner passkeys.
+- Added owner-authenticated enrollment/status routes and passwordless authentication routes. Enrollment requires a current signed owner session; unauthenticated clients cannot enroll. Passkey authentication issues the same short-lived owner JWT only after server-side signature, challenge, RP ID, origin and user-verification checks succeed.
+- Added `react-native-passkeys@0.4.2` to the Expo app and typed client methods for native Credential Manager passkey registration/login. Admin UI now offers passkey unlock and registration while retaining the original command.
+- Credential records are stored only in the gateway SQLite database at `UAA_AUTH_DB_PATH` (default `/data/uaa-auth.sqlite3`); Docker image creates this directory, but deployment must mount a persistent private volume.
+- Android origin validation accepts only the exact `android:apk-key-hash:<base64url SHA-256 signing fingerprint>` format; web origins must be HTTPS and match the configured RP domain. Android `assetlinks.json` must be hosted at the RP domain.
+- Passkey feature is fail-closed and **not active yet** until a stable HTTPS gateway/RP domain is selected, `UAA_PASSKEY_RP_ID` / `UAA_PASSKEY_ORIGIN` are configured, Android `.well-known/assetlinks.json` is hosted with the final APK signing SHA-256 fingerprint and the app is rebuilt. No guessed domain or signing fingerprint was inserted.
+- No email/SMS OTP, public registration, user accounts, or typed second password added. Existing owner command remains available as recovery.
+- CI tests added for signed-session-only enrollment, missing-domain fail-closed behavior, origin allowlisting and single-use challenge consumption. Run fresh Agent Core and Tool Worker workflows and inspect Android APK build after these code changes before claiming success.
+- External implementation references: Expo's passkey integration and native build requirements; Google Android Credential Manager / WebAuthn origin guidance; `react-native-passkeys` 0.4.2 setup and API.
