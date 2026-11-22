@@ -34,7 +34,9 @@ def _db_path() -> Path:
     return Path(os.getenv("UAA_DEVICE_LOCK_DB_PATH", "/data/uaa-device-lock.sqlite3"))
 
 
-def _connect() -> sqlite3.Connection:
+def _connect():
+    if os.getenv('UAA_DATABASE_URL', '').strip():
+        return _postgres_connect()
     path = _db_path()
     path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
     try:
@@ -46,33 +48,6 @@ def _connect() -> sqlite3.Connection:
     db.execute("PRAGMA foreign_keys=ON")
     db.execute("PRAGMA journal_mode=WAL")
     db.execute("PRAGMA busy_timeout=5000")
-    db.executescript(
-        """
-        CREATE TABLE IF NOT EXISTS device_lock_devices (
-            device_id TEXT PRIMARY KEY,
-            public_key_der BLOB NOT NULL,
-            created_at INTEGER NOT NULL,
-            last_used_at INTEGER,
-            revoked_at INTEGER
-        );
-        CREATE TABLE IF NOT EXISTS device_lock_challenges (
-            challenge_id TEXT PRIMARY KEY,
-            device_id TEXT NOT NULL,
-            purpose TEXT NOT NULL CHECK(purpose IN ('register','authenticate')),
-            challenge BLOB NOT NULL,
-            created_at INTEGER NOT NULL,
-            expires_at INTEGER NOT NULL,
-            public_key_der BLOB
-        );
-        CREATE INDEX IF NOT EXISTS device_lock_challenge_expiry
-            ON device_lock_challenges(expires_at);
-        CREATE TABLE IF NOT EXISTS device_lock_attempts (
-            client_key TEXT PRIMARY KEY,
-            window_started INTEGER NOT NULL,
-            attempts INTEGER NOT NULL
-        );
-        """
-    )
     try:
         os.chmod(path, 0o600)
     except OSError:
@@ -300,3 +275,36 @@ def revoke_device(device_id: str) -> dict:
         return {"deviceId": device_id, "revoked": True}
     finally:
         db.close()
+
+
+class _PostgresDeviceLockConnection:
+    def __init__(self, connection):
+        self._connection = connection
+
+    def execute(self, sql, parameters=()):
+        normalized = sql.replace("BEGIN IMMEDIATE", "BEGIN").replace("?", "%s")
+        return self._connection.execute(normalized, parameters)
+
+    def close(self):
+        return self._connection.close()
+
+    def commit(self):
+        return self._connection.commit()
+
+    def rollback(self):
+        return self._connection.rollback()
+
+
+def _postgres_connect():
+    import psycopg
+    from psycopg.rows import dict_row
+
+    dsn = os.getenv("UAA_DATABASE_URL", "").strip()
+    if not dsn.startswith(("postgresql://", "postgres://")):
+        raise RuntimeError("UAA_DATABASE_URL must be a PostgreSQL connection URL.")
+    db = psycopg.connect(dsn, connect_timeout=5, autocommit=True, row_factory=dict_row)
+    db.execute("CREATE TABLE IF NOT EXISTS device_lock_devices (device_id TEXT PRIMARY KEY, public_key_der BYTEA NOT NULL, created_at BIGINT NOT NULL, last_used_at BIGINT, revoked_at BIGINT)")
+    db.execute("CREATE TABLE IF NOT EXISTS device_lock_challenges (challenge_id TEXT PRIMARY KEY, device_id TEXT NOT NULL, purpose TEXT NOT NULL CHECK(purpose IN ('register','authenticate')), challenge BYTEA NOT NULL, created_at BIGINT NOT NULL, expires_at BIGINT NOT NULL, public_key_der BYTEA)")
+    db.execute("CREATE INDEX IF NOT EXISTS device_lock_challenge_expiry ON device_lock_challenges(expires_at)")
+    db.execute("CREATE TABLE IF NOT EXISTS device_lock_attempts (client_key TEXT PRIMARY KEY, window_started BIGINT NOT NULL, attempts INTEGER NOT NULL)")
+    return _PostgresDeviceLockConnection(db)
