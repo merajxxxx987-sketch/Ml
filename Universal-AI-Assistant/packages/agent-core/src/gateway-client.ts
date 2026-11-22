@@ -86,6 +86,15 @@ export function fetchGitHubBridgeStatus(session: AgentGatewaySession): Promise<G
 export function dispatchGitHubBuild(session: AgentGatewaySession): Promise<GitHubBuildDispatch> {
   return requestJson<GitHubBuildDispatch>(session, "/v1/github/build", { method: "POST", body: "{}" });
 }
+
+export interface LatestGitHubBuild {
+  latest: GitHubBuildStatus | null;
+  branch: string;
+}
+export function fetchLatestGitHubBuild(session: AgentGatewaySession): Promise<LatestGitHubBuild> {
+  return requestJson<LatestGitHubBuild>(session, "/v1/github/builds/latest", { method: "GET" });
+}
+
 export function fetchGitHubBuildStatus(session: AgentGatewaySession, runId: number): Promise<GitHubBuildStatus> {
   if (!Number.isSafeInteger(runId) || runId <= 0) throw new Error("GitHub workflow run ID is invalid.");
   return requestJson<GitHubBuildStatus>(session, "/v1/github/builds/" + String(runId), { method: "GET" });
