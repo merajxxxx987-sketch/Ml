@@ -688,7 +688,7 @@ This section is the authoritative handoff point. If the user opens a new chat/ta
 2. **Native Android device-lock integration** — SOURCE IMPLEMENTED; CI/build and Redmi 13C tests pending.
 3. **Backend device-lock enrollment/authentication** — SOURCE IMPLEMENTED; CI/regression tests pending.
 4. **Retire old WebAuthn passkey code/dependency** — BLOCKED until device-lock APK passes physical-device enrollment, fingerprint, pattern fallback and restart tests.
-5. **Owner session lifecycle and abuse protection** — PARTIAL. Short-lived one-hour owner JWT and per-process recovery throttle exist; persistent session revocation/rotation and trusted-edge shared rate limiting remain.
+5. **Owner session lifecycle and abuse protection** — SOURCE IMPLEMENTED/PARTIAL. One-hour owner JWTs are now registered in a private persistent SQLite session registry; every protected request checks exact jti/iat/exp and rejects unknown/revoked sessions; logout revokes the token server-side. Recovery unlock still has a per-process throttle; trusted-edge shared rate limiting remains.
 6. **Confirm DuckDNS hostname and HTTPS DNS** — WAITING FOR DNS CHECK. User supplied label `merajuaa`; do not request the DuckDNS secret/token.
 7. **Select genuinely free HTTPS hosting** — NOT STARTED. Reject ephemeral storage for SQLite; verify payment-card requirements and inactivity/sleep limits before recommending.
 8. **Durable database strategy** — PARTIAL. Several services use SQLite at `/data`; production needs persistent volume or a tested Postgres adapter/migration, backup and restore.
@@ -719,3 +719,15 @@ This section is the authoritative handoff point. If the user opens a new chat/ta
 3. Once CI builds, inspect the exact APK artifact and then ask the user to install it on Redmi 13C for fingerprint and pattern fallback testing.
 4. Do not remove legacy WebAuthn backend dependency until physical-device tests succeed.
 5. Continue down the 22-item board, updating status and this checkpoint after each completed task.
+
+
+## Owner session registry implementation — 2026-11-22
+- Added `backend/agent_gateway/session_store.py`: persistent SQLite session registry, exact token ID/issued-at/expiry matching, expired-session cleanup on issuance and immediate server-side revocation.
+- `session_auth.py` now registers every issued owner JWT and rejects tokens that are unknown, expired or revoked; registry failure is fail-closed with HTTP 503.
+- Added owner-only `POST /v1/admin/session/logout` and typed mobile client method. Admin "LOCK OWNER CONTROLS" now attempts server-side revocation before clearing the in-memory token; if network revocation fails, UI clearly says only local lock is confirmed and JWT still expires automatically.
+- Added `UAA_SESSION_DB_PATH=/data/uaa-sessions.sqlite3` to the private environment example and copied session_store.py into the gateway Docker image.
+- Added session-store unit tests and gateway logout regression coverage.
+- Latest code commit after test fix: `ac02121ea597d76db9ac53962f59adcdc611fabb`.
+- CI run for this head: Agent Core `45009652919` and Tool Worker `45009652806` were pending at last poll; check them before claiming success.
+- Previous Agent Core run `45009495020` failed because `device_lock_auth.py:list_devices()` was missing a `finally: db.close()` block, causing a Python SyntaxError and preventing gateway test imports. Fixed in `1ef14f6cd4f829af7285caca61f9341811b92923`. The same run also exposed test isolation requiring `UAA_SESSION_DB_PATH` under the owner-unlock test; added in `ac02121ea597d76db9ac53962f59adcdc611fabb`. Verify both fixes on the new CI run.
+- Session registry must be mounted on durable private storage in production; ephemeral filesystem would invalidate all active sessions on restart and is not acceptable for deployment.
