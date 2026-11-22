@@ -7,6 +7,7 @@ import sqlite3
 import stat
 from pathlib import Path
 
+from audit_log import AuditLog
 from artifact_store import (
     ArtifactAccessDenied, ArtifactNotFound, ArtifactStore,
     InvalidScanAttestation, ScanConflict,
@@ -235,6 +236,28 @@ class ArtifactStoreTests(unittest.TestCase):
     def test_retention_policy_must_be_positive(self):
         with self.assertRaises(ValueError):
             ArtifactStore(Path(self.temp.name) / "other", ":memory:", retention_days=0)
+
+    def test_artifact_lifecycle_audit_is_atomic_and_hash_chained(self):
+        item, payload = self.ingest()
+        lease = self.store.begin_scan(artifact_id=item.artifact_id, scan_job_id="audit-scan")
+        self.store.finish_scan(
+            artifact_id=item.artifact_id, scan_job_id="audit-scan", token=lease.token,
+            scanned_sha256=hashlib.sha256(payload).hexdigest(), result="approved")
+        audit = AuditLog(self.store.database)
+        events = audit.list_events(actor_id="owner", workspace_id="ws")
+        self.assertEqual(
+            [event["event_type"] for event in events],
+            ["artifact.ingested", "artifact.scan_started", "artifact.approved"],
+        )
+        self.assertTrue(audit.verify_chain())
+
+    def test_owner_deletion_is_audited_in_same_database(self):
+        item, _ = self.ingest()
+        self.store.delete_owned(artifact_id=item.artifact_id, actor_id="owner", workspace_id="ws")
+        audit = AuditLog(self.store.database)
+        events = audit.list_events(actor_id="owner", workspace_id="ws")
+        self.assertEqual(events[-1]["event_type"], "artifact.deleted")
+        self.assertEqual(events[-1]["resource_id"], item.artifact_id)
 
 
     def test_existing_database_gets_retention_deadlines_on_upgrade(self):
