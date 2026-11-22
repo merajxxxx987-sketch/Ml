@@ -70,7 +70,8 @@ def _provider_config(provider: str) -> dict | None:
             parsed.scheme == "https"
             and parsed.hostname is not None
             and parsed.hostname.endswith(".maas.aliyuncs.com")
-            and parsed.path.rstrip("/").endswith("/compatible-mode/v1")
+            and parsed.port in (None, 443)
+            and parsed.path.rstrip("/") == "/compatible-mode/v1"
             and not parsed.query and not parsed.fragment and not parsed.username
         )
         return {"id": provider, "key": key, "model": model, "url": base.rstrip("/")} if key and model and safe_base else None
@@ -92,7 +93,7 @@ def _public_agent(item: dict) -> dict:
         "recommendedTools": item["recommendedTools"],
         "allowedOperations": item["allowedOperations"],
         "providerPreference": item["providerPreference"],
-        "runnerConfigured": any(_provider_config(provider) for provider in item["providerPreference"]),
+        "providerConfigured": any(_provider_config(provider) for provider in item["providerPreference"]),
     }
 
 
@@ -132,7 +133,7 @@ def _extract_openai_text(payload: dict) -> tuple[str, str, dict]:
 async def _call_provider(config: dict, prompt: str, request: AgentRunRequest) -> dict:
     provider = config["id"]
     model = config["model"]
-    if not MODEL_PATTERN.fullmatch(model):
+    if not MODEL_PATTERN.fullmatch(model) or (provider == "gemini" and not re.fullmatch(r"[A-Za-z0-9._-]{1,100}", model)):
         raise HTTPException(status_code=503, detail=f"{provider} model configuration is invalid.")
 
     if provider == "gemini":
