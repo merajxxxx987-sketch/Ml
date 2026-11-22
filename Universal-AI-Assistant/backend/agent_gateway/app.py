@@ -19,6 +19,7 @@ from argon2.exceptions import InvalidHashError, VerificationError, VerifyMismatc
 
 from session_auth import SessionPrincipal, issue_owner_session, verify_session_token
 import github_bridge
+import github_proposals
 import passkey_auth
 
 PLAYBOOK_FILE = Path(__file__).resolve().parent.parent.parent / "packages" / "agent-core" / "agent-playbooks.json"
@@ -479,38 +480,59 @@ async def health() -> dict:
 
 
 
-@app.get("/v1/github/status", dependencies=[Depends(require_gateway_auth)])
+@app.get("/v1/github/status", dependencies=[Depends(require_owner_session)])
 async def github_status() -> dict:
     return await github_bridge.status()
 
 
-@app.get("/v1/github/tree", dependencies=[Depends(require_gateway_auth)])
+@app.get("/v1/github/tree", dependencies=[Depends(require_owner_session)])
 async def github_tree(path: str = "Universal-AI-Assistant") -> dict:
     return await github_bridge.list_tree(path)
 
 
-@app.get("/v1/github/file", dependencies=[Depends(require_gateway_auth)])
+@app.get("/v1/github/file", dependencies=[Depends(require_owner_session)])
 async def github_read_file(path: str) -> dict:
     return await github_bridge.read_file(path)
 
 
-@app.put("/v1/github/file", dependencies=[Depends(require_gateway_auth)])
+@app.put("/v1/github/file", dependencies=[Depends(require_owner_session)])
 async def github_write_file(payload: GitHubFileWriteRequest) -> dict:
-    return await github_bridge.write_file(payload.path, payload.content, payload.message)
+    # A write request creates a reviewable proposal; it never commits directly.
+    return await github_proposals.create(payload.path, payload.content, payload.message)
 
 
-@app.post("/v1/github/build", dependencies=[Depends(require_gateway_auth)])
+@app.get("/v1/github/proposals", dependencies=[Depends(require_owner_session)])
+async def github_list_proposals() -> dict:
+    return github_proposals.list_pending()
+
+
+@app.get("/v1/github/proposals/{proposal_id}", dependencies=[Depends(require_owner_session)])
+async def github_get_proposal(proposal_id: str) -> dict:
+    return github_proposals.get(proposal_id)
+
+
+@app.post("/v1/github/proposals/{proposal_id}/approve", dependencies=[Depends(require_owner_session)])
+async def github_approve_proposal(proposal_id: str) -> dict:
+    return await github_proposals.approve(proposal_id)
+
+
+@app.post("/v1/github/proposals/{proposal_id}/reject", dependencies=[Depends(require_owner_session)])
+async def github_reject_proposal(proposal_id: str) -> dict:
+    return github_proposals.reject(proposal_id)
+
+
+@app.post("/v1/github/build", dependencies=[Depends(require_owner_session)])
 async def github_dispatch_build() -> dict:
     return await github_bridge.dispatch_build()
 
 
 
-@app.get("/v1/github/builds/latest", dependencies=[Depends(require_gateway_auth)])
+@app.get("/v1/github/builds/latest", dependencies=[Depends(require_owner_session)])
 async def github_latest_build_status() -> dict:
     return await github_bridge.latest_build_status()
 
 
-@app.get("/v1/github/builds/{run_id}", dependencies=[Depends(require_gateway_auth)])
+@app.get("/v1/github/builds/{run_id}", dependencies=[Depends(require_owner_session)])
 async def github_build_status(run_id: int) -> dict:
     return await github_bridge.build_status(run_id)
 
