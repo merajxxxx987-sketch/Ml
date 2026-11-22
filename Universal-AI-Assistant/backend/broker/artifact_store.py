@@ -7,6 +7,7 @@ import os
 import re
 import secrets
 import sqlite3
+import stat
 import tempfile
 import uuid
 import zipfile
@@ -179,13 +180,15 @@ class ArtifactStore:
                     normalized = name.replace("\\", "/")
                     pure = PurePosixPath(normalized)
                     mode = (info.external_attr >> 16) & 0xFFFF
+                    file_type = stat.S_IFMT(mode)
+                    allowed_file_types = {0, stat.S_IFREG, stat.S_IFDIR}
                     if (not normalized or normalized.startswith("/")
                             or pure.is_absolute() or ".." in pure.parts
                             or len(pure.parts) > MAX_ARCHIVE_PATH_DEPTH
                             or (len(normalized) >= 2 and normalized[1] == ":")
-                            or (mode and (mode & 0o170000) == 0o120000)
+                            or file_type not in allowed_file_types
                             or info.flag_bits & 0x1):
-                        raise ValueError("archive contains an unsafe path, symlink or encrypted entry")
+                        raise ValueError("archive contains an unsafe path, special file or encrypted entry")
                     if normalized in names:
                         raise ValueError("archive contains duplicate entry paths")
                     names.add(normalized)
@@ -300,6 +303,8 @@ class ArtifactStore:
                 raise ArtifactNotFound("artifact not found")
             if artifact["status"] != "quarantined":
                 raise ScanConflict("only quarantined artifacts can be scanned")
+            if not artifact["expires_at"] or artifact["expires_at"] <= now.isoformat():
+                raise ScanConflict("expired artifacts cannot be scanned")
             active = db.execute("SELECT * FROM artifact_scans WHERE artifact_id=?",
                                 (artifact_id,)).fetchone()
             if active and active["expires_at"] > now.isoformat():
@@ -329,6 +334,7 @@ class ArtifactStore:
                 artifact["status"] == "quarantined"
                 and scan["scan_job_id"] == scan_job_id
                 and scan["expires_at"] > now
+                and artifact["expires_at"] > now
                 and hmac.compare_digest(scan["token_hash"], hashlib.sha256(token.encode()).hexdigest())
                 and hmac.compare_digest(scan["sha256"], scanned_sha256)
                 and hmac.compare_digest(artifact["sha256"], scanned_sha256)
@@ -394,6 +400,14 @@ class ArtifactStore:
                                      workspace_id=workspace_id)
         if artifact.status != "approved":
             raise ArtifactAccessDenied("artifact is quarantined or rejected")
+        try:
+            expires_at = datetime.fromisoformat(artifact.expires_at)
+            if expires_at.tzinfo is None:
+                expires_at = expires_at.replace(tzinfo=timezone.utc)
+        except (TypeError, ValueError):
+            raise ArtifactAccessDenied("artifact has no valid retention deadline")
+        if expires_at <= datetime.now(timezone.utc):
+            raise ArtifactAccessDenied("artifact retention period has expired")
         with self._connect() as db:
             row = db.execute("SELECT storage_key FROM artifacts WHERE artifact_id=?",
                              (artifact_id,)).fetchone()
