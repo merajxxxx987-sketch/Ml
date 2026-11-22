@@ -739,13 +739,11 @@ async def dispatch_agent_tool(payload: ToolDispatchRequest) -> dict:
 @app.post("/v1/admin/tools/jobs/{job_id}/cancel", dependencies=[Depends(require_owner_session)])
 async def cancel_agent_tool_job(job_id: str) -> dict:
     try:
-        pending = tool_audit.get_cancellable_job(job_id)
+        pending = tool_audit.begin_cancellation(job_id)
     except ValueError as error:
         raise HTTPException(status_code=400, detail=str(error)) from error
     if pending is None:
         raise HTTPException(status_code=409, detail="Tool job is not pending or has already reached a terminal state.")
-    tool_audit.record_event(pending["task_id"], pending["agent_id"], "tool.cancel_requested",
-                            operation=pending["operation"], job_id=job_id, status="cancel_requested")
     try:
         result = await worker_bridge.cancel_job(job_id)
     except HTTPException as error:

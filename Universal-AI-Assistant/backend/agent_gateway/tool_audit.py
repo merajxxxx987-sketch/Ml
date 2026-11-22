@@ -110,6 +110,81 @@ def record_event(task_id: str, agent_id: str, event_type: str, *, operation: str
     return event_id
 
 
+def begin_cancellation(job_id: str) -> dict | None:
+    """Atomically claim one cancellation attempt and append its audit event."""
+    try:
+        normalized = str(uuid.UUID(job_id))
+    except (ValueError, TypeError, AttributeError):
+        raise ValueError("Invalid job identifier.")
+    if os.getenv("UAA_DATABASE_URL", "").strip():
+        import psycopg
+        from psycopg.rows import dict_row
+        dsn = os.getenv("UAA_DATABASE_URL", "").strip()
+        with psycopg.connect(dsn, connect_timeout=5, row_factory=dict_row) as db:
+            db.execute("""CREATE TABLE IF NOT EXISTS uaa_tool_audit (
+                event_id TEXT PRIMARY KEY, task_id TEXT NOT NULL, agent_id TEXT NOT NULL,
+                event_type TEXT NOT NULL, operation TEXT, job_id TEXT, status TEXT NOT NULL,
+                created_at BIGINT NOT NULL, metadata_json JSONB NOT NULL
+            )""")
+            db.execute("SELECT pg_advisory_xact_lock(hashtext(%s))", ("uaa-tool-cancel:" + normalized,))
+            requested = db.execute("""SELECT task_id,agent_id,operation FROM uaa_tool_audit
+                WHERE job_id=%s AND event_type='tool.requested' LIMIT 1""", (normalized,)).fetchone()
+            if not requested:
+                return None
+            terminal = db.execute("""SELECT 1 FROM uaa_tool_audit WHERE job_id=%s
+                AND event_type IN ('tool.completed','tool.failed','tool.cancelled') LIMIT 1""",
+                (normalized,)).fetchone()
+            if terminal:
+                return None
+            latest = db.execute("""SELECT event_type FROM uaa_tool_audit
+                WHERE job_id=%s AND event_type IN ('tool.cancel_requested','tool.cancel_failed')
+                ORDER BY created_at DESC LIMIT 1""", (normalized,)).fetchone()
+            if latest and latest["event_type"] == "tool.cancel_requested":
+                return None
+            created_at = int(time.time())
+            prior = db.execute("SELECT MAX(created_at) AS latest FROM uaa_tool_audit WHERE job_id=%s",
+                               (normalized,)).fetchone()["latest"]
+            if prior is not None:
+                created_at = max(created_at, int(prior) + 1)
+            db.execute("""INSERT INTO uaa_tool_audit
+                (event_id,task_id,agent_id,event_type,operation,job_id,status,created_at,metadata_json)
+                VALUES(%s,%s,%s,'tool.cancel_requested',%s,%s,'cancel_requested',%s,'{}'::jsonb)""",
+                (str(uuid.uuid4()), requested["task_id"], requested["agent_id"],
+                 requested["operation"], normalized, created_at))
+            return dict(requested)
+    db = _sqlite_connect()
+    try:
+        db.execute("BEGIN IMMEDIATE")
+        requested = db.execute("""SELECT task_id,agent_id,operation FROM uaa_tool_audit
+            WHERE job_id=? AND event_type='tool.requested' LIMIT 1""", (normalized,)).fetchone()
+        if not requested:
+            return None
+        terminal = db.execute("""SELECT 1 FROM uaa_tool_audit WHERE job_id=?
+            AND event_type IN ('tool.completed','tool.failed','tool.cancelled') LIMIT 1""",
+            (normalized,)).fetchone()
+        if terminal:
+            return None
+        latest = db.execute("""SELECT event_type FROM uaa_tool_audit
+            WHERE job_id=? AND event_type IN ('tool.cancel_requested','tool.cancel_failed')
+            ORDER BY created_at DESC LIMIT 1""", (normalized,)).fetchone()
+        if latest and latest["event_type"] == "tool.cancel_requested":
+            return None
+        created_at = int(time.time())
+        prior = db.execute("SELECT MAX(created_at) FROM uaa_tool_audit WHERE job_id=?",
+                           (normalized,)).fetchone()[0]
+        if prior is not None:
+            created_at = max(created_at, int(prior) + 1)
+        db.execute("""INSERT INTO uaa_tool_audit
+            (event_id,task_id,agent_id,event_type,operation,job_id,status,created_at,metadata_json)
+            VALUES(?,?,?,'tool.cancel_requested',?,?,'cancel_requested',?,'{}')""",
+            (str(uuid.uuid4()), requested["task_id"], requested["agent_id"],
+             requested["operation"], normalized, created_at))
+        db.commit()
+        return dict(requested)
+    finally:
+        db.close()
+
+
 def get_cancellable_job(job_id: str) -> dict | None:
     """Return pending work; failed cancellation may retry, terminal work cannot."""
     try:
