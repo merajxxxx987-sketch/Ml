@@ -11,20 +11,45 @@ type Tab = "home" | "team" | "tasks" | "admin" | "tools";
 type Task = { id:string; title:string; mode:string; priority:"normal"|"urgent"; assignedTo:AgentId; status:TaskStatus; createdAt:string; requiresApproval:boolean };
 const KEY = "universal-ai-assistant.tasks.v1";
 const byId = Object.fromEntries(AGENTS.map(a => [a.id,a])) as Record<AgentId, typeof AGENTS[number]>;
+const TASK_STATUSES = new Set<TaskStatus>(["queued","running","waiting","completed","failed","cancelled","blocked"]);
+
+function isStoredTask(value: unknown): value is Task {
+  if (!value || typeof value !== "object") return false;
+  const item = value as Record<string, unknown>;
+  return typeof item.id === "string" && item.id.length > 0 && item.id.length <= 128 &&
+    typeof item.title === "string" && item.title.trim().length > 0 &&
+    typeof item.mode === "string" && item.mode.length > 0 &&
+    (item.priority === "normal" || item.priority === "urgent") &&
+    AGENTS.some(agent => agent.id === item.assignedTo) &&
+    typeof item.status === "string" && TASK_STATUSES.has(item.status as TaskStatus) &&
+    typeof item.createdAt === "string" && Number.isFinite(Date.parse(item.createdAt)) &&
+    typeof item.requiresApproval === "boolean";
+}
 
 export default function App() {
   const [tab,setTab] = useState<Tab>("home");
   const [input,setInput] = useState("");
   const [tasks,setTasks] = useState<Task[]>([]);
   const [loaded,setLoaded] = useState(false);
+  const [canPersist,setCanPersist] = useState(false);
   const [warning,setWarning] = useState("");
 
   useEffect(() => {
-    AsyncStorage.getItem(KEY).then(v => { if(v) setTasks(JSON.parse(v) as Task[]); })
-      .catch(() => setWarning("Local history could not be loaded."))
+    AsyncStorage.getItem(KEY).then(v => {
+      if (!v) { setCanPersist(true); return; }
+      const parsed: unknown = JSON.parse(v);
+      if (!Array.isArray(parsed)) throw new Error("Invalid local task history.");
+      const valid = parsed.filter(isStoredTask);
+      if (valid.length !== parsed.length) setWarning("Some invalid local history entries were skipped.");
+      setTasks(valid);
+      setCanPersist(true);
+    }).catch(() => setWarning("Local history could not be loaded; existing data was left untouched."))
       .finally(() => setLoaded(true));
   },[]);
-  useEffect(() => { if(loaded) AsyncStorage.setItem(KEY,JSON.stringify(tasks)).catch(() => setWarning("Task history could not be saved.")); },[tasks,loaded]);
+  useEffect(() => {
+    if(loaded && canPersist) AsyncStorage.setItem(KEY,JSON.stringify(tasks))
+      .catch(() => setWarning("Task history could not be saved."));
+  },[tasks,loaded,canPersist]);
 
   const urgent = useMemo(() => tasks.filter(t => t.priority === "urgent" && t.status === "queued").length,[tasks]);
   function addTask() {
@@ -35,7 +60,7 @@ export default function App() {
       assignedTo:parsed.assignedTo, status:"queued", createdAt:new Date().toISOString(),
       requiresApproval:parsed.requiresApproval
     },...current]);
-    setInput(""); setTab("tasks");
+    setCanPersist(true); setInput(""); setTab("tasks");
   }
 
   return <SafeAreaView style={s.safe}>
