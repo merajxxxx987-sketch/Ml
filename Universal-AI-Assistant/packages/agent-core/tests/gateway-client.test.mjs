@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { fetchAgentDirectory, fetchProviderRateLimits, runRemoteAgent, unlockOwner, createGitHubChangeProposal, listGitHubChangeProposals, approveGitHubChangeProposal } from "../src/gateway-client.ts";
+import { fetchAgentDirectory, fetchProviderRateLimits, runRemoteAgent, unlockOwner, createGitHubChangeProposal, listGitHubChangeProposals, approveGitHubChangeProposal, createDeviceLockRegistrationChallenge, verifyDeviceLockRegistration, createDeviceLockAuthenticationChallenge, authenticateOwnerWithDeviceLock } from "../src/gateway-client.ts";
 
 const session = { baseUrl: "https://gateway.example.test", accessToken: "signed-user-session-token-123456" };
 
@@ -139,3 +139,54 @@ test("GitHub source writes create proposals and require a separate owner approva
   }
 });
 
+
+
+test("device-lock registration uses the signed owner session and bounded challenge proof", async () => {
+  const originalFetch = globalThis.fetch;
+  const calls = [];
+  globalThis.fetch = async (url, init) => {
+    calls.push({url:String(url),init});
+    return new Response(JSON.stringify(
+      String(url).endsWith("/registration/challenge")
+        ? {challengeId:"a".repeat(32),deviceId:"b".repeat(32),message:"uaa-device-lock:v1|register|challenge",expiresIn:120}
+        : {registered:true,deviceId:"b".repeat(32),maximumDevices:5}
+    ), {status:200,headers:{"Content-Type":"application/json"}});
+  };
+  try {
+    const challenge = await createDeviceLockRegistrationChallenge(session,"b".repeat(32));
+    assert.equal(challenge.expiresIn,120);
+    const result = await verifyDeviceLockRegistration(session,{
+      deviceId:"b".repeat(32),challengeId:challenge.challengeId,publicKey:"public-key",signature:"signature"
+    });
+    assert.equal(result.registered,true);
+    assert.equal(calls[0].init.headers.Authorization,"Bearer "+session.accessToken);
+    assert.equal(calls[1].init.headers.Authorization,"Bearer "+session.accessToken);
+    assert.equal(JSON.parse(calls[1].init.body).signature,"signature");
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("device-lock passwordless authentication returns only a validated short-lived owner session", async () => {
+  const originalFetch = globalThis.fetch;
+  const calls = [];
+  globalThis.fetch = async (url, init) => {
+    calls.push({url:String(url),init});
+    const payload = String(url).endsWith("/authentication/challenge")
+      ? {challengeId:"c".repeat(32),deviceId:"b".repeat(32),message:"uaa-device-lock:v1|authenticate|challenge",expiresIn:120}
+      : {accessToken:"signed-device-owner-session-token-123456",tokenType:"Bearer",expiresIn:3600,role:"owner"};
+    return new Response(JSON.stringify(payload),{status:200,headers:{"Content-Type":"application/json"}});
+  };
+  try {
+    const challenge = await createDeviceLockAuthenticationChallenge(session.baseUrl,"b".repeat(32));
+    const result = await authenticateOwnerWithDeviceLock(session.baseUrl,{
+      deviceId:"b".repeat(32),challengeId:challenge.challengeId,signature:"signature"
+    });
+    assert.equal(result.role,"owner");
+    assert.equal(calls[0].init.headers.Authorization,undefined);
+    assert.equal(calls[1].init.headers.Authorization,undefined);
+    assert.equal(calls[1].url,"https://gateway.example.test/v1/admin/device-lock/authentication/verify");
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
