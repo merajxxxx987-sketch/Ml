@@ -149,7 +149,7 @@ class MobSFClient:
             uploaded = self._post(
                 "/api/v1/upload", multipart, length,
                 f"multipart/form-data; boundary={boundary}",
-                timeout=self.scan_timeout_seconds,
+                timeout=self.timeout_seconds,
             )
 
 
@@ -160,7 +160,10 @@ class MobSFClient:
                 or returned_name != safe_name or scan_type != "apk"):
             raise MobSFError("MobSF upload response did not attest the expected APK")
 
-        form = urllib.parse.urlencode({"hash": scan_hash, "re_scan": "0"}).encode("ascii")
+        form = urllib.parse.urlencode({
+            "hash": scan_hash, "scan_type": "apk",
+            "file_name": safe_name, "re_scan": "0",
+        }).encode("ascii")
         with tempfile.TemporaryFile(mode="w+b") as body:
             body.write(form)
             body.seek(0)
