@@ -34,5 +34,17 @@ The curated catalog lives in `packages/agent-core/src/toolkit.ts`. It describes 
 ## Mobile integration
 The app displays catalog entries and backend-reported availability. It submits typed jobs and streams real job states. It must show “not connected / not installed” until the worker confirms availability. Do not show fake progress or claim a tool ran without a completed backend job.
 
-## Current status
-This document and the catalog are design/source additions only. No production backend worker, tool installation service, real tool execution, emulator or provider integration is implemented by these files.
+## Implemented worker foundation (not deployed)
+- Added `backend/worker/` with a non-root Python 3.12/FastAPI Docker image.
+- The image includes Git, Node.js/npm, JDK 17, ADB and ZIP utilities.
+- Added authenticated executable-presence probes and one typed read-only operation: `apk.inspect`.
+- APK inspection checks archive structure, manifest presence, entry count and SHA-256; it does not install, execute or decompile the APK.
+- Input paths are constrained to a UUID-scoped workspace; traversal and symlink inputs are rejected.
+- Added unit tests and a GitHub Actions workflow to test the worker and build its container image.
+
+## Still missing
+- This worker image has not yet been built or deployed to a host. CI must pass before treating it as verified.
+- JADX, APKTool, Android SDK command-line tools, Gradle, MobSF, Semgrep, Gitleaks, Trivy and Maestro are not installed in this first image. A probe will report them as missing.
+- No trusted public API gateway, account/session authentication, job broker, upload pipeline, cancellation, artifact store, audit database or mobile-app connection exists.
+- The worker endpoint is internal-only. Never put `WORKER_TOKEN` in the Android app or expose port 8080 publicly.
+- The current process is not a complete per-job sandbox. Production must provision a disposable container/VM for each job with no Docker socket or host mounts, deny-by-default egress, resource quotas, malware scanning and expiring artifacts.
