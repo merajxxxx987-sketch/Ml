@@ -326,10 +326,15 @@ class ArtifactStore:
         path = self.root / row["storage_key"]
         if path.parent != self.root or path.is_symlink() or not path.is_file():
             raise ArtifactError("artifact storage path is invalid")
+        source = path.open("rb")
         digest = hashlib.sha256()
-        with path.open("rb") as source:
+        try:
             for chunk in iter(lambda: source.read(_CHUNK), b""):
                 digest.update(chunk)
-        if not hmac.compare_digest(digest.hexdigest(), artifact.sha256):
-            raise ArtifactAccessDenied("artifact changed after scanner approval")
-        return path.open("rb")
+            if not hmac.compare_digest(digest.hexdigest(), artifact.sha256):
+                raise ArtifactAccessDenied("artifact changed after scanner approval")
+            source.seek(0)
+            return source
+        except Exception:
+            source.close()
+            raise
