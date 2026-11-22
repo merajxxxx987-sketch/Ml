@@ -25,6 +25,35 @@ class MobSFConfigurationError(RuntimeError):
     """Required server-side MobSF configuration is missing or unsafe."""
 
 
+def load_mobsf_verdict_policy(
+    environ: Mapping[str, str] | None = None,
+) -> Callable[[dict], Literal["approved", "rejected"]]:
+    """Load an operator-installed policy callable; never infer approval from a score."""
+    import importlib
+    import re
+
+    values = os.environ if environ is None else environ
+    target = values.get("MOBSF_VERDICT_POLICY", "").strip()
+    if not target or len(target) > 240 or ":" not in target:
+        raise MobSFConfigurationError(
+            "A trusted MOBSF_VERDICT_POLICY module:function is required"
+        )
+    module_name, function_name = target.split(":", 1)
+    identifier = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*(?:\\.[A-Za-z_][A-Za-z0-9_]*)*$")
+    if not identifier.fullmatch(module_name) or not re.fullmatch(
+            r"^[A-Za-z_][A-Za-z0-9_]*$", function_name):
+        raise MobSFConfigurationError("MobSF verdict policy reference is invalid")
+    try:
+        policy = getattr(importlib.import_module(module_name), function_name)
+    except (ImportError, AttributeError) as exc:
+        raise MobSFConfigurationError(
+            "Configured MobSF verdict policy could not be loaded"
+        ) from exc
+    if not callable(policy):
+        raise MobSFConfigurationError("Configured MobSF verdict policy is not callable")
+    return policy
+
+
 def build_mobsf_scanner(
     *,
     verdict_policy: Callable[[dict], Literal["approved", "rejected"]],
