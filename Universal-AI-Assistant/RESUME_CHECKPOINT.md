@@ -291,3 +291,32 @@ This section is the authoritative handoff point. If the user opens a new chat/ta
 - Security scanner build had already verified Semgrep/Gitleaks setup and the Trivy checksum manifest itself; failure was at the archive filename lookup, not a checksum mismatch.
 - Android image failed at the final user creation step; package was present but PATH hid `/usr/sbin/useradd`.
 - These are source-level fixes based on exact CI logs; fresh image builds are still required before calling them resolved.
+
+
+## Latest coordinated work handoff — 2026-11-22
+### Track B — scanner, artifacts, worker infrastructure
+- Added `backend/broker/scanner_adapter.py`: trusted server-side scanner contract obtains a one-use scan lease, opens only exact quarantined bytes for the matching scan job/token, re-hashes before scan, validates verdict + measured SHA-256 + engine/version, consumes the lease on success, and aborts/revokes the matching lease on scanner error or digest mismatch.
+- `ArtifactStore.open_for_scanner` uses no-follow open where supported, regular-file validation and SHA-256 recheck. `abort_scan` emits allowlisted `artifact.scan_failed`; successful approval/rejection audit records scanner engine/version. No client-supplied callback or command.
+- Added scanner adapter tests for approved/rejected results, exact byte stream, digest mismatch, failure retry, tamper detection, wrong job/token and scanner identity audit.
+- Worker scanner report parser now validates Semgrep/Gitleaks/Trivy JSON structures and returns controlled 422 errors for malformed reports. Gitleaks stderr is suppressed to prevent raw scanner diagnostics from accidentally disclosing secret material.
+- Retention Scheduler, tombstone queue starvation fix, unique `deleted:<artifact_id>` key and retry/overlap tests remain in place.
+- Fixed CI image roots from exact logs: Android custom PATH now includes `/usr/sbin:/sbin`; base/security images install `passwd`; Trivy downloads to the exact checksum manifest basename.
+- Current Tool worker Actions run `44990101943` on code commit `a2c2c7c501c78642d4cb7228ebf0d606703b42fa`: all six jobs passed — worker tests/base image, Android SDK image, JADX/APKTool image, Semgrep/Gitleaks/Trivy image, MobSF compose validation and broker tests. Broker tests passed, including scanner adapter and retention scheduler tests.
+### Track A — AI assistant / app
+- Added `packages/agent-core/src/provider-contract.ts` for Gemini/Qwen/Groq/OpenRouter task requests/results, strict bounds, and fallback only on transient rate-limit/unavailable/timeout failures. No secrets or API URLs in mobile contract; no live provider adapter yet.
+- Mobile Home displays provider readiness without claiming live execution. Local task queue remains local.
+- Fixed App.tsx TaskStatus import to use orchestrator's union (includes `blocked`) and set `allowImportingTsExtensions` in mobile tsconfig so shared TypeScript source imports typecheck.
+- Agent core unit tests passed on latest run `44990101958`; mobile typecheck, Android JS export and native prebuild also passed. Debug APK build step was still in progress at last poll; check run before claiming APK built or artifact uploaded.
+### Latest branch / CI
+- Code commit: `a2c2c7c501c78642d4cb7228ebf0d606703b42fa`.
+- Tool worker run `44990101943`: success, all jobs.
+- Agent core run `44990101958`: unit-tests success; mobile typecheck/export/prebuild success; APK build still running at last check.
+- A docs-only checkpoint commit follows with `[skip ci]` to preserve the code verification run and avoid cancelling the Android APK build. No code changes are included in that checkpoint-only commit.
+- Draft PR #1 remains open. No merge to main, no deployment, no public gateway, no live scanner service/provider, no APK release or physical-device validation.
+### Next tasks
+1. Recheck Agent core run `44990101958` for debug APK build/upload result.
+2. Add actual isolated scanner backend implementation (e.g. MobSF integration) behind the trusted scanner protocol; no service URL/token in client.
+3. Design and implement signed-session identity + workspace ACL before any gateway route.
+4. Implement server-side provider adapters/secret storage and authenticated task API; keep client provider contract shared.
+5. Add per-job disposable sandbox, enforced CPU/RAM/disk/egress limits and cancellation; only then connect app Tools/Tasks to gateway.
+6. Update this checkpoint after each meaningful milestone. Do not merge/publish without explicit approval.
