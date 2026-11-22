@@ -12,13 +12,15 @@ Standalone Android-first assistant with nine coordinated specialist agents. This
 - Internal Python/FastAPI tool-worker foundation with authenticated probes, APK metadata inspection, and typed JADX/APKTool operations.
 - Separate Android SDK/Gradle, reverse-engineering and security-scanner Docker image definitions; specialist images have not yet been built or deployed.
 - Tool execution uses typed operations; no arbitrary LLM-generated shell commands are permitted.
-- Nine-agent directory and the preserved legacy command-name registry.
+- Nine-agent directory and the preserved legacy command-name registry; all nine share one canonical playbook JSON consumed by both the mobile app and backend.
 - `Admin/` urgent-priority parser with Atlas-first routing; it is not authentication or permission.
 - AsyncStorage-backed local task queue. Urgent Admin tasks are listed ahead of normal tasks.
 - Dependency-aware orchestration: validates agent assignments, task sizes, references and cycles; orders prerequisites; blocks dependants after failure; isolates unrelated tasks.
 - Optional independent-review contract. Required review stays pending until a separate reviewer is configured; reviewer identity is checked.
 - Shared policy helpers for owner approval and repository-relative path restrictions, including credential/profile path blocks.
-- Regression tests for command routing, all nine agents, orchestration/review lifecycle and security policy.
+- Authenticated FastAPI agent gateway source for Gemini, Qwen, Groq and OpenRouter, with server-injected per-agent instructions, bounded requests, private server-side credentials and transient-only provider fallback.
+- Mobile-safe gateway client contract requiring a short-lived signed session; it never accepts or ships provider keys.
+- Regression tests for command routing, all nine agents, orchestration/review lifecycle, gateway authentication, provider routing and security policy.
 - GitHub Actions checks for agent-core tests, mobile TypeScript and Android JavaScript bundle export.
 
 ## Verification
@@ -27,7 +29,7 @@ Latest GitHub Actions run: **26/26 agent-core tests passed**, mobile dependency 
 The separately extracted legacy Python suite also passed **22/22 offline tests**, and Python syntax compilation passed. Its source remains under review and is not yet migrated or enabled.
 
 ## Not connected yet
-The worker and specialist images are source definitions only until CI/build and runtime smoke tests pass. No backend host, public API gateway, job broker, upload pipeline or mobile connection exists. Do not place worker credentials in the app. AI providers, web/YouTube search, remote-agent execution, persistent server history, widget sessions, file uploads, owner verification and real-time task updates still require a trusted backend and end-to-end tests. The orchestration runner is injected; no provider or AI execution is faked.
+The agent gateway and provider adapters now exist in source, but they are **not deployed** and no real provider API keys or private host are configured. The app has a signed-session client contract, but login/session issuance, workspace ACLs and the mobile-to-gateway connection are intentionally not enabled. Therefore no agent is marked active and tasks remain local. Scout/Verity web and YouTube connectors, worker-to-agent tool dispatch, persistent server history, cancellation relay, audit persistence, owner verification and real-time task updates still require end-to-end integration. Never embed the private development gateway token in the APK.
 
 ## Security
 - Provider secrets must remain server-side.
