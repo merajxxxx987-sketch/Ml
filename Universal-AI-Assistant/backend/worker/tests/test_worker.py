@@ -49,6 +49,35 @@ class WorkerSafetyTests(unittest.TestCase):
             self.assertTrue(result["apk"]["has_android_manifest"])
             self.assertEqual(result["apk"]["entry_count"], 2)
 
+
+    def test_rejects_zip_slip_paths_inside_apk(self):
+        with tempfile.TemporaryDirectory() as temp:
+            job_id = uuid.uuid4()
+            root = Path(temp) / str(job_id)
+            root.mkdir()
+            apk = root / "unsafe.apk"
+            with zipfile.ZipFile(apk, "w") as archive:
+                archive.writestr("AndroidManifest.xml", b"manifest")
+                archive.writestr("../outside.txt", b"unsafe")
+            with patch("app.WORKSPACE_ROOT", Path(temp)):
+                with self.assertRaises(HTTPException) as error:
+                    run_job(JobRequest(job_id=job_id, operation="apk.inspect", input_path=apk.name))
+            self.assertEqual(error.exception.status_code, 422)
+
+    def test_rejects_high_ratio_zip_bomb_inside_apk(self):
+        with tempfile.TemporaryDirectory() as temp:
+            job_id = uuid.uuid4()
+            root = Path(temp) / str(job_id)
+            root.mkdir()
+            apk = root / "bomb.apk"
+            with zipfile.ZipFile(apk, "w", compression=zipfile.ZIP_DEFLATED) as archive:
+                archive.writestr("AndroidManifest.xml", b"manifest")
+                archive.writestr("assets/repeated.bin", b"0" * 256_000)
+            with patch("app.WORKSPACE_ROOT", Path(temp)):
+                with self.assertRaises(HTTPException) as error:
+                    run_job(JobRequest(job_id=job_id, operation="apk.inspect", input_path=apk.name))
+            self.assertEqual(error.exception.status_code, 413)
+
     def test_rejects_zip_named_apk_without_android_manifest(self):
         for operation in ("apk.inspect", "apk.decompile", "apk.decode_resources"):
             with self.subTest(operation=operation), tempfile.TemporaryDirectory() as temp:
