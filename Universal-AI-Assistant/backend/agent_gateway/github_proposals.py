@@ -19,6 +19,8 @@ def _now() -> datetime:
 
 
 def _database():
+    if os.getenv("UAA_DATABASE_URL", "").strip():
+        return _postgres_database()
     raw_path = os.getenv("UAA_GITHUB_PROPOSALS_DB_PATH", "/data/uaa-github-proposals.sqlite3")
     path = Path(raw_path)
     if raw_path != ":memory:":
@@ -213,3 +215,50 @@ def reject(proposal_id: str) -> dict:
         return {"proposalId": proposal_id, "status": "rejected"}
     finally:
         db.close()
+
+class _PostgresProposalConnection:
+    def __init__(self, connection):
+        self._connection = connection
+
+    def execute(self, sql, parameters=()):
+        normalized = sql.replace("BEGIN IMMEDIATE", "BEGIN").replace("?", "%s")
+        return self._connection.execute(normalized, parameters)
+
+    def commit(self):
+        return self._connection.commit()
+
+    def rollback(self):
+        return self._connection.rollback()
+
+    def close(self):
+        return self._connection.close()
+
+
+def _postgres_database():
+    import psycopg
+    from psycopg.rows import dict_row
+
+    dsn = os.getenv("UAA_DATABASE_URL", "").strip()
+    if not dsn.startswith(("postgresql://", "postgres://")):
+        raise RuntimeError("UAA_DATABASE_URL must be a PostgreSQL connection URL.")
+    connection = psycopg.connect(dsn, connect_timeout=5, autocommit=True, row_factory=dict_row)
+    connection.execute("""
+        CREATE TABLE IF NOT EXISTS github_change_proposals (
+            proposal_id TEXT PRIMARY KEY,
+            path TEXT NOT NULL,
+            content TEXT NOT NULL,
+            content_sha256 TEXT NOT NULL,
+            message TEXT NOT NULL,
+            base_sha TEXT,
+            status TEXT NOT NULL CHECK(status IN
+                ('pending','approving','approved','rejected','expired','conflict','failed')),
+            created_at TEXT NOT NULL,
+            expires_at TEXT NOT NULL,
+            decided_at TEXT,
+            commit_sha TEXT
+        )
+    """)
+    connection.execute("CREATE INDEX IF NOT EXISTS uaa_github_proposals_created ON github_change_proposals(created_at)")
+    connection.execute("CREATE INDEX IF NOT EXISTS uaa_github_proposals_expiry ON github_change_proposals(status,expires_at)")
+    return _PostgresProposalConnection(connection)
+
