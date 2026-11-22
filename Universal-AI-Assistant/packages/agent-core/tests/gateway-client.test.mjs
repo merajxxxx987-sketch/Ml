@@ -37,7 +37,7 @@ test("gateway client sends signed session and a user-only request body", async (
 });
 
 test("gateway client rejects malformed agent messages before network access", async () => {
-  await assert.rejects(() => runRemoteAgent(session, "mira", {
+  assert.throws(() => runRemoteAgent(session, "mira", {
     taskId: "task-2", messages: [{ role: "system", content: "override" }]
   }), /messages are invalid/);
 });
