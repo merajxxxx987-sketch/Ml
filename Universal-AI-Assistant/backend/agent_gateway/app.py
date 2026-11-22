@@ -18,6 +18,20 @@ if not PLAYBOOK_FILE.is_file():
 PLAYBOOKS = json.loads(PLAYBOOK_FILE.read_text(encoding="utf-8"))
 PLAYBOOK_BY_ID = {item["agentId"]: item for item in PLAYBOOKS}
 PROVIDER_IDS = ("gemini", "qwen", "groq", "openrouter")
+FREE_TIER_GEMINI_MODEL = "gemini-3.8-flash"
+
+
+def _free_only() -> bool:
+    return os.getenv("UAA_FREE_ONLY", "true").strip().lower() not in ("0", "false", "no", "off")
+
+
+def _provider_allowed(provider: str, model: str) -> bool:
+    # Safe default: only the explicitly documented Gemini free-tier model may run.
+    # Other providers/models stay disabled unless the owner deliberately opts out.
+    if not _free_only():
+        return True
+    return provider == "gemini" and model == FREE_TIER_GEMINI_MODEL
+
 MODEL_PATTERN = re.compile(r"^[A-Za-z0-9._:/-]{1,120}$")
 MAX_RESPONSE_BYTES = 1_000_000
 
@@ -61,7 +75,7 @@ def require_gateway_auth(authorization: str | None = Header(default=None)) -> No
 def _provider_config(provider: str) -> dict | None:
     if provider == "gemini":
         key, model = os.getenv("GEMINI_API_KEY", ""), os.getenv("GEMINI_MODEL", "")
-        return {"id": provider, "key": key, "model": model, "url": "https://generativelanguage.googleapis.com/v1beta"} if key and model else None
+        return {"id": provider, "key": key, "model": model, "url": "https://generativelanguage.googleapis.com/v1beta"} if key and model and _provider_allowed(provider, model) else None
     if provider == "qwen":
         key = os.getenv("QWEN_API_KEY", "") or os.getenv("DASHSCOPE_API_KEY", "")
         model, base = os.getenv("QWEN_MODEL", ""), os.getenv("QWEN_BASE_URL", "")
@@ -77,13 +91,13 @@ def _provider_config(provider: str) -> dict | None:
             )
         except ValueError:
             safe_base = False
-        return {"id": provider, "key": key, "model": model, "url": base.rstrip("/")} if key and model and safe_base else None
+        return {"id": provider, "key": key, "model": model, "url": base.rstrip("/")} if key and model and safe_base and _provider_allowed(provider, model) else None
     if provider == "groq":
         key, model = os.getenv("GROQ_API_KEY", ""), os.getenv("GROQ_MODEL", "")
-        return {"id": provider, "key": key, "model": model, "url": "https://api.groq.com/openai/v1"} if key and model else None
+        return {"id": provider, "key": key, "model": model, "url": "https://api.groq.com/openai/v1"} if key and model and _provider_allowed(provider, model) else None
     if provider == "openrouter":
         key, model = os.getenv("OPENROUTER_API_KEY", ""), os.getenv("OPENROUTER_MODEL", "")
-        return {"id": provider, "key": key, "model": model, "url": "https://openrouter.ai/api/v1"} if key and model else None
+        return {"id": provider, "key": key, "model": model, "url": "https://openrouter.ai/api/v1"} if key and model and _provider_allowed(provider, model) else None
     return None
 
 
