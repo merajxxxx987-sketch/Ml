@@ -256,3 +256,15 @@ This section is the authoritative handoff point. If the user opens a new chat/ta
 - Removed the redundant `push` trigger from both workflows while the active feature work is covered by Draft PR #1; retained `pull_request` and `workflow_dispatch`.
 - Normalized concurrency grouping to `github.event.pull_request.head.ref || github.ref_name`, so future event types for the same branch share one concurrency group.
 - This reduces duplicate runner demand; it does not guarantee immediate runner availability. Recheck the newest PR-triggered runs after this commit.
+
+
+## Parallel continuation milestone — scanner adapter + provider contract — 2026-11-22
+- Track B: added `backend/broker/scanner_adapter.py`, a trusted-backend adapter contract. It obtains a one-use scan lease, opens the exact quarantined bytes only for the matching job/token, verifies the bytes against the stored SHA-256 before scanning, validates the scanner's measured digest and engine/version, then consumes the lease. It does not accept scanner callbacks or executable arguments from clients.
+- Added `ArtifactStore.open_for_scanner` with lease/job/token/expiry/state checks, no-follow open where supported, regular-file verification and digest rehash. Added `abort_scan` so failed or mismatched scans revoke only their matching lease and emit `artifact.scan_failed`; the artifact remains quarantined for retry.
+- Audit allowlist now includes scanner failure. Successful scan audit details include scanner engine ID/version. Added adapter tests for exact bytes, approved/rejected results, digest mismatch, scanner exception/retry, tamper detection and wrong lease.
+- Track A: added `packages/agent-core/src/provider-contract.ts` and tests. Defines Gemini/Qwen/Groq/OpenRouter typed task/message/result contracts, bounded input/output validation, and fallback only for rate-limit/unavailable/timeout. It deliberately carries no API key, bearer token, URL or arbitrary headers. Provider adapters and secret loading remain server-only and are not live yet.
+- GitHub Actions exposed a pre-existing mobile typecheck failure: `App.tsx` imported `TaskStatus` from `commands.ts`, whose union omitted the orchestrator's legitimate `blocked` state. Fix moved the import to `orchestrator.ts`; this is an evidence-based type error correction.
+- The agent-core unit job passed on run `44989482685`, while mobile-typecheck failed on that earlier merge ref due to the `blocked` type mismatch. The latest fixes were committed after that run; rerun and confirm before claiming green.
+- README formatting corrected: removed a literal escaped newline in the artifact lifecycle section.
+- Latest commits: scanner adapter `a0e7dcb4f3ae95be58315a023e373a9601dc37df`; provider contract `16171f5800fb532ae8f3f4b3fd45fb1afda83807`; scanner audit/test hardening `70e00f5b2043f8610edd2312dd4be67d360e0e06`; mobile typecheck correction is included in the next combined commit.
+- No live scanner service, provider integration, identity/gateway, worker deployment, APK publication or merge to main.

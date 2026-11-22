@@ -3,7 +3,8 @@ import { ActivityIndicator, SafeAreaView, ScrollView, StatusBar, StyleSheet, Tex
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { StatusBar as ExpoStatusBar } from "expo-status-bar";
 import { AGENTS, type AgentId } from "../../packages/agent-core/src/team";
-import { ADMIN_COMMANDS, parseAdminCommand, type TaskStatus } from "../../packages/agent-core/src/commands";
+import { ADMIN_COMMANDS, parseAdminCommand } from "../../packages/agent-core/src/commands";
+import type { TaskStatus } from "../../packages/agent-core/src/orchestrator";
 import { TOOL_CATALOG, TOOL_CATEGORIES } from "../../packages/agent-core/src/toolkit";
 import { TOOL_CAPABILITIES } from "../../packages/agent-core/src/tool-execution";
 
