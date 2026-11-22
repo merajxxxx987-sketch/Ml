@@ -454,11 +454,19 @@ class ArtifactStore:
             row = db.execute("SELECT storage_key FROM artifacts WHERE artifact_id=?",
                              (artifact_id,)).fetchone()
         path = self.root / row["storage_key"]
-        if path.parent != self.root or path.is_symlink() or not path.is_file():
+        if path.parent != self.root:
             raise ArtifactError("artifact storage path is invalid")
-        source = path.open("rb")
+        # O_NOFOLLOW closes the symlink-swap window between checking the path and opening it.
+        flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0)
+        try:
+            descriptor = os.open(path, flags)
+        except OSError as exc:
+            raise ArtifactError("artifact storage path cannot be opened safely") from exc
+        source = os.fdopen(descriptor, "rb")
         digest = hashlib.sha256()
         try:
+            if not stat.S_ISREG(os.fstat(source.fileno()).st_mode):
+                raise ArtifactError("artifact storage object is not a regular file")
             for chunk in iter(lambda: source.read(_CHUNK), b""):
                 digest.update(chunk)
             if not hmac.compare_digest(digest.hexdigest(), artifact.sha256):
