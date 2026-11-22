@@ -73,6 +73,33 @@ class JobStoreTests(unittest.TestCase):
         self.assertEqual(completed.result["finding_count"], 0)
         self.assertIsNone(self.store.claim_next(worker_id="worker-b"))
 
+    def test_worker_can_renew_active_lease_and_old_token_remains_valid(self):
+        job = self.create()
+        lease = self.store.claim_next(worker_id="worker-a", lease_seconds=30)
+        renewed = self.store.renew_lease(
+            job_id=job.job_id, worker_id="worker-a",
+            lease_token=lease.lease_token, lease_seconds=120,
+        )
+        self.assertEqual(renewed.lease_token, lease.lease_token)
+        self.assertGreater(renewed.expires_at, lease.expires_at)
+        running = self.store.mark_running(
+            job_id=job.job_id, worker_id="worker-a", lease_token=renewed.lease_token)
+        self.assertEqual(running.status, "running")
+        audit = AuditLog(self.store.database)
+        events = audit.list_events(actor_id="owner-1", workspace_id="workspace-1")
+        self.assertIn("job.heartbeat", [event["event_type"] for event in events])
+        self.assertTrue(audit.verify_chain())
+
+    def test_expired_lease_cannot_be_renewed(self):
+        job = self.create()
+        lease = self.store.claim_next(worker_id="worker-a", lease_seconds=30)
+        with self.store._connect() as db:
+            db.execute("UPDATE jobs SET lease_expires_at=? WHERE job_id=?",
+                       ("2000-01-01T00:00:00+00:00", job.job_id))
+        with self.assertRaises(Unauthorized):
+            self.store.renew_lease(job_id=job.job_id, worker_id="worker-a",
+                                   lease_token=lease.lease_token, lease_seconds=120)
+
     def test_wrong_or_expired_lease_is_rejected(self):
         job = self.create()
         lease = self.store.claim_next(worker_id="worker-a", lease_seconds=30)
