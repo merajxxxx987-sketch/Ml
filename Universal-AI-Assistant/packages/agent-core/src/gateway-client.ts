@@ -488,7 +488,7 @@ export async function scanQuarantinedArtifact(
 ): Promise<ArtifactScanResult> {
   if (!/^[0-9a-f-]{36}$/i.test(artifactId)) throw new Error("Artifact identifier is invalid.");
   const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 20 * 60 * 1000);
+  const timeout = setTimeout(() => controller.abort(), 22 * 60 * 1000);
   let result: ArtifactScanResult;
   try {
     result = await requestJson<ArtifactScanResult>(
