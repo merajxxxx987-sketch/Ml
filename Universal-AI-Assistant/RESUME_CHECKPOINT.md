@@ -168,3 +168,4 @@ The user explicitly asked to continue by preparing the app so its AI can use dev
 - Added tests asserting event order, resource scope and hash-chain integrity for both stores.
 - This is per-database audit coverage, not yet a unified cross-database stream or external immutable archive. File unlink after revocation/expiry remains a separate filesystem operation and cannot be claimed as transactionally atomic.
 - CI must verify the latest commits; no tests are claimed passed until Actions completes.
+- Additional scanner callback hardening: artifact ID, scan-job ID, lease token and result types are validated before hashing/comparison; malformed callback values now return a controlled validation error. Regression tests added.
