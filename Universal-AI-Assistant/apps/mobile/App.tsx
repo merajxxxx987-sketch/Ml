@@ -9,7 +9,7 @@ import { ADMIN_COMMANDS, parseAdminCommand } from "@uaa/agent-core/commands";
 import type { TaskStatus } from "@uaa/agent-core/orchestrator";
 import { TOOL_CATALOG, TOOL_CATEGORIES } from "@uaa/agent-core/toolkit";
 import { TOOL_CAPABILITIES } from "@uaa/agent-core/tool-execution";
-import { unlockOwner, fetchGitHubBridgeStatus, dispatchGitHubBuild, fetchLatestGitHubBuild, fetchProviderRateLimits, fetchWorkerToolProbe, fetchToolAudit, cancelAgentToolJob, revokeOwnerSession, createDeviceLockRegistrationChallenge, verifyDeviceLockRegistration, createDeviceLockAuthenticationChallenge, authenticateOwnerWithDeviceLock, listGitHubChangeProposals, getGitHubChangeProposal, approveGitHubChangeProposal, rejectGitHubChangeProposal, type GitHubChangeProposal, type GitHubChangeProposalDetail, type ProviderRateLimit, type WorkerToolAvailability, type ToolAuditEvent, uploadQuarantinedArtifact, scanQuarantinedArtifact, createArtifactJob, fetchBrokerArtifactJob, cancelBrokerArtifactJob, fetchOwnedArtifacts, fetchBrokerJobs, type ArtifactKind, type OwnedArtifact, type BrokerArtifactJob, type ArtifactJobOperation } from "@uaa/agent-core/gateway-client";
+import { unlockOwner, fetchGitHubBridgeStatus, dispatchGitHubBuild, fetchLatestGitHubBuild, fetchProviderRateLimits, fetchWorkerToolProbe, fetchToolAudit, cancelAgentToolJob, revokeOwnerSession, createDeviceLockRegistrationChallenge, verifyDeviceLockRegistration, createDeviceLockAuthenticationChallenge, authenticateOwnerWithDeviceLock, listGitHubChangeProposals, getGitHubChangeProposal, approveGitHubChangeProposal, rejectGitHubChangeProposal, type GitHubChangeProposal, type GitHubChangeProposalDetail, type ProviderRateLimit, type WorkerToolAvailability, type ToolAuditEvent, uploadQuarantinedArtifact, scanQuarantinedArtifact, createArtifactJob, fetchBrokerArtifactJob, cancelBrokerArtifactJob, fetchOwnedArtifacts, fetchBrokerJobs, runRemoteAgent, type ArtifactKind, type OwnedArtifact, type BrokerArtifactJob, type ArtifactJobOperation } from "@uaa/agent-core/gateway-client";
 import { getDeviceId, createDevicePublicKey, signWithDeviceLock, isDeviceKeyAvailable } from "uaa-device-lock";
 
 type Tab = "home" | "team" | "tasks" | "admin" | "tools";
@@ -60,7 +60,20 @@ export default function App() {
   const [artifactJob,setArtifactJob] = useState<BrokerArtifactJob | null>(null);
   const [artifactBusy,setArtifactBusy] = useState(false);
   const [artifactMessage,setArtifactMessage] = useState("No APK or source archive has been uploaded in this session.");
+  const [chatAgent,setChatAgent] = useState<AgentId>("mira");
+  const [chatInput,setChatInput] = useState("");
+  const [chatMessages,setChatMessages] = useState<{role:"user"|"assistant";content:string}[]>([]);
+  const [chatBusy,setChatBusy] = useState(false);
+  const [chatMessage,setChatMessage] = useState("Unlock the owner session and configure the private gateway to chat with an agent.");
   const gatewayBaseUrl = process.env.EXPO_PUBLIC_UAA_GATEWAY_URL ?? "";
+
+  useEffect(() => {
+    if (!ownerToken) {
+      setChatMessages([]);
+      setChatInput("");
+      setChatMessage("Owner session locked. In-memory chat was cleared.");
+    }
+  }, [ownerToken]);
 
   useEffect(() => {
     if (ownerToken && gatewayBaseUrl) {
@@ -225,6 +238,52 @@ export default function App() {
       setUnlockStatus("Owner controls unlocked using fingerprint or screen lock.");
     } catch (error) {
       setDeviceLockMessage(error instanceof Error ? error.message : "Device-lock unlock failed.");
+    }
+  }
+
+  async function sendAgentMessage() {
+    const message = chatInput.trim();
+    if (!message || chatBusy) return;
+    if (!ownerToken || !gatewayBaseUrl) {
+      setChatMessage("Unlock the owner session and configure the private HTTPS gateway first.");
+      return;
+    }
+    const nextMessages = [...chatMessages, {role:"user" as const,content:message}].slice(-12);
+    setChatMessages(nextMessages);
+    setChatInput("");
+    setChatBusy(true);
+    setChatMessage("Sending your request to " + byId[chatAgent].name + " through the private gateway…");
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 120000);
+    try {
+      const result = await runRemoteAgent(
+        {baseUrl:gatewayBaseUrl,accessToken:ownerToken},
+        chatAgent,
+        {
+          taskId:"chat-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2,8),
+          ...(ownedArtifact?.status === "approved" ? {artifactId:ownedArtifact.artifactId} : {}),
+          messages:nextMessages,
+        },
+        controller.signal,
+      );
+      const toolSummary = result.toolCalls?.length
+        ? "\n\nBroker tools: " + result.toolCalls.map(call=>call.operation+" · "+call.status+
+            (call.jobId?" · "+call.jobId:"")).join("\n")
+        : "";
+      setChatMessages(current=>[...current,{role:"assistant",content:result.text+toolSummary}].slice(-24));
+      setChatMessage(result.provider + " · " + result.model + " · " + result.finishReason +
+        (ownedArtifact?.status === "approved" ? " · approved artifact attached" : " · no artifact attached"));
+      if (result.toolCalls?.some(call=>call.jobId)) {
+        const history = await fetchBrokerJobs({baseUrl:gatewayBaseUrl,accessToken:ownerToken},50);
+        setBrokerJobs(history.jobs);
+        const active = history.jobs.find(job=>result.toolCalls?.some(call=>call.jobId===job.jobId));
+        if (active) setArtifactJob(active);
+      }
+    } catch (error) {
+      setChatMessage(error instanceof Error ? error.message : "Agent request failed.");
+    } finally {
+      clearTimeout(timeout);
+      setChatBusy(false);
     }
   }
 
