@@ -112,6 +112,22 @@ jobs:
   broker-tests:
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: uaa_test
+          POSTGRES_PASSWORD: uaa_test_only
+          POSTGRES_DB: uaa_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U uaa_test -d uaa_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    env:
+      UAA_TEST_POSTGRES_URL: postgresql://uaa_test:uaa_test_only@localhost:5432/uaa_test
     defaults:
       run:
         working-directory: Universal-AI-Assistant/backend/broker
