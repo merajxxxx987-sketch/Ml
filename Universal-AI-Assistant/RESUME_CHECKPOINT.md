@@ -383,3 +383,12 @@ This section is the authoritative handoff point. If the user opens a new chat/ta
 - Broker README now documents server environment variables and the private TLS/secret-manager runtime boundary. No real MobSF URL, API key, live service or production verdict policy has been configured. The backend composition factory exists but is not enabled in a deployed service.
 - Current MobSF API evidence: official MobSF routes expose `/api/v1/upload`, `/api/v1/scan`, and `/api/v1/report_json`; API scan requires scan hash, scan type and filename. See MobSF source/API references in the conversation for details.
 - Next: wait for all jobs in runs `44992874796` and `44992874911`; fix any CI failures. Then review the pinned MobSF image digest/version and TLS network topology before any live service deployment. Do not merge, deploy, or enable gateway without explicit approval.
+
+
+## MobSF ArtifactStore end-to-end regression — 2026-11-22
+- Added an end-to-end fake-transport test that creates a structurally valid APK, ingests it into the real quarantine-first `ArtifactStore`, runs the real `ArtifactScannerAdapter` with `MobSFScannerBackend`, verifies the staged/uploaded digest and completes the approval transition using a fake MobSF HTTP transport.
+- This covers the complete local chain: artifact ingest → one-use scan lease → exact quarantined APK stream → MobSF upload/scan/report contract → explicit verdict policy → digest-attested scanner verdict → artifact approval/audit. No live MobSF service or credentials are involved.
+- Test commit: `50f6488ba987eb8497dd4db4142a398765bf7ae1`.
+- Latest Tool Worker run for this code commit: `44992956617`; broker-tests and other worker/image jobs were running at last poll. Agent Core run `44992956600`: unit tests passed; mobile typecheck/build was still running. Do not claim the new end-to-end test has passed until the broker job completes.
+- The previous branch merge-ref CI run `44992874796` did pass 86/86 broker tests, including MobSF configuration/client/backend tests, but predates this new end-to-end test.
+- Continue polling `44992956617` and `44992956600`; fix any failures before adding further integration. MobSF remains unconfigured and not deployed.
