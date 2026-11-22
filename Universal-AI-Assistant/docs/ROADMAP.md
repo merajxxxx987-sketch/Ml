@@ -26,6 +26,7 @@
 
 ## Phase 2 — real AI and research
 - [ ] Secure backend API, session authentication and secret management.
+  - Source now includes signed single-owner sessions, passwordless passkeys and owner-only privileged routes; domain, secrets, persistent volume and physical-device activation remain pending.
 - [ ] Authenticated owner identity and scoped, expiring approval records.
 - [ ] Integrate Gemini, Qwen, Groq and OpenRouter one at a time, free-first.
 - [ ] Web search with citations, Wikipedia/SearXNG and YouTube search.
@@ -44,6 +45,7 @@
 - [ ] Implement authenticated typed tool-job API, tool probes, logs, artifacts, cancellation and approval enforcement.
 - [ ] Project templates and isolated file workspace.
 - [ ] Authorized GitHub integration and repository-scoped permissions.
+  - Fixed-repository bridge now has a persistent 24-hour proposal queue, app preview/approve/reject controls, owner-session enforcement and stale-file SHA protection. Agent model tool-calling into this queue and deployment are still pending CI.
 - [ ] Isolated build/test jobs for Android, Expo, Kotlin, Flutter, Web and Python.
 - [ ] Logs, artifacts, cancellation, rollback and review reports.
 
