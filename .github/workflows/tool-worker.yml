@@ -1,6 +1,14 @@
 name: Tool worker checks
 
 on:
+  push:
+    branches:
+      - work/universal-ai-assistant-foundation
+    paths:
+      - "Universal-AI-Assistant/backend/worker/**"
+      - "Universal-AI-Assistant/backend/broker/**"
+      - "Universal-AI-Assistant/docs/**"
+      - ".github/workflows/tool-worker.yml"
   workflow_dispatch:
   pull_request:
     paths:
