@@ -196,7 +196,7 @@ class WorkerSafetyTests(unittest.TestCase):
         operations = [
             ("source.semgrep", "/usr/bin/semgrep", ["scan", "--json", "--metrics=off", "--quiet"]),
             ("secrets.gitleaks", "/usr/bin/gitleaks", ["detect", "--no-banner", "--no-color", "--redact=100", "--report-format", "json"]),
-            ("filesystem.trivy", "/usr/bin/trivy", ["fs", "--quiet", "--format", "json", "--scanners", "vuln,misconfig,secret,license"]),
+            ("filesystem.trivy", "/usr/bin/trivy", ["fs", "--quiet", "--offline-scan", "--format", "json", "--scanners", "vuln,misconfig,secret,license"]),
         ]
         for operation, binary, expected_prefix in operations:
             with self.subTest(operation=operation), tempfile.TemporaryDirectory() as temp:
@@ -209,6 +209,7 @@ class WorkerSafetyTests(unittest.TestCase):
                 completed = subprocess.CompletedProcess(args=[], returncode=0, stdout="", stderr="")
                 with patch("app.WORKSPACE_ROOT", Path(temp)), \
                      patch("app.shutil.which", return_value=binary), \
+                     patch("app._scanner_version", return_value="1.0.0"), \
                      patch("app._run_limited", return_value=completed) as run, \
                      patch("app._scan_summary", return_value={"finding_count": 0}):
                     result = run_job(request)
@@ -263,6 +264,7 @@ class WorkerSafetyTests(unittest.TestCase):
                 report_path.write_text("[]")
                 return completed
             with patch("app.shutil.which", return_value="/usr/bin/gitleaks"), \
+                 patch("app._scanner_version", return_value="8.30.0"), \
                  patch("app._run_limited", side_effect=fake_run):
                 result = run_security_scan(source, request)
             self.assertNotIn("LEAKED_SECRET_SHOULD_NOT_RETURN", str(result))
