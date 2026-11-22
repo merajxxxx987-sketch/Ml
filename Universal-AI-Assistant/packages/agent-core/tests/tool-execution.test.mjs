@@ -28,6 +28,13 @@ test("rejects agents outside operation capability", () => {
   assert.equal(validateToolRequest({ ...base, requestedBy: "mira" }).allowed, false);
 });
 
+test("rejects malformed runtime fields without throwing", () => {
+  assert.equal(validateToolRequest({ ...base, requestId: 42 }).allowed, false);
+  assert.equal(validateToolRequest({ ...base, expectedSha256: null }).allowed, false);
+  assert.equal(validateToolRequest({ ...base, approval: "owner-is-admin" }).allowed, false);
+  assert.equal(validateToolRequest(null).allowed, false);
+});
+
 test("rejects attempts to elevate a read-only operation into a write operation", () => {
   const request = { ...base, operation: "apk.decode_resources", risk: "source-write", approval: "granted" };
   assert.equal(validateToolRequest(request).allowed, false);
