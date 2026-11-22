@@ -147,6 +147,7 @@ async def approve(proposal_id: str) -> dict:
                            (now, proposal_id))
                 raise HTTPException(status_code=410, detail="This proposal expired; create a new proposal to continue.")
             raise HTTPException(status_code=409, detail="This proposal is no longer pending approval.")
+        db.commit()
     finally:
         db.close()
 
