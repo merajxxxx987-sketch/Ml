@@ -9,7 +9,7 @@ from pathlib import Path
 
 from audit_log import AuditLog
 from artifact_store import (
-    ArtifactAccessDenied, ArtifactNotFound, ArtifactStore,
+    ArtifactAccessDenied, ArtifactError, ArtifactNotFound, ArtifactStore,
     InvalidScanAttestation, ScanConflict,
 )
 
