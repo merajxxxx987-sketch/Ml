@@ -124,7 +124,43 @@ async def run_job(job_id: str, operation: str, input_path: str) -> dict:
     except HTTPException:
         raise
     except httpx.HTTPStatusError as error:
-        status = 503 if error.response.status_code in (401, 403, 404, 503) else 502
+        status = error.response.status_code if error.response.status_code in (409,) else (503 if error.response.status_code in (401, 403, 404, 503) else 502)
         raise HTTPException(status_code=status, detail="Private tool worker rejected or failed the typed job.") from error
     except (httpx.HTTPError, ValueError) as error:
         raise HTTPException(status_code=502, detail="Private tool worker job request failed.") from error
+
+
+async def cancel_job(job_id: str) -> dict:
+    """Request cancellation of a currently running typed job in the private worker."""
+    import uuid
+
+    try:
+        normalized_job_id = str(uuid.UUID(job_id))
+    except (ValueError, TypeError, AttributeError) as error:
+        raise HTTPException(status_code=400, detail="Worker job identifier is invalid.") from error
+    base, token = _config()
+    try:
+        async with httpx.AsyncClient(
+            timeout=httpx.Timeout(10.0, connect=4.0),
+            follow_redirects=False,
+            trust_env=False,
+        ) as client:
+            response = await client.post(
+                base + "/v1/jobs/" + normalized_job_id + "/cancel",
+                headers={"Authorization": "Bearer " + token, "Accept": "application/json"},
+            )
+        if len(response.content) > 16 * 1024:
+            raise HTTPException(status_code=502, detail="Worker cancellation response exceeded its limit.")
+        response.raise_for_status()
+        payload = response.json()
+        if (not isinstance(payload, dict) or payload.get("job_id") != normalized_job_id
+                or type(payload.get("cancelled")) is not bool):
+            raise HTTPException(status_code=502, detail="Worker returned an invalid cancellation response.")
+        return {"jobId": normalized_job_id, "cancelled": payload["cancelled"]}
+    except HTTPException:
+        raise
+    except httpx.HTTPStatusError as error:
+        status = 503 if error.response.status_code in (401, 403, 404, 503) else 502
+        raise HTTPException(status_code=status, detail="Private tool worker cancellation failed.") from error
+    except (httpx.HTTPError, ValueError) as error:
+        raise HTTPException(status_code=502, detail="Private tool worker cancellation request failed.") from error
