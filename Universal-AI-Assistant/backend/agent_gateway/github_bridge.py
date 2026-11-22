@@ -198,3 +198,20 @@ async def build_status(run_id: int) -> dict:
             for item in artifacts.get("artifacts", [])
         ],
     }
+
+
+
+async def latest_build_status() -> dict:
+    token, repository, branch = github_config()
+    runs = await _request(
+        "GET",
+        f"/repos/{repository}/actions/workflows/universal-ai-assistant.yml/runs",
+        params={"branch": branch, "per_page": "1"},
+    )
+    items = runs.get("workflow_runs", [])
+    if not items:
+        return {"latest": None, "branch": branch}
+    run_id = items[0].get("id")
+    if type(run_id) is not int:
+        raise HTTPException(status_code=502, detail="GitHub returned an invalid workflow run.")
+    return {"latest": await build_status(run_id), "branch": branch}
