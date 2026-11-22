@@ -28,6 +28,7 @@ class AgentGatewayTests(unittest.TestCase):
             "UAA_GATEWAY_TOKEN": TOKEN,
             "UAA_ALLOW_LEGACY_GATEWAY_TOKEN": "true",
             "UAA_SESSION_DB_PATH": self.temp.name + "/sessions.sqlite3",
+            "UAA_TOOL_AUDIT_DB_PATH": self.temp.name + "/tool-audit.sqlite3",
         }, clear=True)
         self.env.start()
         self.client = TestClient(app.app)
@@ -108,6 +109,26 @@ class AgentGatewayTests(unittest.TestCase):
         self.assertEqual(payload["agentId"], "mira")
         self.assertEqual(payload["provider"], "gemini")
         self.assertEqual(payload["text"], "Hello from test")
+
+    def test_agent_task_audit_is_persisted_and_owner_route_is_protected(self):
+        async def fake_call(config, prompt, request):
+            return {"provider": "gemini", "model": "test-model",
+                    "text": json.dumps({"type": "final", "text": "audited"}),
+                    "finishReason": "stop", "usage": {}}
+        with patch.dict(os.environ, {"UAA_FREE_ONLY": "false", "GEMINI_API_KEY": "server-key",
+                                     "GEMINI_MODEL": "test-model"}):
+            with patch.object(app, "_call_provider", new=AsyncMock(side_effect=fake_call)):
+                response = self.client.post(
+                    "/v1/agents/mira/run", headers=self.headers(),
+                    json={"taskId": "audit-task-1", "messages": [{"role": "user", "content": "hello"}]},
+                )
+        self.assertEqual(response.status_code, 200)
+        import tool_audit
+        events = tool_audit.list_events(task_id="audit-task-1")
+        self.assertEqual([event["eventType"] for event in reversed(events)],
+                         ["task.started", "task.completed"])
+        denied = self.client.get("/v1/admin/tool-audit", headers=self.headers())
+        self.assertEqual(denied.status_code, 401)
 
     def test_provider_fallback_is_only_for_transient_failures(self):
         async def flaky_call(config, prompt, request):
