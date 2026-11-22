@@ -6,6 +6,9 @@ apply plugin: "expo-module-gradle-plugin"
 
 android {
   namespace "expo.modules.uaadevicelock"
+  defaultConfig {
+    versionName "0.1.0"
+  }
 }
 
 dependencies {
