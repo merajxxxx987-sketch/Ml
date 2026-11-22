@@ -10,6 +10,7 @@ from __future__ import annotations
 import hashlib
 import hmac
 import importlib
+import json
 import os
 import re
 import shutil
@@ -181,16 +182,19 @@ class SourceArchiveScannerBackend:
                 timeout=httpx.Timeout(310.0, connect=5.0),
                 follow_redirects=False, trust_env=False,
             ) as client:
-                response = client.post(
-                    self.worker_url + "/v1/jobs",
+                with client.stream(
+                    "POST", self.worker_url + "/v1/jobs",
                     headers={"Authorization": "Bearer " + self.worker_token,
                              "Accept": "application/json"},
                     json=body,
-                )
-            if len(response.content) > 1_000_000:
-                raise SourceArchiveScanError("source scanner response exceeds limit")
-            response.raise_for_status()
-            payload = response.json()
+                ) as response:
+                    chunks = bytearray()
+                    for chunk in response.iter_bytes():
+                        if len(chunks) + len(chunk) > 1_000_000:
+                            raise SourceArchiveScanError("source scanner response exceeds limit")
+                        chunks.extend(chunk)
+                    response.raise_for_status()
+                    payload = json.loads(chunks)
         except (httpx.HTTPError, ValueError) as exc:
             raise SourceArchiveScanError("private source scanner request failed") from exc
         if not isinstance(payload, dict) or payload.get("status") != "completed" \
