@@ -37,19 +37,19 @@ class GatewayMigrationTests(unittest.TestCase):
                    ("opaque-session-id", 100, 200, 150))
         db.execute("""CREATE TABLE unlock_attempts (
             client_key TEXT NOT NULL, attempted_at INTEGER NOT NULL)""")
-        db.execute("INSERT INTO unlock_attempts VALUES(?,?)", ("client-hash", 175))
+        db.executemany("INSERT INTO unlock_attempts VALUES(?,?)", [("client-hash", 175), ("client-hash", 175)])
         db.commit()
         db.close()
 
         result = migration.migrate(apply=False)
         self.assertEqual(result["mode"], "dry-run")
         self.assertEqual(result["counts"]["sessions"]["owner_sessions"], 1)
-        self.assertEqual(result["counts"]["sessions"]["unlock_attempts"], 1)
+        self.assertEqual(result["counts"]["sessions"]["unlock_attempts"], 2)
         self.assertFalse(os.getenv("UAA_DATABASE_URL"))
 
         check = sqlite3.connect(self.sessions)
         self.assertEqual(check.execute("SELECT revoked_at FROM owner_sessions").fetchone()[0], 150)
-        self.assertEqual(check.execute("SELECT COUNT(*) FROM unlock_attempts").fetchone()[0], 1)
+        self.assertEqual(check.execute("SELECT COUNT(*) FROM unlock_attempts").fetchone()[0], 2)
         check.close()
 
     def test_device_challenges_are_not_included_in_migration(self):
