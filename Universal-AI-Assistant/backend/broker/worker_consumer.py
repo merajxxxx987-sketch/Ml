@@ -246,6 +246,23 @@ class DurableWorkerConsumer:
             raise ConsumerError("source_archive_staging_failed") from exc
         return "source"
 
+    def _stage_with_heartbeat(self, lease: Lease) -> str:
+        """Keep the broker lease alive while large approved artifacts are staged."""
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            future = pool.submit(self._stage_approved_artifact, lease)
+            while True:
+                try:
+                    return future.result(timeout=self.heartbeat_interval)
+                except FutureTimeout:
+                    if self._job_is_cancelled(lease):
+                        # No worker has been dispatched yet; let staging finish and
+                        # the caller's finally block safely remove the private workspace.
+                        return future.result()
+                    self.jobs.renew_lease(
+                        job_id=lease.job.job_id, worker_id=lease.worker_id,
+                        lease_token=lease.lease_token, lease_seconds=self.lease_seconds,
+                    )
+
     def _stage_approved_artifact(self, lease: Lease) -> str:
         if lease.job.operation in APK_OPERATIONS:
             return self._stage_approved_apk(lease)
@@ -344,7 +361,7 @@ class DurableWorkerConsumer:
             self.jobs.mark_running(
                 job_id=lease.job.job_id, worker_id=lease.worker_id, lease_token=lease.lease_token
             )
-            input_path = self._stage_approved_artifact(lease)
+            input_path = self._stage_with_heartbeat(lease)
             if self._job_is_cancelled(lease):
                 return True
             with ThreadPoolExecutor(max_workers=1) as pool:
