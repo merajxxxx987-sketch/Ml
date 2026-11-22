@@ -87,7 +87,7 @@ class ArtifactStoreTests(unittest.TestCase):
         with self.assertRaises(InvalidScanAttestation):
             self.store.finish_scan(scan_job_id="trusted-scan", **{**args, "scanned_sha256": "0" * 64})
         with self.assertRaises(InvalidScanAttestation):
-            self.store.finish_scan(scan_job_id="trusted-scan", **{**args, "token": "wrong-token"})
+            self.store.finish_scan(scan_job_id="trusted-scan", **{**args, "token": "x" * 32})
         self.assertEqual(self.store.get_metadata(artifact_id=item.artifact_id, actor_id="owner", workspace_id="ws").status, "quarantined")
 
     def test_scan_lease_is_single_use_and_blocks_concurrent_scan(self):

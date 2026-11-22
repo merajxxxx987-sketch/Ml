@@ -268,3 +268,11 @@ This section is the authoritative handoff point. If the user opens a new chat/ta
 - README formatting corrected: removed a literal escaped newline in the artifact lifecycle section.
 - Latest commits: scanner adapter `a0e7dcb4f3ae95be58315a023e373a9601dc37df`; provider contract `16171f5800fb532ae8f3f4b3fd45fb1afda83807`; scanner audit/test hardening `70e00f5b2043f8610edd2312dd4be67d360e0e06`; mobile typecheck correction is included in the next combined commit.
 - No live scanner service, provider integration, identity/gateway, worker deployment, APK publication or merge to main.
+
+
+## CI-discovered regression test corrections — 2026-11-22
+- Latest broker test run exposed two test-fixture defects, not production implementation failures:
+  1. The wrong-token test supplied `wrong-token` (11 chars), which correctly fails early token-shape validation with `ValueError`; changed the forged token to a 32-character value so the test reaches constant-time lease-token comparison and expects `InvalidScanAttestation`.
+  2. The audit tamper test rewrote default details JSON `{}` to the identical `{}`, so no tampering occurred. Changed it to a different valid JSON payload `{"tampered":true}`, ensuring hash-chain verification is actually tested.
+- CI run `44989754338` broker-tests executed 57 tests; 55 passed, these two test fixtures failed. Scanner adapter's seven tests and retention scheduler tests all passed in that run.
+- Latest test fixture corrections committed in the next change; recheck CI for the branch head.

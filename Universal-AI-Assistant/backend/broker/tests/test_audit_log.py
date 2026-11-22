@@ -52,7 +52,7 @@ class AuditLogTests(unittest.TestCase):
         self.log.append(event_type="job.created", actor_id="a", workspace_id="w")
         with sqlite3.connect(self.db) as db:
             db.execute("DROP TRIGGER audit_events_no_update")
-            db.execute("UPDATE audit_events SET details_json='{}'")
+            db.execute("UPDATE audit_events SET details_json='{\"tampered\":true}'")
         with self.assertRaises(AuditIntegrityError):
             self.log.verify_chain()
 
