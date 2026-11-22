@@ -659,6 +659,9 @@ export function runRemoteAgent(
   if (request.messages.reduce((sum, message) => sum + message.content.length, 0) > 60000) {
     throw new Error("Agent conversation exceeds the allowed input size.");
   }
+  if (request.artifactId !== undefined && !/^[0-9a-f-]{36}$/i.test(request.artifactId)) {
+    throw new Error("Attached artifact identifier is invalid.");
+  }
   return requestJson<AgentGatewayResult>(
     session,
     "/v1/agents/" + encodeURIComponent(agentId) + "/run",
