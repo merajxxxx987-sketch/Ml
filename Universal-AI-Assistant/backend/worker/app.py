@@ -19,11 +19,13 @@ WORKSPACE_ROOT = Path(os.getenv("WORKSPACE_ROOT", "/workspaces")).resolve()
 WORKER_TOKEN = os.getenv("WORKER_TOKEN", "")
 MAX_APK_BYTES = int(os.getenv("MAX_APK_BYTES", str(512 * 1024 * 1024)))
 MAX_ENTRIES = 100_000
+MAX_TOOL_SECONDS = 300
+MAX_TOOL_OUTPUT = 16_000
 
 
 class JobRequest(BaseModel):
     job_id: uuid.UUID
-    operation: Literal["apk.inspect"]
+    operation: Literal["apk.inspect", "apk.decompile", "apk.decode_resources"]
     input_path: str = Field(min_length=1, max_length=512)
 
 
@@ -102,6 +104,12 @@ def run_job(request: JobRequest) -> dict:
         raise HTTPException(status_code=415, detail="apk.inspect accepts APK files only")
     if source.stat().st_size > MAX_APK_BYTES:
         raise HTTPException(status_code=413, detail="APK exceeds configured size limit")
+    if request.operation == "apk.inspect":
+        return inspect_apk(source, request.job_id)
+    return run_apk_tool(source, request)
+
+
+def inspect_apk(source: Path, job_id: uuid.UUID) -> dict:
     try:
         with zipfile.ZipFile(source) as archive:
             entries = archive.infolist()
@@ -130,6 +138,38 @@ def run_job(request: JobRequest) -> dict:
             }
     except zipfile.BadZipFile:
         raise HTTPException(status_code=422, detail="Input is not a valid APK/ZIP archive")
+
+
+def run_apk_tool(source: Path, request: JobRequest) -> dict:
+    tool_id = "jadx" if request.operation == "apk.decompile" else "apktool"
+    binary = shutil.which(tool_id)
+    if not binary:
+        raise HTTPException(status_code=503, detail=f"{tool_id} is not installed in this worker image")
+    job_root = (WORKSPACE_ROOT / str(request.job_id)).resolve()
+    output_dir = job_root / ("jadx-output" if tool_id == "jadx" else "apktool-output")
+    if output_dir.exists() or output_dir.is_symlink():
+        raise HTTPException(status_code=409, detail="Output already exists for this job")
+    output_dir.mkdir(mode=0o700)
+    command = [binary, "--output-dir", str(output_dir), str(source)] if tool_id == "jadx" else [binary, "d", "-f", "-o", str(output_dir), str(source)]
+    try:
+        result = subprocess.run(command, cwd=str(job_root), capture_output=True, text=True,
+            timeout=MAX_TOOL_SECONDS, check=False,
+            env={"PATH": os.environ.get("PATH", ""), "HOME": str(job_root), "LANG": "C.UTF-8"})
+    except subprocess.TimeoutExpired:
+        shutil.rmtree(output_dir, ignore_errors=True)
+        raise HTTPException(status_code=408, detail=f"{tool_id} timed out")
+    except OSError:
+        shutil.rmtree(output_dir, ignore_errors=True)
+        raise HTTPException(status_code=500, detail=f"{tool_id} could not be started")
+    stdout = (result.stdout or "")[-MAX_TOOL_OUTPUT:]
+    stderr = (result.stderr or "")[-MAX_TOOL_OUTPUT:]
+    if result.returncode != 0:
+        shutil.rmtree(output_dir, ignore_errors=True)
+        raise HTTPException(status_code=422, detail={"tool": tool_id, "exit_code": result.returncode, "stdout": stdout, "stderr": stderr})
+    output_files = sum(1 for item in output_dir.rglob("*") if item.is_file())
+    return {"job_id": str(request.job_id), "operation": request.operation, "status": "completed",
+        "tool": tool_id, "output_directory": output_dir.name, "output_file_count": output_files,
+        "stdout": stdout, "stderr": stderr}
 
 
 @app.get("/")
