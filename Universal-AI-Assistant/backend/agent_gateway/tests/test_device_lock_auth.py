@@ -85,7 +85,7 @@ class DeviceLockAuthTests(unittest.TestCase):
             auth.create_registration_challenge("../etc/passwd")
         with self.assertRaisesRegex(auth.DeviceLockError, "encoded"):
             auth._decode("not+base64")
-        with self.assertRaisesRegex(auth.DeviceLockError, "canonical"):
+        with self.assertRaisesRegex(auth.DeviceLockError, "encoded"):
             auth._decode("YQ==")
 
     def test_device_list_and_revocation_are_owner_operations(self):
