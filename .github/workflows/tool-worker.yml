@@ -5,12 +5,14 @@ on:
   pull_request:
     paths:
       - "Universal-AI-Assistant/backend/worker/**"
+      - "Universal-AI-Assistant/backend/broker/**"
       - ".github/workflows/tool-worker.yml"
   push:
     branches:
       - "work/universal-ai-assistant-foundation"
     paths:
       - "Universal-AI-Assistant/backend/worker/**"
+      - "Universal-AI-Assistant/backend/broker/**"
       - ".github/workflows/tool-worker.yml"
 
 permissions:
@@ -57,3 +59,17 @@ jobs:
         env:
           MOBSF_IMAGE: opensecurity/mobile-security-framework-mobsf@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
         run: docker compose -f compose.mobsf.yml config --quiet
+
+  broker-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: Universal-AI-Assistant/backend/broker
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Run broker state and lease tests
+        run: python -m unittest discover -s tests -v
