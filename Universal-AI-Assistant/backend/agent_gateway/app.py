@@ -35,6 +35,7 @@ _BROKER_MODULE_DIR = Path(__file__).resolve().parent.parent / "broker"
 if _BROKER_MODULE_DIR.is_dir() and str(_BROKER_MODULE_DIR) not in sys.path:
     sys.path.insert(0, str(_BROKER_MODULE_DIR))
 from artifact_store import ArtifactStore, ArtifactError, ArtifactNotFound
+from job_store import JobStore, Conflict as BrokerConflict, NotFound as BrokerNotFound, Unauthorized as BrokerUnauthorized
 from agent_tool_loop import run_tool_loop
 
 PLAYBOOK_FILE = Path(__file__).resolve().parent.parent.parent / "packages" / "agent-core" / "agent-playbooks.json"
@@ -751,6 +752,76 @@ def delete_owned_artifact(
         raise HTTPException(status_code=404, detail="Artifact not found.") from error
     return {"artifactId": str(artifact_id), "deleted": deleted}
 
+
+
+
+def _job_store() -> JobStore:
+    return JobStore(os.getenv("UAA_JOB_DB_PATH", "/data/uaa-jobs.sqlite3"))
+
+
+def _job_payload(job) -> dict:
+    return {
+        "jobId": job.job_id, "operation": job.operation, "artifactId": job.artifact_id,
+        "inputSha256": job.input_sha256, "status": job.status, "attempt": job.attempt,
+        "createdAt": job.created_at, "updatedAt": job.updated_at,
+        "result": job.result, "errorCode": job.error_code,
+    }
+
+
+@app.post("/v1/admin/artifacts/{artifact_id}/jobs")
+def create_artifact_job(artifact_id: uuid.UUID, payload: ArtifactJobRequest,
+                        principal: SessionPrincipal = Depends(require_owner_session)) -> dict:
+    """Create a durable idempotent job only for a scanner-approved owned artifact."""
+    try:
+        artifact = _artifact_store().get_metadata(
+            artifact_id=str(artifact_id), actor_id=principal.subject,
+            workspace_id=principal.workspace_id)
+    except ArtifactNotFound as error:
+        raise HTTPException(status_code=404, detail="Artifact not found.") from error
+    expected_kind = "apk" if payload.operation.startswith("apk.") else "source_archive"
+    if artifact.kind != expected_kind:
+        raise HTTPException(status_code=422, detail="The selected operation does not match the artifact type.")
+    if artifact.status != "approved":
+        raise HTTPException(status_code=409, detail="Artifact must receive a valid scanner approval before job creation.")
+    try:
+        job = _job_store().create_job(
+            actor_id=principal.subject, workspace_id=principal.workspace_id,
+            operation=payload.operation, artifact_id=artifact.artifact_id,
+            input_sha256=artifact.sha256, idempotency_key=payload.idempotency_key)
+    except BrokerConflict as error:
+        raise HTTPException(status_code=409, detail="Idempotency key was already used for different job input.") from error
+    except ValueError as error:
+        raise HTTPException(status_code=422, detail="Job request is invalid.") from error
+    return _job_payload(job)
+
+
+@app.get("/v1/admin/jobs/{job_id}")
+def get_owned_broker_job(job_id: uuid.UUID,
+                         principal: SessionPrincipal = Depends(require_owner_session)) -> dict:
+    try:
+        job = _job_store().get_job(job_id=str(job_id), actor_id=principal.subject)
+    except (BrokerNotFound, BrokerUnauthorized) as error:
+        raise HTTPException(status_code=404, detail="Job not found.") from error
+    if job.workspace_id != principal.workspace_id:
+        raise HTTPException(status_code=404, detail="Job not found.")
+    return _job_payload(job)
+
+
+@app.post("/v1/admin/jobs/{job_id}/cancel")
+def cancel_owned_broker_job(job_id: uuid.UUID,
+                            principal: SessionPrincipal = Depends(require_owner_session)) -> dict:
+    broker = _job_store()
+    try:
+        current = broker.get_job(job_id=str(job_id), actor_id=principal.subject)
+    except (BrokerNotFound, BrokerUnauthorized) as error:
+        raise HTTPException(status_code=404, detail="Job not found.") from error
+    if current.workspace_id != principal.workspace_id:
+        raise HTTPException(status_code=404, detail="Job not found.")
+    try:
+        job = broker.cancel(job_id=str(job_id), actor_id=principal.subject)
+    except (BrokerNotFound, BrokerUnauthorized) as error:
+        raise HTTPException(status_code=404, detail="Job not found.") from error
+    return _job_payload(job)
 
 
 @app.get("/health")
