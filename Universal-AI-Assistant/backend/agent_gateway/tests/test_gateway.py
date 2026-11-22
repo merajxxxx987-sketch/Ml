@@ -372,6 +372,22 @@ class AgentGatewayTests(unittest.TestCase):
             after = self.client.get("/v1/agents", headers=headers)
             self.assertEqual(after.status_code, 401)
 
+    def test_worker_probe_requires_signed_owner_session_and_never_exposes_worker_token(self):
+        secret = "owner-session-signing-secret-at-least-32-bytes"
+        token = self.make_session(secret)
+        with patch.dict(os.environ, {"UAA_SESSION_SIGNING_SECRET": secret}, clear=False):
+            with patch.object(app.worker_bridge, "probe_tools", new=AsyncMock(return_value={
+                "configured": True,
+                "tools": {"jadx": {"toolId":"jadx","availability":"available","version":"1.5.2","checkedAt":"2026-11-22T00:00:00Z"}},
+                "checkedAt": "2026-11-22T00:00:00Z",
+                "source": "authenticated-private-worker-probe",
+            })):
+                denied = self.client.get("/v1/tools/probe")
+                allowed = self.client.get("/v1/tools/probe", headers={"Authorization":"Bearer "+token})
+        self.assertEqual(denied.status_code, 401)
+        self.assertEqual(allowed.status_code, 200)
+        self.assertNotIn("UAA_WORKER_TOKEN", allowed.text)
+
     def test_passkey_management_requires_a_signed_owner_session(self):
         denied = self.client.post("/v1/admin/passkeys/registration/options", headers=self.headers())
         self.assertEqual(denied.status_code, 401)
