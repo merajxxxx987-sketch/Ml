@@ -5,6 +5,7 @@ import time
 import json
 import os
 import re
+import sys
 import uuid
 from datetime import datetime, timezone
 from email.utils import parsedate_to_datetime
@@ -30,6 +31,9 @@ import session_store
 import worker_bridge
 import tool_dispatcher
 import tool_audit
+_BROKER_MODULE_DIR = Path(__file__).resolve().parent.parent / "broker"
+if _BROKER_MODULE_DIR.is_dir() and str(_BROKER_MODULE_DIR) not in sys.path:
+    sys.path.insert(0, str(_BROKER_MODULE_DIR))
 from artifact_store import ArtifactStore, ArtifactError, ArtifactNotFound
 from agent_tool_loop import run_tool_loop
 
