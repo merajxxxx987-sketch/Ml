@@ -5,6 +5,8 @@ import time
 import json
 import os
 import re
+from datetime import datetime, timezone
+from email.utils import parsedate_to_datetime
 from pathlib import Path
 from typing import Literal
 from urllib.parse import urlparse
@@ -44,6 +46,7 @@ _UNLOCK_ATTEMPTS: dict[str, list[float]] = {}
 _UNLOCK_WINDOW_SECONDS = 900
 _UNLOCK_MAX_ATTEMPTS = 5
 _PASSWORD_HASHER = PasswordHasher(time_cost=3, memory_cost=65536, parallelism=2)
+_PROVIDER_RATE_LIMITS: dict[str, dict] = {}
 
 app = FastAPI(
     title="Universal AI Assistant Agent Gateway",
@@ -255,6 +258,64 @@ async def _call_provider(config: dict, prompt: str, request: AgentRunRequest) ->
     }
 
 
+
+def _provider_rate_limit_info(provider: str, response: httpx.Response) -> dict:
+    """Extract only provider-declared reset metadata; never guess a cooldown."""
+    now = datetime.now(timezone.utc)
+    retry_at = None
+    retry_after = response.headers.get("retry-after")
+    if retry_after:
+        try:
+            retry_at = now.timestamp() + max(0.0, float(retry_after))
+        except ValueError:
+            try:
+                parsed = parsedate_to_datetime(retry_after)
+                if parsed.tzinfo is None:
+                    parsed = parsed.replace(tzinfo=timezone.utc)
+                retry_at = parsed.timestamp()
+            except (TypeError, ValueError, OverflowError):
+                retry_at = None
+
+    if retry_at is None:
+        reset = response.headers.get("x-ratelimit-reset")
+        if reset:
+            try:
+                candidate = float(reset)
+                if candidate > 0:
+                    retry_at = candidate
+            except ValueError:
+                retry_at = None
+
+    if retry_at is None:
+        try:
+            payload = response.json()
+        except (ValueError, TypeError):
+            payload = {}
+        error = payload.get("error", {}) if isinstance(payload, dict) else {}
+        details = error.get("details", []) if isinstance(error, dict) else []
+        if isinstance(details, list):
+            for detail in details:
+                if not isinstance(detail, dict):
+                    continue
+                duration = detail.get("retryDelay")
+                if isinstance(duration, str):
+                    match = re.fullmatch(r"([0-9]+(?:\\.[0-9]+)?)(s|ms)", duration.strip())
+                    if match:
+                        amount = float(match.group(1))
+                        retry_at = now.timestamp() + (amount / 1000 if match.group(2) == "ms" else amount)
+                        break
+
+    retry_seconds = max(0, int(retry_at - now.timestamp())) if retry_at is not None else None
+    return {
+        "provider": provider,
+        "limited": True,
+        "retryAt": datetime.fromtimestamp(retry_at, timezone.utc).isoformat().replace("+00:00", "Z") if retry_at is not None else None,
+        "retryAfterSeconds": retry_seconds,
+        "resetKnown": retry_at is not None,
+        "checkedAt": now.isoformat().replace("+00:00", "Z"),
+    }
+
+
 def _is_retryable(error: Exception) -> bool:
     if isinstance(error, httpx.TimeoutException | httpx.TransportError):
         return True
@@ -269,23 +330,34 @@ async def _run_agent(agent_id: str, request: AgentRunRequest) -> dict:
         raise HTTPException(status_code=404, detail="Unknown agent.")
     prompt = _system_prompt(item)
     last_error: Exception | None = None
+    rate_limits: list[dict] = []
     for provider in item["providerPreference"]:
         config = _provider_config(provider)
         if not config:
             continue
         try:
             result = await _call_provider(config, prompt, request)
+            _PROVIDER_RATE_LIMITS.pop(provider, None)
             return {"taskId": request.task_id, "agentId": agent_id, **result}
         except Exception as error:
             last_error = error
+            if isinstance(error, httpx.HTTPStatusError) and error.response.status_code == 429:
+                info = _provider_rate_limit_info(provider, error.response)
+                _PROVIDER_RATE_LIMITS[provider] = info
+                rate_limits.append(info)
             if not _is_retryable(error):
                 break
     if last_error is None:
         raise HTTPException(status_code=503, detail="No configured AI provider is available for this agent.")
     if isinstance(last_error, httpx.HTTPStatusError) and last_error.response.status_code in (401, 403):
         raise HTTPException(status_code=502, detail="Configured AI provider rejected its server credential.")
-    if isinstance(last_error, httpx.HTTPStatusError) and last_error.response.status_code == 429:
-        raise HTTPException(status_code=503, detail="Configured AI providers are rate-limited.")
+    if rate_limits:
+        raise HTTPException(status_code=429, detail={
+            "code": "provider_rate_limited",
+            "message": "The configured AI provider quota or rate limit has been reached.",
+            "rateLimits": rate_limits,
+            "note": "A reset time is shown only when the provider supplied reliable reset metadata.",
+        })
     raise HTTPException(status_code=502, detail="AI provider request failed; check server-side provider configuration and logs.")
 
 
@@ -358,6 +430,23 @@ async def github_latest_build_status() -> dict:
 @app.get("/v1/github/builds/{run_id}", dependencies=[Depends(require_gateway_auth)])
 async def github_build_status(run_id: int) -> dict:
     return await github_bridge.build_status(run_id)
+
+
+@app.get("/v1/providers/limits", dependencies=[Depends(require_gateway_auth)])
+async def provider_rate_limits() -> dict:
+    now = datetime.now(timezone.utc).timestamp()
+    for provider, item in list(_PROVIDER_RATE_LIMITS.items()):
+        if item.get("retryAt"):
+            try:
+                if datetime.fromisoformat(item["retryAt"].replace("Z", "+00:00")).timestamp() <= now:
+                    _PROVIDER_RATE_LIMITS.pop(provider, None)
+            except (TypeError, ValueError):
+                pass
+    return {
+        "rateLimits": list(_PROVIDER_RATE_LIMITS.values()),
+        "timeZone": "UTC",
+        "source": "provider-response-metadata-only",
+    }
 
 
 @app.get("/v1/agents", dependencies=[Depends(require_gateway_auth)])
