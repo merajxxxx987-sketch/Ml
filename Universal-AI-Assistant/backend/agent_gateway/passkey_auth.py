@@ -8,6 +8,7 @@ import sqlite3
 import time
 from contextlib import contextmanager
 from pathlib import Path
+from urllib.parse import urlparse
 
 from fastapi import HTTPException
 from webauthn import (
@@ -30,10 +31,20 @@ def _config() -> tuple[str, str, str]:
     rp_id = os.getenv("UAA_PASSKEY_RP_ID", "").strip().lower()
     origin = os.getenv("UAA_PASSKEY_ORIGIN", "").strip().rstrip("/")
     rp_name = os.getenv("UAA_PASSKEY_RP_NAME", "Universal AI Assistant").strip()
-    if (not rp_id or not origin.startswith("https://") or
-            any(ch in rp_id for ch in "/:@ ") or len(rp_id) > 253 or
-            len(origin) > 500 or not rp_name or len(rp_name) > 64):
-        raise HTTPException(status_code=503, detail="Passkey login is not configured for the private gateway domain yet.")
+    android_origin = origin.startswith("android:apk-key-hash:")
+    if android_origin:
+        valid_origin = bool(__import__("re").fullmatch(r"android:apk-key-hash:[A-Za-z0-9_-]{43}", origin))
+    else:
+        parsed = urlparse(origin)
+        valid_origin = (
+            parsed.scheme == "https" and parsed.hostname is not None
+            and (parsed.hostname == rp_id or parsed.hostname.endswith("." + rp_id))
+            and parsed.port in (None, 443) and not parsed.username
+            and not parsed.password and not parsed.path and not parsed.query and not parsed.fragment
+        )
+    if (not rp_id or any(ch in rp_id for ch in "/:@ ") or len(rp_id) > 253 or
+            not valid_origin or len(origin) > 500 or not rp_name or len(rp_name) > 64):
+        raise HTTPException(status_code=503, detail="Passkey login is not configured for the private gateway domain and app signing identity yet.")
     return rp_id, origin, rp_name
 
 
@@ -67,6 +78,10 @@ def _database():
     connection.commit()
     try:
         yield connection
+        connection.commit()
+    except Exception:
+        connection.rollback()
+        raise
     finally:
         connection.close()
 
