@@ -42,7 +42,7 @@ class SourceArchiveScannerTests(unittest.TestCase):
                 "job_id": job_id,
                 "operation": operation,
                 "status": "completed",
-                "tool": operation.split(".")[-1],
+                "tool": operation.split(".")[-1], "tool_version": "1.0.0",
                 "scanned_file_count": 1,
                 "scanned_bytes": 12,
                 "summary": {"finding_count": 0, "findings": []},
