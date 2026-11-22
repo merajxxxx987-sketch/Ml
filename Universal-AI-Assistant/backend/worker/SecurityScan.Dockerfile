@@ -34,7 +34,8 @@ COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 COPY app.py .
 RUN useradd --create-home --uid 10001 worker \
-    && mkdir -p /workspaces \
+    && mkdir -p /workspaces /opt/trivy-cache \
+    && chmod 0555 /opt/trivy-cache \
     && chown -R worker:worker /workspaces /opt/worker
 USER 10001:10001
 
