@@ -54,8 +54,9 @@ The trusted gateway must create `/workspaces/<job UUID>/` and place the uploaded
 
 
 ## Internal MobSF TLS edge
-- `compose.mobsf.yml` now defines an optional `mobsf_tls` Nginx edge beside MobSF. Both services are on the same Docker `internal: true` network; neither publishes a host port.
+- `compose.mobsf.yml` now defines an optional `mobsf_tls` Nginx edge beside MobSF. Both services are on the explicitly named Docker network `uaa_mobsf_scanner_internal` with `internal: true`; neither publishes a host port. The broker's deployment must attach to this exact network as an external network to reach the TLS edge.
 - Nginx accepts TLS 1.2/1.3 on container port 8443 and proxies only to the MobSF service on the private network. The broker must connect to the TLS edge using a DNS name covered by the certificate SAN and trust the issuing CA; keep normal hostname/certificate verification enabled.
 - Supply `MOBSF_IMAGE` and `MOBSF_TLS_PROXY_IMAGE` as independently verified immutable `image@sha256:<64-hex>` references. Also supply `MOBSF_TLS_CONFIG_FILE`, `MOBSF_TLS_CERT_FILE`, and `MOBSF_TLS_KEY_FILE` as operator-managed host paths. The private key must be readable by the proxy but not exposed to the app or committed to Git.
+- The proxy drops all Linux capabilities except SETUID/SETGID needed by the Nginx master to start workers under its unprivileged account. Its cache and runtime paths use tmpfs; the cache tmpfs is owned by Nginx UID/GID 101.
 - The checked-in Nginx config uses `mobsf.internal` as its example server name; replace it and the certificate SAN together if another internal DNS name is used. Configure `MOBSF_BASE_URL=https://mobsf.internal:8443` and the exact matching host allowlist in the broker.
 - This is a hardened deployment template, not a deployed endpoint. The Docker network remains isolated; an operator must attach the broker to the same private network and provision certificates/secrets. Do not publish 8443 or the MobSF UI to the internet.
