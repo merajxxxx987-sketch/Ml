@@ -75,3 +75,14 @@ The tool catalog includes JADX, APKTool, Android SDK/Gradle, ADB/Logcat, MobSF, 
 5. Connect gateway → broker → isolated worker → result/audit pipeline.
 6. Add server-backed task status, cancellation and evidence in the mobile app.
 7. Run end-to-end tests for each agent/provider/tool combination before marking it connected.
+
+
+## Future owner-only unlock (separate from `Admin/`; not implemented)
+
+The owner previously requested a separate privileged-access verification flow for a later phase:
+- a private special letter / unlock code as one verification factor;
+- email one-time password (OTP);
+- explicit owner/admin approval;
+- owner-only authorization enforced by the trusted backend.
+
+This must be a real server-verified identity and authorization flow, not a hard-coded phrase in the APK. Do not store the secret code in source control or treat `Admin/` as the unlock code. Login and registration remain paused until this feature is deliberately resumed and reviewed.
