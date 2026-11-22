@@ -641,3 +641,15 @@ This section is the authoritative handoff point. If the user opens a new chat/ta
 - Fresh Agent Core run 45005867510: unit-tests COMPLETED SUCCESS; mobile-typecheck and gateway-tests were still IN PROGRESS at last poll. This workflow also runs Android export, native prebuild and assembleDebug within the mobile job; no APK success is confirmed yet.
 - Tool Worker run 45005867534 was PENDING with no job list returned at last poll.
 - Do not merge or release until all latest-head jobs finish and the APK artifact is confirmed.
+
+
+## Owner authentication and domain preference — 2026-11-22
+- User created DuckDNS label `merajuaa`; expected hostname is `merajuaa.duckdns.org` if created on DuckDNS. Exact hostname and DNS resolution still need confirmation. Never request or store the DuckDNS token in chat.
+- User's Redmi 13C / Android 15 already has fingerprint and pattern lock enabled.
+- User explicitly prefers Android system device authentication over WebAuthn passkeys and does not want Android signing fingerprints or Digital Asset Links.
+- Added `docs/ANDROID_DEVICE_LOCK_AUTH.md` defining migration: Android BiometricPrompt with `BIOMETRIC_STRONG | DEVICE_CREDENTIAL`, non-exportable per-use Android Keystore EC key, single-use backend challenges and server-side signature verification. Device PIN/pattern/biometrics must never be sent to the app server.
+- Marked `docs/PASSKEY_SETUP.md` deprecated and updated README not to activate WebAuthn or request signing fingerprints.
+- This is documentation/product decision only. Old WebAuthn source, dependency and UI remain temporarily; replacement native Android module and backend device-key endpoints are NOT implemented. Do not claim device-lock login is ready.
+- Hosting research: Render free Docker services sleep after 15 minutes, have ephemeral filesystems, and its free Postgres expires after 30 days; not suitable for current SQLite `/data` state without architectural changes. Northflank advertises a $20 Sandbox allowance but its docs say a payment method is required to create resources. Supabase Free Postgres has a 500 MB limit and pauses after one week inactive; integration requires a database adapter/migration and backup strategy.
+- Latest documentation commits: `7cc996252ebf86bf31c34b68fcf65db24b2d4a24`, `f26a88c9ee5e7a0e6367548db179596f9437fe63`, `c4ee6cd35ab42cff21b13a194ac1e05fc8fd8ff2`.
+- Next: implement/test native Android Keystore + BiometricPrompt module; implement persistent challenge/device registration/revocation and signature verification in gateway; replace mobile passkey UI with device-lock enrollment/unlock; remove WebAuthn dependency/source only after Redmi 13C end-to-end verification; then choose hosting and durable database architecture.
