@@ -160,3 +160,11 @@ The user explicitly asked to continue by preparing the app so its AI can use dev
 - Added same-branch workflow concurrency groups with cancellation of superseded runs to prevent every rapid commit/PR event from accumulating duplicate queued builds.
 - Remaining audit limitation: scanner and decompiler child processes still need production-enforced per-job disk/CPU/RAM and network-egress limits; the current worker is not a complete sandbox. Do not expose it publicly.
 - Hardened mobile task-history hydration: persisted JSON is validated before rendering, malformed storage no longer crashes the task list or gets silently overwritten on load, and invalid entries are skipped with a warning.
+
+## Transactional audit wiring — 2026-11-22
+- Refactored AuditLog to expose schema initialization and append-in-transaction helpers so a domain state change and its audit event can commit or roll back together in one SQLite database transaction.
+- JobStore now records create, lease, start, success/failure, cancellation and lease-expiry transitions in its own hash-chained audit_events table.
+- ArtifactStore now records ingest, scan start, approve/reject, owner revocation and retention-expiry transitions in its own hash-chained audit_events table.
+- Added tests asserting event order, resource scope and hash-chain integrity for both stores.
+- This is per-database audit coverage, not yet a unified cross-database stream or external immutable archive. File unlink after revocation/expiry remains a separate filesystem operation and cannot be claimed as transactionally atomic.
+- CI must verify the latest commits; no tests are claimed passed until Actions completes.
