@@ -54,7 +54,7 @@ The app displays catalog entries and backend-reported availability. It submits t
 ## Still missing
 - None of the specialist images has been built or deployed; CI only syntax-checks them. Treat the versions as intended pins, not installed tools.
 - MobSF has no gateway/API integration yet. Maestro and an Android emulator image are not yet provisioned.
-- No trusted public API gateway, account/session authentication, job broker, upload pipeline, cancellation, artifact store, audit database or mobile-app connection exists.
+- No trusted public API gateway, account/session authentication, upload/download endpoint, scanner callback, worker launcher, production artifact retention service, cancellation signal, audit database or mobile-app connection exists. The job broker and quarantine-first artifact store currently exist only as backend libraries.
 - The worker endpoint is internal-only. Never put `WORKER_TOKEN` in the Android app or expose port 8080 publicly.
 - The current process is not a complete per-job sandbox. Production must provision a disposable container/VM for each job with no Docker socket or host mounts, deny-by-default egress, resource quotas, malware scanning and expiring artifacts.
 
@@ -69,3 +69,11 @@ The app displays catalog entries and backend-reported availability. It submits t
 - Read-only scans can run under workspace permissions. APK rebuild, code edits, device control, install, signing, release, deployment, deletion and outbound network actions require explicit owner approval recorded server-side.
 - Audit logs must not store secrets or raw secret-scanner reports. Keep redacted summaries and immutable input hashes.
 - Cancellation terminates the worker process/container and revokes its lease; job completion is not inferred from a client timeout.
+
+## Quarantine-first artifact ingestion foundation (not deployed)
+- Added `backend/broker/artifact_store.py` for trusted-backend streaming ingestion of APK and ZIP source archives.
+- The store computes SHA-256 while enforcing configurable upload limits, uses server-generated UUID storage names, restrictive file/database permissions and actor/workspace-scoped metadata.
+- APKs must contain `AndroidManifest.xml`; uploads are never extracted at ingestion. Every new artifact starts in `quarantined` status.
+- Worker reads are denied until a trusted scanner marks the exact artifact approved. Rejected or unscanned files cannot be opened through the worker-read method.
+- Added artifact tests for hashing, quarantine/approval, rejection, ownership isolation, invalid inputs, size caps, APK manifest validation and filename/path safety.
+- This is not a public upload/download API. Production still needs authenticated gateway authorization, isolated malware/archive-bomb scanning, scanner-to-artifact binding, encrypted persistent storage, retention/deletion, backup/restore and audit records.
