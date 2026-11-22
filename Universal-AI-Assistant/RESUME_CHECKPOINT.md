@@ -320,3 +320,15 @@ This section is the authoritative handoff point. If the user opens a new chat/ta
 4. Implement server-side provider adapters/secret storage and authenticated task API; keep client provider contract shared.
 5. Add per-job disposable sandbox, enforced CPU/RAM/disk/egress limits and cancellation; only then connect app Tools/Tasks to gateway.
 6. Update this checkpoint after each meaningful milestone. Do not merge/publish without explicit approval.
+
+
+## Workspace ACL milestone — 2026-11-22
+- Verified Agent Core run `44990101958` completed successfully: unit tests, mobile typecheck, Android JS export, native prebuild, installable debug APK build and artifact upload all passed.
+- GitHub Actions artifact: `universal-ai-assistant-debug-apk`, artifact ID `14742040185`, 38,214,352 bytes, SHA-256 `a26f1e7b0a65c6dcbdf1f20d2c410d316fb14e54414b45df5cb6f3fb377348d7`. Artifact expires 2026-11-29. This is a CI debug artifact, not a release-signed APK or physical-device tested build.
+- Tool worker run `44990101943`: all six jobs passed, including worker/base, JADX/APKTool, Android SDK/Gradle/ADB, Semgrep/Gitleaks/Trivy, MobSF compose validation and broker tests.
+- Added `backend/broker/workspace_acl.py`: trusted workspace membership primitives with owner/admin/member hierarchy, owner bootstrap from a verified principal, role-gated member grant/revoke, and ownership-protection rules.
+- Added `backend/broker/tests/test_workspace_acl.py`: coverage for non-member denial, role escalation prevention, admin restrictions, owner protection, revocation and expired/malformed session expiry.
+- Updated broker README with the identity trust boundary. The ACL module intentionally does not verify JWT/OIDC signatures; a real configured session verifier must validate signature, issuer, audience, expiry and revocation before producing a principal. No login, identity provider, gateway route or mobile connection is enabled.
+- New ACL commits: `eaa588cf769b88893aa03b1d1e541d14317b02c3` (implementation), `75bd5dc7f26c468abe3e732d69ad66417c8f8419` (tests), `4a11431fa27069409f0745de58c1a20feea3fd19` (README). Recheck the newest broker CI run after the checkpoint update.
+- Draft PR #1 remains open; main unchanged; no deployment or release publication.
+- Next: verify ACL CI; implement a concrete server-side signed-session verifier using a supported OIDC/JWKS provider and issuer/audience configuration; then add authenticated gateway routes only after identity/ACL integration tests. In parallel, implement MobSF scanner backend behind the scanner protocol and add resource-limited disposable worker execution. Keep all service credentials server-side.
