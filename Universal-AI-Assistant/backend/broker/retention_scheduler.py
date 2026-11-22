@@ -24,7 +24,7 @@ class RetentionRunSummary:
 
 
 class RetentionScheduler:
-    """Run bounded cleanup batches under a SQLite lease; never expose this to clients."""
+    """Run bounded cleanup batches under a durable DB lease; never expose this to clients."""
 
     def __init__(self, store: ArtifactStore, *, batch_size: int = 100,
                  lease_seconds: int = 900):
