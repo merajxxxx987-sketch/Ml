@@ -24,6 +24,7 @@ class MobSFError(RuntimeError):
 class MobSFReport:
     scan_hash: str
     file_name: str
+    sha256: str
     report: dict
 
 
@@ -105,7 +106,7 @@ class MobSFClient:
             raise MobSFError("MobSF returned an error or unexpected response")
         return value
 
-    def scan_apk(self, stream: BinaryIO, *, file_name: str) -> MobSFReport:
+    def scan_apk(self, stream: BinaryIO, *, file_name: str, expected_sha256: str | None = None) -> MobSFReport:
         safe_name = re.sub(r"[^A-Za-z0-9._-]", "_", file_name)[:120]
         if not safe_name.lower().endswith(".apk") or safe_name in ("", ".apk"):
             raise ValueError("MobSF accepts APK files only")
@@ -144,6 +145,10 @@ class MobSFClient:
                 timeout=self.timeout_seconds,
             )
 
+        measured_sha256 = digest.hexdigest()
+        if expected_sha256 is not None and measured_sha256 != expected_sha256:
+            raise MobSFError("APK stream digest did not match the artifact attestation")
+
         scan_hash = uploaded.get("hash")
         returned_name = uploaded.get("file_name")
         scan_type = uploaded.get("scan_type")
@@ -166,4 +171,4 @@ class MobSFClient:
             report = self._post("/api/v1/report_json", body, len(report_form),
                                 "application/x-www-form-urlencoded",
                                 timeout=self.timeout_seconds)
-        return MobSFReport(scan_hash, safe_name, report)
+        return MobSFReport(scan_hash, safe_name, measured_sha256, report)
