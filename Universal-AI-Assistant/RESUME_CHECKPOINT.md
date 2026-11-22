@@ -617,3 +617,18 @@ This section is the authoritative handoff point. If the user opens a new chat/ta
 - Current combined commit status is empty and the GitHub connector's commit-run lookup only returns PR-triggered runs; it returned no run for the latest push commit. Therefore the new tests and current-head APK are NOT verified. Do not infer success from older CI.
 - Branch comparison currently reports 472 commits ahead and 5 behind main. The feature branch is still isolated; do not merge/rebase automatically.
 - Next: obtain an Actions run/job result for this exact commit; implement a persistent GitHub change-proposal/owner-approval queue before allowing agents to write; then connect a bounded provider tool-call dispatcher and the worker broker.
+
+
+## Owner-approved GitHub proposal workflow — 2026-11-22
+- Added backend module backend/agent_gateway/github_proposals.py with a private SQLite proposal store, 24-hour expiry, content SHA-256, base GitHub blob SHA, and states for pending/approving/approved/rejected/expired/conflict/failed.
+- Existing PUT /v1/github/file no longer commits directly: it creates a pending proposal. Owner-only endpoints list, preview, approve and reject proposals.
+- All GitHub control routes now require the signed single-owner session; the optional legacy shared development token is insufficient for these privileged actions.
+- Approval is explicit in the mobile Tools tab: refresh queue, preview complete text, approve or reject. Rejection makes no GitHub change.
+- Approval re-checks the original file blob SHA and the GitHub write function also checks expected SHA before issuing the content API write, preventing stale proposals from overwriting newer source.
+- Added proposal database path to gateway environment example and copied the proposal module into the gateway Docker image.
+- Added backend tests for proposal create/approve/reject, secret/path rejection, stale-file conflict, owner-session route enforcement, and typed client proposal/approval flow. Added a stale-SHA write regression test.
+- Client functions are typed and mobile UI now exposes the owner review queue. The AI model provider tool-calling dispatcher is NOT yet connected, so agents cannot independently create proposals from their model output yet; the queue is ready for that next integration.
+- Latest known code commit before the roadmap update: e41a6bdb7bccba0ae8dab223f809c69655e6bd91. Roadmap documentation commit: 678906a821fcdac07eabe5c0341de4334042a3a4.
+- GitHub Actions runs appeared for the latest code commit: Agent Core run 45005625248 and Tool Worker run 45005625292. Both were pending with no jobs returned at the last poll. Their results are not verified; the current APK is not confirmed built.
+- Current branch comparison: 494 commits ahead and 5 behind main at the last comparison. Do not merge/rebase automatically. Draft PR #1 remains open.
+- Manual activation still requires private gateway hosting/domain, owner hash and session-signing secret, GitHub token, persistent /data volume, and final Android signing fingerprint + assetlinks.json. Do not put any secrets in chat or the APK.
