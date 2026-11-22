@@ -353,3 +353,6 @@ This section is the authoritative handoff point. If the user opens a new chat/ta
 - Recent bug-fix commits: `89e5c0f0483072d4b7cf58d5c05ee414bd853cf0`, `7feec00bf8443fd86e1f287f2d010a2fc3c1b9a2`, `f298f7fb26e7eebd29227538e1f595d8048e4d14`, `742432ef19d3bd57ea10d6392319369bc0b50ef4`, `2336b0b624c36c81c2bb8374b34ca8fd7f03da10`, `c55099f580acc3bbf9da3f6feb5c9652edeb88f1`, `0bead9f451ae7577991c4e2988aecc3e9c480fbe`.
 - These are source and regression-test changes; CI has not yet reported a run for the latest commits, so do not mark them verified until broker-tests completes.
 - MobSF is still only an internal compose template. No real scanner endpoint, API key, HTTP integration or service deployment was added. The next safe implementation step is a server-only MobSF client with strict TLS/internal-host policy, bounded upload/report sizes, timeouts, and tests against a fake HTTP transport; only then wire it into `ArtifactScannerAdapter`.
+
+
+- CI follow-up for latest bug-fix source commit `0bead9f451ae7577991c4e2988aecc3e9c480fbe`: Tool worker run `44992080845` broker-tests and mobsf-compose jobs completed successfully. Remaining image/worker jobs were still running at the last poll. Agent Core run `44992080851`: unit-tests passed; mobile-typecheck/build pipeline still running. Do not call the entire workflows green until all jobs finish.
