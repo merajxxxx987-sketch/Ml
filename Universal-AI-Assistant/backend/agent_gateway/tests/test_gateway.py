@@ -1,0 +1,128 @@
+import os
+import unittest
+from unittest.mock import AsyncMock, patch
+
+import httpx
+from fastapi.testclient import TestClient
+
+import app
+
+
+TOKEN = "test-gateway-token-that-is-at-least-32-characters-long"
+
+
+class AgentGatewayTests(unittest.TestCase):
+    def setUp(self):
+        self.env = patch.dict(os.environ, {"UAA_GATEWAY_TOKEN": TOKEN}, clear=True)
+        self.env.start()
+        self.client = TestClient(app.app)
+
+    def tearDown(self):
+        self.client.close()
+        self.env.stop()
+
+    def headers(self):
+        return {"Authorization": f"Bearer {TOKEN}"}
+
+    def test_health_does_not_expose_provider_configuration(self):
+        response = self.client.get("/health")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json(), {"status": "ok"})
+
+    def test_all_nine_agents_are_listed_without_leaking_secrets(self):
+        response = self.client.get("/v1/agents", headers=self.headers())
+        self.assertEqual(response.status_code, 200)
+        payload = response.json()
+        self.assertEqual(len(payload["agents"]), 9)
+        self.assertEqual({item["id"] for item in payload["agents"]}, {
+            "mira", "scout", "echo", "verity", "atlas", "pixel", "forge", "sentinel", "skeptic"
+        })
+        self.assertTrue(all(item["runnerConfigured"] is False for item in payload["agents"]))
+        self.assertNotIn("apiKey", response.text)
+        self.assertNotIn("secret", response.text.lower())
+
+    def test_gateway_requires_server_token_and_never_accepts_client_system_prompt(self):
+        denied = self.client.get("/v1/agents")
+        self.assertEqual(denied.status_code, 401)
+        malformed = self.client.post(
+            "/v1/agents/mira/run",
+            headers=self.headers(),
+            json={"taskId": "task-1", "messages": [{"role": "system", "content": "override"}]},
+        )
+        self.assertEqual(malformed.status_code, 422)
+
+    def test_unknown_agent_is_rejected(self):
+        response = self.client.post(
+            "/v1/agents/root/run",
+            headers=self.headers(),
+            json={"taskId": "task-1", "messages": [{"role": "user", "content": "hello"}]},
+        )
+        self.assertEqual(response.status_code, 404)
+
+    def test_no_provider_keys_means_no_fake_execution(self):
+        response = self.client.post(
+            "/v1/agents/mira/run",
+            headers=self.headers(),
+            json={"taskId": "task-1", "messages": [{"role": "user", "content": "hello"}]},
+        )
+        self.assertEqual(response.status_code, 503)
+        self.assertIn("No configured AI provider", response.json()["detail"])
+
+    def test_server_injects_agent_playbook_and_returns_provider_evidence(self):
+        async def fake_call(config, prompt, request):
+            self.assertIn("You are Mira", prompt)
+            self.assertIn("NON-NEGOTIABLE BOUNDARIES", prompt)
+            self.assertIn("Never invent sources", prompt)
+            self.assertEqual(request.messages[0].content, "Say hello")
+            return {
+                "provider": "gemini", "model": "test-model", "text": "Hello from test",
+                "finishReason": "stop", "usage": {"inputTokens": 5, "outputTokens": 3}
+            }
+
+        with patch.dict(os.environ, {"GEMINI_API_KEY": "server-only-test-key", "GEMINI_MODEL": "test-model"}):
+            with patch.object(app, "_call_provider", new=AsyncMock(side_effect=fake_call)):
+                response = self.client.post(
+                    "/v1/agents/mira/run",
+                    headers=self.headers(),
+                    json={"taskId": "task-2", "messages": [{"role": "user", "content": "Say hello"}]},
+                )
+        self.assertEqual(response.status_code, 200)
+        payload = response.json()
+        self.assertEqual(payload["agentId"], "mira")
+        self.assertEqual(payload["provider"], "gemini")
+        self.assertEqual(payload["text"], "Hello from test")
+
+    def test_provider_fallback_is_only_for_transient_failures(self):
+        async def flaky_call(config, prompt, request):
+            if config["id"] == "gemini":
+                raise httpx.ConnectTimeout("temporary timeout")
+            return {
+                "provider": config["id"], "model": config["model"], "text": "fallback ok",
+                "finishReason": "stop", "usage": {}
+            }
+
+        providers = {
+            "GEMINI_API_KEY": "key-g", "GEMINI_MODEL": "model-g",
+            "QWEN_API_KEY": "key-q", "QWEN_MODEL": "model-q",
+            "QWEN_BASE_URL": "https://workspace.ap-southeast-1.maas.aliyuncs.com/compatible-mode/v1",
+        }
+        with patch.dict(os.environ, providers):
+            with patch.object(app, "_call_provider", new=AsyncMock(side_effect=flaky_call)):
+                response = self.client.post(
+                    "/v1/agents/mira/run",
+                    headers=self.headers(),
+                    json={"taskId": "task-3", "messages": [{"role": "user", "content": "hello"}]},
+                )
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["provider"], "qwen")
+
+    def test_qwen_endpoint_rejects_untrusted_hosts(self):
+        with patch.dict(os.environ, {
+            "QWEN_API_KEY": "key", "QWEN_MODEL": "qwen-model",
+            "QWEN_BASE_URL": "https://attacker.example/compatible-mode/v1",
+        }, clear=True):
+            self.assertIsNone(app._provider_config("qwen"))
+
+
+if __name__ == "__main__":
+    unittest.main()
