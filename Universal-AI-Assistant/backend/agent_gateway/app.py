@@ -232,7 +232,7 @@ def _is_retryable(error: Exception) -> bool:
     return False
 
 
-def _provider_rate_limit_info(provider: str, response: httpx.Response) -> dict:
+def _provider_rate_limit_info(provider: str, response: httpx.Response, body: bytes | None = None) -> dict:
     checked = datetime.now(timezone.utc)
     retry_at = None
     retry_seconds = None
@@ -290,7 +290,7 @@ def _provider_rate_limit_info(provider: str, response: httpx.Response) -> dict:
 
     if retry_seconds is None and retry_at is None:
         try:
-            payload = response.json()
+            payload = json.loads(body) if body is not None else response.json()
             details = payload.get("error", {}).get("details", []) if isinstance(payload, dict) else []
             if isinstance(details, list):
                 for detail_item in details:
@@ -363,6 +363,7 @@ async def _call_provider(config: dict, system_prompt: str, request: AgentRunRequ
                     if len(raw) + len(chunk) > MAX_RESPONSE_BYTES:
                         raise RuntimeError("AI provider response exceeded the configured size limit.")
                     raw.extend(chunk)
+                response.extensions["uaa_response_body"] = bytes(raw)
                 response.raise_for_status()
         payload = json.loads(bytes(raw))
     except httpx.HTTPStatusError:
@@ -600,7 +601,7 @@ async def _run_agent(
         except Exception as error:
             last_error = error
             if isinstance(error, httpx.HTTPStatusError) and error.response.status_code == 429:
-                info = _provider_rate_limit_info(provider, error.response)
+                info = _provider_rate_limit_info(provider, error.response, error.response.extensions.get("uaa_response_body"))
                 _PROVIDER_RATE_LIMITS[provider] = info
                 rate_limits.append(info)
             if not _is_retryable(error):
