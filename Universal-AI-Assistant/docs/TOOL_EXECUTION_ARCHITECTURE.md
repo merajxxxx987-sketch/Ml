@@ -42,9 +42,16 @@ The app displays catalog entries and backend-reported availability. It submits t
 - Input paths are constrained to a UUID-scoped workspace; traversal and symlink inputs are rejected.
 - Added unit tests and a GitHub Actions workflow to test the worker and build its container image.
 
+## Specialist image definitions added (not built/deployed)
+- `AndroidBuild.Dockerfile`: Android command-line tools, API 35, platform/build tools, ADB, JDK 17 and checksum-pinned Gradle 9.9.2.
+- `ReverseEngineering.Dockerfile`: checksum-pinned JADX 1.5.2 and APKTool 2.11.1.
+- `SecurityScan.Dockerfile`: pinned Semgrep 1.186.0, Gitleaks 8.30.0 and Trivy 0.76.2.
+- `compose.mobsf.yml`: isolated internal-only MobSF service template requiring an immutable operator-supplied image digest.
+- The reverse-engineering API now accepts typed `apk.decompile` and `apk.decode_resources` operations. It builds fixed argument arrays, enforces a 5-minute timeout, bounds captured logs and writes output into the job workspace.
+
 ## Still missing
-- This worker image has not yet been built or deployed to a host. CI must pass before treating it as verified.
-- JADX, APKTool, Android SDK command-line tools, Gradle, MobSF, Semgrep, Gitleaks, Trivy and Maestro are not installed in this first image. A probe will report them as missing.
+- None of the specialist images has been built or deployed; CI only syntax-checks them. Treat the versions as intended pins, not installed tools.
+- MobSF has no gateway/API integration yet. Maestro and an Android emulator image are not yet provisioned.
 - No trusted public API gateway, account/session authentication, job broker, upload pipeline, cancellation, artifact store, audit database or mobile-app connection exists.
 - The worker endpoint is internal-only. Never put `WORKER_TOKEN` in the Android app or expose port 8080 publicly.
 - The current process is not a complete per-job sandbox. Production must provision a disposable container/VM for each job with no Docker socket or host mounts, deny-by-default egress, resource quotas, malware scanning and expiring artifacts.
