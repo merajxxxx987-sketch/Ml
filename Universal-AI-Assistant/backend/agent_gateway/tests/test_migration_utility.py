@@ -91,6 +91,46 @@ class GatewayMigrationTests(unittest.TestCase):
         with self.assertRaisesRegex(migration.MigrationError, "approving"):
             migration.migrate(apply=False)
 
+    @unittest.skipUnless(os.getenv("UAA_TEST_POSTGRES_URL"), "disposable PostgreSQL CI service is not configured")
+    def test_postgres_apply_preserves_duplicate_attempts_and_is_idempotent(self):
+        import psycopg
+
+        db = sqlite3.connect(self.sessions)
+        db.execute("""CREATE TABLE unlock_attempts (
+            client_key TEXT NOT NULL, attempted_at INTEGER NOT NULL)""")
+        db.executemany("INSERT INTO unlock_attempts VALUES(?,?)", [
+            ("client-hash", 175), ("client-hash", 175)
+        ])
+        db.commit()
+        db.close()
+
+        dsn = os.environ["UAA_TEST_POSTGRES_URL"]
+        with psycopg.connect(dsn) as target:
+            target.execute("DROP TABLE IF EXISTS uaa_sqlite_migration_rows")
+            target.execute("DROP TABLE IF EXISTS uaa_unlock_attempts")
+            target.execute("DROP TABLE IF EXISTS uaa_owner_sessions")
+            target.execute("DROP TABLE IF EXISTS device_lock_devices")
+            target.execute("DROP TABLE IF EXISTS device_lock_attempts")
+            target.execute("DROP TABLE IF EXISTS github_change_proposals")
+
+        with patch.dict(os.environ, {"UAA_DATABASE_URL": dsn}):
+            first = migration.migrate(apply=True)
+            second = migration.migrate(apply=True)
+
+        self.assertEqual(first["inserted"], 2)
+        self.assertEqual(second["inserted"], 0)
+        with psycopg.connect(dsn) as target:
+            count = target.execute("SELECT COUNT(*) FROM uaa_unlock_attempts").fetchone()[0]
+            ledger = target.execute("SELECT COUNT(*) FROM uaa_sqlite_migration_rows").fetchone()[0]
+            target.execute("DROP TABLE uaa_sqlite_migration_rows")
+            target.execute("DROP TABLE uaa_unlock_attempts")
+            target.execute("DROP TABLE uaa_owner_sessions")
+            target.execute("DROP TABLE device_lock_devices")
+            target.execute("DROP TABLE device_lock_attempts")
+            target.execute("DROP TABLE github_change_proposals")
+        self.assertEqual(count, 2)
+        self.assertEqual(ledger, 2)
+
 
 if __name__ == "__main__":
     unittest.main()
