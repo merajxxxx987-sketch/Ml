@@ -16,7 +16,7 @@ ENV ANDROID_SDK_ROOT=/opt/android-sdk \
     PYTHONUNBUFFERED=1
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
-    ca-certificates curl unzip openjdk-17-jdk-headless git \
+    ca-certificates curl unzip openjdk-17-jdk-headless git passwd \
     && test -x "$JAVA_HOME/bin/java" \
     && rm -rf /var/lib/apt/lists/*
 
