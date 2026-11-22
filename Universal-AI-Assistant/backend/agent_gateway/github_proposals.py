@@ -129,6 +129,8 @@ def get(proposal_id: str) -> dict:
 
 async def approve(proposal_id: str) -> dict:
     proposal = get(proposal_id)
+    if _validate(proposal["path"], proposal["content"], proposal["message"]) != proposal["contentSha256"]:
+        raise HTTPException(status_code=409, detail="Stored proposal integrity verification failed.")
     now = _now().isoformat()
     db = _database()
     try:
