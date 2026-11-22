@@ -846,3 +846,13 @@ This section is the authoritative handoff point. If the user opens a new chat/ta
 - Every user-facing progress update must include a rough overall completion percentage and clearly distinguish implemented, tested, deployed and physically verified work.
 - Keep free-first/no-paid-resource constraints, never request or expose secrets, keep PR #1 Draft/unmerged, and withhold APK download links until all planned features and release/device checks are complete.
 - Work is performed during active conversations; do not imply background execution after the chat is closed.
+
+
+## Latest continuation checkpoint — 2026-11-22
+- Durable broker queue integration added to the gateway: owner-only job creation requires an existing scanner-approved artifact, exact operation/artifact type match, and authenticated actor/workspace identity. Idempotency keys prevent duplicate submissions.
+- Owner-only job status and cancellation endpoints are wired to JobStore. Cancellation revokes broker leases and is audited.
+- Gateway Dockerfile packages broker/job_store.py.
+- Regression tests cover quarantined-artifact denial, approved-artifact idempotent submission, job lookup/cancellation, and artifact type mismatch.
+- Not yet implemented: automatic scanner orchestration, scanner engine execution/attestation service, worker polling/lease heartbeat, approved-artifact staging to worker filesystem, and live worker result callback. Do not imply jobs are executing yet.
+- Prior branch head: e775e9c20bfc5109473fbc95e1f08d1855b050a2. Refresh head after commits.
+- Approximate overall progress: 47%. PR #1 remains Draft and unmerged; no deployment or physical Redmi 13C verification.
