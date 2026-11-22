@@ -4,3 +4,4 @@ pydantic==2.11.4
 httpx==0.28.1
 argon2-cffi==25.1.0
 webauthn==2.2.0
+cryptography==45.0.4
