@@ -35,6 +35,11 @@ class OwnerSessionStoreTests(unittest.TestCase):
         self.assertFalse(session_store.is_session_active("session-test-456", self.now, self.now + 600, now=self.now + 1))
         self.assertFalse(session_store.revoke_session("session-test-456", now=self.now + 2))
 
+    def test_base64url_session_ids_may_begin_with_underscore_or_hyphen(self):
+        for token_id in ("_" + "a" * 23, "-" + "b" * 23):
+            session_store.register_session(token_id, self.now, self.now + 600)
+            self.assertTrue(session_store.is_session_active(token_id, self.now, self.now + 600, now=self.now))
+
     def test_expired_and_invalid_lifetime_sessions_are_rejected(self):
         with self.assertRaises(ValueError):
             session_store.register_session("session-test-789", self.now, self.now + 3601)
