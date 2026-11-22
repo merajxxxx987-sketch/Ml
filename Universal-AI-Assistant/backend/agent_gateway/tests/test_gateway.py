@@ -11,6 +11,7 @@ import httpx
 from fastapi.testclient import TestClient
 
 import app
+import passkey_auth
 
 
 TOKEN = "test-gateway-token-that-is-at-least-32-characters-long"
@@ -343,6 +344,39 @@ class AgentGatewayTests(unittest.TestCase):
         self.assertEqual(expired.status_code, 401)
 
 
+
+
+    def test_passkey_management_requires_a_signed_owner_session(self):
+        denied = self.client.post("/v1/admin/passkeys/registration/options", headers=self.headers())
+        self.assertEqual(denied.status_code, 401)
+
+    def test_passkey_login_fails_closed_without_domain_and_signing_identity(self):
+        with patch.dict(os.environ, {}, clear=True):
+            response = self.client.post("/v1/admin/passkeys/authentication/options")
+        self.assertEqual(response.status_code, 503)
+        self.assertIn("not configured", response.json()["detail"])
+
+    def test_passkey_origin_accepts_android_app_hash_and_rejects_untrusted_origin(self):
+        with patch.dict(os.environ, {
+            "UAA_PASSKEY_RP_ID": "example.com",
+            "UAA_PASSKEY_ORIGIN": "android:apk-key-hash:" + "A" * 43,
+        }, clear=True):
+            self.assertEqual(passkey_auth._config()[0], "example.com")
+        with patch.dict(os.environ, {
+            "UAA_PASSKEY_RP_ID": "example.com",
+            "UAA_PASSKEY_ORIGIN": "https://attacker.example",
+        }, clear=True):
+            with self.assertRaises(Exception):
+                passkey_auth._config()
+
+    def test_passkey_challenges_are_single_use_in_persistent_sqlite_store(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as directory:
+            with patch.dict(os.environ, {"UAA_AUTH_DB_PATH": directory + "/auth.sqlite3"}, clear=True):
+                challenge_id = passkey_auth._save_challenge("authentication", "dGVzdC1jaGFsbGVuZ2U")
+                self.assertEqual(passkey_auth._consume_challenge(challenge_id, "authentication"), b"test-challenge")
+                with self.assertRaises(Exception):
+                    passkey_auth._consume_challenge(challenge_id, "authentication")
 
     def test_owner_unlock_returns_short_lived_session_without_persisting_phrase(self):
         phrase = "owner-only-test-command"
