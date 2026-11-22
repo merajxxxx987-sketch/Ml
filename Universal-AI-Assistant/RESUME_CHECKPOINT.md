@@ -135,3 +135,11 @@ The user explicitly asked to continue by preparing the app so its AI can use dev
 - Reworked `.github/workflows/tool-worker.yml` so worker tests/base image, reverse-engineering image, Android SDK image, security scanner image, MobSF compose validation and broker tests are independent jobs. A failure in one specialist image no longer skips all later image validations, and the jobs can run in parallel. Commit: `0e1f3ff1e106bf67c7e1a4fd4d4640a22b154e6e`.
 - App Tools tab now renders the typed agent-to-tool capability mapping and explicitly labels worker execution as not connected. Commit: `70d1d567400bf85cf5a072d15896a1f2baf974b2`.
 - PR #1 description updated with both workstreams, root-cause evidence, and remaining gates. Draft state retained; no merge.
+
+
+## Artifact lifecycle milestone — 2026-11-22
+- Added configurable artifact retention (30-day default) and an additive database migration for `expires_at`.
+- Added actor + workspace scoped `delete_owned`: immediate access revocation, active scan lease invalidation, private object unlink and retained metadata tombstone. Repeated calls retry object cleanup and return whether this call newly revoked the artifact.
+- Added bounded `purge_expired(now, limit)` for trusted scheduler use. It also retries cleanup of tombstones left by interrupted unlink operations.
+- Added tests for owner deletion, cross-workspace denial, expiry purge and positive retention policy. CI has not yet confirmed these tests.
+- No public API or scheduler was added; the mobile app cannot yet upload/delete artifacts or invoke cleanup. Physical erasure from SSD snapshots/backups is not guaranteed by unlink.
