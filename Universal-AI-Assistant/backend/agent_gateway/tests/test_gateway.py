@@ -221,7 +221,7 @@ class AgentGatewayTests(unittest.TestCase):
             calls.append((job_id, operation, input_path))
             return {
                 "job_id": job_id, "operation": operation, "status": "completed",
-                "tool": operation.split(".")[-1], "scanned_file_count": 1,
+                "tool": operation.split(".")[-1], "tool_version": "1.0.0", "scanned_file_count": 1,
                 "scanned_bytes": 12, "summary": {"finding_count": 0, "findings": []},
             }
 
@@ -263,7 +263,7 @@ class AgentGatewayTests(unittest.TestCase):
             output.writestr("src/main.py", "print('maybe')")
         def fake_worker(self_backend, job_id, operation, input_path):
             return {"job_id": job_id, "operation": operation, "status": "completed",
-                    "tool": "scanner", "scanned_file_count": 1, "scanned_bytes": 10,
+                    "tool": "scanner", "tool_version": "1.0.0", "scanned_file_count": 1, "scanned_bytes": 10,
                     "summary": {"finding_count": 0, "findings": []}}
         with patch.dict(os.environ, {
             "UAA_SESSION_SIGNING_SECRET": secret,
