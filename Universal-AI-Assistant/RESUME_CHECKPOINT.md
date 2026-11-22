@@ -392,3 +392,12 @@ This section is the authoritative handoff point. If the user opens a new chat/ta
 - Latest Tool Worker run for this code commit: `44992956617`; broker-tests and other worker/image jobs were running at last poll. Agent Core run `44992956600`: unit tests passed; mobile typecheck/build was still running. Do not claim the new end-to-end test has passed until the broker job completes.
 - The previous branch merge-ref CI run `44992874796` did pass 86/86 broker tests, including MobSF configuration/client/backend tests, but predates this new end-to-end test.
 - Continue polling `44992956617` and `44992956600`; fix any failures before adding further integration. MobSF remains unconfigured and not deployed.
+
+
+## Internal MobSF TLS edge template — 2026-11-22
+- Added `mobsf-tls.conf`: Nginx TLS 1.2/1.3 reverse-proxy template for the MobSF REST API, with 256 MiB upload cap, bounded connect/send/read timeouts, and upstream restricted to the internal MobSF service.
+- Extended `compose.mobsf.yml` with an optional `mobsf_tls` service. MobSF and Nginx share only an `internal: true` Docker network; neither publishes a host port. Both images must be operator-supplied immutable digest references. TLS certificate, private key and Nginx config are read-only bind mounts with host-path auto-creation disabled.
+- Updated worker README with broker TLS trust, certificate SAN/DNS alignment, required environment variables and private-network attachment requirements. Updated CI compose validation to require both image digests and TLS file paths.
+- Upstream Docker Hub currently lists MobSF `v4.6.9` with distinct amd64/arm64 digest prefixes, but the accessible listing exposes only shortened digest prefixes, not the full 64-character manifest digest. Therefore no fabricated digest was committed; operators must resolve and verify the complete digest for the target architecture before enabling the profile. MobSF official docs confirm the published Docker image and static-analysis startup flow. See <https://hub.docker.com/r/opensecurity/mobile-security-framework-mobsf/tags> and <https://github.com/MobSF/docs/blob/master/running_mobsf_docker.md>.
+- This remains deployment configuration only: no TLS certificate/private key, image digest, MobSF API key, broker network attachment or live endpoint is configured. No live scan has been run.
+- CI to verify: latest Tool Worker run before this change `44992956617` had all six jobs successful; Agent Core run `44992956600` had unit tests successful and Android debug APK build still running. Re-poll both after this commit.
