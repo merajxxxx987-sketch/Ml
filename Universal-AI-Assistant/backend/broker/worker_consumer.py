@@ -54,17 +54,28 @@ def _validate_worker_endpoint(base_url: str, token: str) -> str:
     return base_url.rstrip("/")
 
 
+def _workspace_root(root: Path, *, create: bool) -> Path:
+    raw = Path(os.path.abspath(os.fspath(root)))
+    # Reject symlinks in every existing path component, not only the final directory.
+    for component in (raw, *raw.parents):
+        if component.is_symlink():
+            raise ConsumerError("workspace_root_symlink")
+    if create:
+        raw.mkdir(parents=True, exist_ok=True)
+    if not raw.exists() or not raw.is_dir():
+        raise ConsumerError("workspace_root_invalid")
+    resolved = raw.resolve()
+    if resolved != raw:
+        raise ConsumerError("workspace_root_changed")
+    return resolved
+
+
 def _prepare_workspace(root: Path, job_id: str) -> Path:
     try:
         normalized = str(uuid.UUID(job_id))
     except (ValueError, TypeError, AttributeError) as exc:
         raise ConsumerError("invalid_job_id") from exc
-    if root.is_symlink():
-        raise ConsumerError("workspace_root_symlink")
-    root.mkdir(parents=True, exist_ok=True)
-    resolved_root = root.resolve()
-    if not resolved_root.is_dir():
-        raise ConsumerError("workspace_root_invalid")
+    resolved_root = _workspace_root(root, create=True)
     target = resolved_root / normalized
     if target.is_symlink():
         raise ConsumerError("job_workspace_symlink")
@@ -73,6 +84,20 @@ def _prepare_workspace(root: Path, job_id: str) -> Path:
         shutil.rmtree(target)
     target.mkdir(mode=0o700)
     return target
+
+
+def _cleanup_workspace(root: Path, job_id: str) -> None:
+    try:
+        normalized = str(uuid.UUID(job_id))
+        resolved_root = _workspace_root(root, create=False)
+        target = resolved_root / normalized
+        if target.is_symlink():
+            return
+        if target.exists():
+            shutil.rmtree(target)
+    except (ConsumerError, OSError, ValueError):
+        # Cleanup must never follow an unexpected path or mask the job's terminal state.
+        return
 
 
 class DurableWorkerConsumer:
@@ -257,11 +282,7 @@ class DurableWorkerConsumer:
                 httpx.HTTPError, ValueError):
             self._finish_failure(lease, "worker_execution_failed")
         finally:
-            job_dir = self.workspace_root / lease.job.job_id
-            if job_dir.is_symlink():
-                pass
-            elif job_dir.exists():
-                shutil.rmtree(job_dir, ignore_errors=True)
+            _cleanup_workspace(self.workspace_root, lease.job.job_id)
         return True
 
     def serve_forever(self, poll_interval: float = 2.0) -> None:
