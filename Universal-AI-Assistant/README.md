@@ -38,13 +38,15 @@ The agent gateway and provider adapters now exist in source, but they are **not 
 - Client-side policy helpers are not a substitute for backend authentication, owner checks, approval records, workspace isolation or symlink-safe path canonicalization.
 - See [Security Model](docs/SECURITY_MODEL.md), [Legacy Runtime Review](UNIVERSAL_AGENT/LEGACY_RUNTIME_REVIEW.md) and [Development Checklist](docs/DEVELOPMENT_CHECKLIST.md).
 
-## Run mobile starter
+## Run workspace locally
 ```bash
-cd apps/mobile
+cd Universal-AI-Assistant
 npm install
-npm run typecheck
-npm run test:commands
-npx expo start
+npm test
+npm run typecheck:mobile
+npm --workspace universal-ai-assistant-mobile run start
 ```
+
+The private agent gateway can be run separately from `backend/agent_gateway`; see its README. A local development gateway token is not suitable for an APK or public deployment.
 
 This is source code, not a verified APK. APK generation and real-device verification remain release steps.
