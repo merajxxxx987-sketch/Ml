@@ -184,9 +184,8 @@ def probe_tools() -> dict:
 def cancel_running_job(job_id: uuid.UUID) -> dict:
     with _PROCESS_LOCK:
         process = _ACTIVE_PROCESSES.get(str(job_id))
-    if process is None:
-        return {"job_id": str(job_id), "running": False, "cancelled": False}
-    with _PROCESS_LOCK:
+        if process is None:
+            return {"job_id": str(job_id), "running": False, "cancelled": False}
         _CANCELLED_JOBS.add(str(job_id))
     _terminate_process(process)
     return {"job_id": str(job_id), "running": False, "cancelled": True}
