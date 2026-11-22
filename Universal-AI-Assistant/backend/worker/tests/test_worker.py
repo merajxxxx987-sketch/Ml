@@ -107,10 +107,10 @@ class WorkerSafetyTests(unittest.TestCase):
                 archive.writestr("AndroidManifest.xml", b"manifest")
             request = JobRequest(job_id=job_id, operation="apk.decompile", input_path="sample.apk")
             completed = subprocess.CompletedProcess(args=[], returncode=0, stdout="", stderr="")
-            with patch("app.WORKSPACE_ROOT", Path(temp)), patch("app.shutil.which", return_value="/usr/bin/jadx"), patch("app.subprocess.run", return_value=completed) as run:
+            with patch("app.WORKSPACE_ROOT", Path(temp)), patch("app.shutil.which", return_value="/usr/bin/jadx"), patch("app._run_limited", return_value=completed) as run:
                 result = run_job(request)
             self.assertEqual(result["tool"], "jadx")
-            self.assertEqual(run.call_args.args[0], ["/usr/bin/jadx", "--output-dir", str(root / "jadx-output"), str(apk)])
+            self.assertEqual(run.call_args.args[1], ["/usr/bin/jadx", "--output-dir", str(root / "jadx-output"), str(apk)])
 
     def test_apktool_operation_uses_fixed_argument_list(self):
         with tempfile.TemporaryDirectory() as temp:
@@ -125,7 +125,7 @@ class WorkerSafetyTests(unittest.TestCase):
             with patch("app.WORKSPACE_ROOT", Path(temp)), patch("app.shutil.which", return_value="/usr/local/bin/apktool"), patch("app.subprocess.run", return_value=completed) as run:
                 result = run_job(request)
             self.assertEqual(result["tool"], "apktool")
-            self.assertEqual(run.call_args.args[0], ["/usr/local/bin/apktool", "d", "-f", "-o", str(root / "apktool-output"), str(apk)])
+            self.assertEqual(run.call_args.args[1], ["/usr/local/bin/apktool", "d", "-f", "-o", str(root / "apktool-output"), str(apk)])
 
     def test_probe_is_a_real_executable_lookup(self):
         with patch("app.shutil.which", return_value=None):
@@ -165,7 +165,7 @@ class WorkerSafetyTests(unittest.TestCase):
                      patch("app._scan_summary", return_value={"finding_count": 0}):
                     result = run_job(request)
                 self.assertEqual(result["tool"], operation.split(".")[-1] if operation != "filesystem.trivy" else "trivy")
-                command = run.call_args.args[0]
+                command = run.call_args.args[1]
                 self.assertEqual(command[:1 + len(expected_prefix)], [binary, *expected_prefix])
                 if operation == "secrets.gitleaks":
                     self.assertIn("--redact=100", command)
@@ -215,7 +215,7 @@ class WorkerSafetyTests(unittest.TestCase):
                 report_path.write_text("[]")
                 return completed
             with patch("app.shutil.which", return_value="/usr/bin/gitleaks"), \
-                 patch("app.subprocess.run", side_effect=fake_run):
+                 patch("app._run_limited", side_effect=fake_run):
                 result = run_security_scan(source, request)
             self.assertNotIn("LEAKED_SECRET_SHOULD_NOT_RETURN", str(result))
             self.assertIn("suppressed", result["stderr"])
