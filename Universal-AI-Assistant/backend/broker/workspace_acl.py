@@ -68,8 +68,11 @@ class WorkspaceACL:
 
     def __init__(self, database: str | Path):
         self.database = str(database)
-        if self.database != ":memory:":
-            Path(self.database).parent.mkdir(parents=True, exist_ok=True)
+        # Each ACL operation opens a fresh SQLite connection; plain :memory:
+        # databases would silently create a different empty database per call.
+        if self.database == ":memory:":
+            raise ValueError("WorkspaceACL requires a file-backed SQLite database")
+        Path(self.database).parent.mkdir(parents=True, exist_ok=True)
         with self._connect() as db:
             db.execute("""
                 CREATE TABLE IF NOT EXISTS workspaces (
@@ -147,7 +150,6 @@ class WorkspaceACL:
         subject_id = _required(subject_id, "member subject")
         if role not in ROLE_LEVEL:
             raise ValueError("unknown workspace role")
-        _assert_live(actor)
         db = self._connect()
         try:
             db.execute("BEGIN IMMEDIATE")
