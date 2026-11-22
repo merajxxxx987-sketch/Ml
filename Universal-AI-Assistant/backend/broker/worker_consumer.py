@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import hashlib
 import hmac
+import json
 import os
 import shutil
 import time
@@ -255,20 +256,26 @@ class DurableWorkerConsumer:
     def _invoke_worker(self, job_id: str, operation: str, input_path: str) -> dict:
         worker_url, worker_token = self._worker_endpoint_for_operation(operation)
         body = {"job_id": job_id, "operation": operation, "input_path": input_path}
-        with httpx.Client(
-            timeout=httpx.Timeout(self.request_timeout, connect=5.0),
-            follow_redirects=False,
-            trust_env=False,
-        ) as client:
-            response = client.post(
-                worker_url + "/v1/jobs",
-                headers={"Authorization": "Bearer " + worker_token, "Accept": "application/json"},
-                json=body,
-            )
-        if len(response.content) > WORKER_RESULT_LIMIT:
-            raise ConsumerError("worker_result_too_large")
-        response.raise_for_status()
-        payload = response.json()
+        try:
+            with httpx.Client(
+                timeout=httpx.Timeout(self.request_timeout, connect=5.0),
+                follow_redirects=False,
+                trust_env=False,
+            ) as client:
+                with client.stream(
+                    "POST", worker_url + "/v1/jobs",
+                    headers={"Authorization": "Bearer " + worker_token, "Accept": "application/json"},
+                    json=body,
+                ) as response:
+                    chunks = bytearray()
+                    for chunk in response.iter_bytes():
+                        if len(chunks) + len(chunk) > WORKER_RESULT_LIMIT:
+                            raise ConsumerError("worker_result_too_large")
+                        chunks.extend(chunk)
+                    response.raise_for_status()
+                    payload = json.loads(chunks)
+        except (httpx.HTTPError, ValueError) as exc:
+            raise ConsumerError("worker_request_failed") from exc
         if not isinstance(payload, dict) or payload.get("status") not in {
             "completed", "failed", "cancelled"
         }:
@@ -282,12 +289,17 @@ class DurableWorkerConsumer:
             follow_redirects=False,
             trust_env=False,
         ) as client:
-            response = client.post(
-                worker_url + "/v1/jobs/" + job_id + "/cancel",
+            with client.stream(
+                "POST", worker_url + "/v1/jobs/" + job_id + "/cancel",
                 headers={"Authorization": "Bearer " + worker_token, "Accept": "application/json"},
-            )
-        response.raise_for_status()
-        payload = response.json()
+            ) as response:
+                chunks = bytearray()
+                for chunk in response.iter_bytes():
+                    if len(chunks) + len(chunk) > 16 * 1024:
+                        raise ConsumerError("worker_cancel_response_too_large")
+                    chunks.extend(chunk)
+                response.raise_for_status()
+                payload = json.loads(chunks)
         if not isinstance(payload, dict) or payload.get("job_id") != job_id \
                 or type(payload.get("cancelled")) is not bool:
             raise ConsumerError("worker_cancel_response_invalid")
