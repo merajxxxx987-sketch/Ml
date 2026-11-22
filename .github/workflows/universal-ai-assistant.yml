@@ -1,5 +1,11 @@
 name: Agent core checks
 on:
+  push:
+    branches:
+      - work/universal-ai-assistant-foundation
+    paths:
+      - "Universal-AI-Assistant/**"
+      - ".github/workflows/universal-ai-assistant.yml"
   pull_request:
     paths:
       - "Universal-AI-Assistant/**"
