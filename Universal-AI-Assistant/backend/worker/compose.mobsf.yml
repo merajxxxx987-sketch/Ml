@@ -30,9 +30,12 @@ services:
       - no-new-privileges:true
     cap_drop:
       - ALL
+    cap_add:
+      - SETUID
+      - SETGID
     read_only: true
     tmpfs:
-      - /var/cache/nginx:size=16m,mode=0755
+      - /var/cache/nginx:size=16m,uid=101,gid=101,mode=0750
       - /var/run:size=4m,mode=0755
     volumes:
       - type: bind
@@ -58,4 +61,5 @@ services:
 
 networks:
   scanner_internal:
+    name: uaa_mobsf_scanner_internal
     internal: true
