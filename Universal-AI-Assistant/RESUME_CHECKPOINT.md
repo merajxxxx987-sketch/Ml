@@ -94,3 +94,13 @@ The user explicitly asked to continue by preparing the app so its AI can use dev
 - GitHub Actions run 44983252503 (Tool worker checks) and 44983278836 (Agent core checks) were queued at the last check; results must be rechecked.
 - No Docker image build has been confirmed locally, no worker host exists, and no mobile-to-gateway connection exists.
 - Next: inspect CI results, fix any failures, then implement authenticated gateway/job broker and per-job disposable sandbox before exposing any tool operation to agents.
+
+
+## Internal job broker foundation — 2026-11-22
+- Added `backend/broker/job_store.py`: SQLite-backed typed job queue primitives, actor/workspace idempotency, immutable input SHA-256 fingerprint, short-lived one-job worker leases, lease expiry/retry limits, bounded result payloads, and actor ownership checks for job lookup/cancellation.
+- The broker exposes no HTTP routes and is not connected to mobile or workers. It is a trusted-backend library only.
+- Added broker tests for idempotency, operation allowlist, worker lease validation, completion, stale lease rejection, expiry/requeue, actor-only cancellation and bounded results.
+- Updated Tool worker CI to run broker tests in a separate Python 3.12 job and trigger when broker files change.
+- Gateway remains disabled: no identity provider, signed session validation, workspace ACL, artifact service, private worker channel, disposable worker launcher or production persistence deployment exists yet.
+- REA (Reverse Engineering Anything) is treated as the reverse-engineering workflow/capability that orchestrates approved typed tools; it is not a standalone executable that can be installed. JADX/APKTool/MobSF remain backend worker tools, not APK-embedded packages.
+- Latest CI for this new broker commit must be checked before claiming tests pass. No merge to main.
