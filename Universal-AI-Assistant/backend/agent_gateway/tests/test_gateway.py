@@ -538,6 +538,70 @@ class AgentGatewayTests(unittest.TestCase):
         self.assertEqual(response.status_code, 503)
         self.assertIn("No configured AI provider", response.json()["detail"])
 
+    def test_gemini_provider_adapter_uses_server_key_and_parses_json_response(self):
+        import asyncio
+        seen = {}
+        original_client = httpx.AsyncClient
+        def handler(request):
+            seen["url"] = str(request.url)
+            seen["headers"] = request.headers
+            seen["body"] = json.loads(request.content)
+            return httpx.Response(200, json={
+                "candidates":[{"content":{"parts":[{"text":'{"type":"final","text":"hello"}'}]},
+                               "finishReason":"STOP"}],
+                "usageMetadata":{"promptTokenCount":12,"candidatesTokenCount":3},
+            })
+        def client_factory(**kwargs):
+            seen["client_options"] = kwargs
+            return original_client(transport=httpx.MockTransport(handler), **kwargs)
+        request = app.AgentRunRequest.model_validate({
+            "taskId":"provider-adapter-gemini",
+            "messages":[{"role":"user","content":"hello"}],
+        })
+        with patch.object(app.httpx, "AsyncClient", side_effect=client_factory):
+            result = asyncio.run(app._call_provider({
+                "id":"gemini", "key":"server-only-secret", "model":"gemini-3.8-flash",
+                "url":"https://generativelanguage.googleapis.com/v1beta",
+            }, "trusted system prompt", request))
+        self.assertEqual(result["text"], '{"type":"final","text":"hello"}')
+        self.assertEqual(result["usage"], {"inputTokens":12,"outputTokens":3})
+        self.assertEqual(seen["headers"]["x-goog-api-key"], "server-only-secret")
+        self.assertNotIn("key=", seen["url"])
+        self.assertEqual(seen["body"]["systemInstruction"]["parts"][0]["text"], "trusted system prompt")
+        self.assertFalse(seen["client_options"]["follow_redirects"])
+        self.assertFalse(seen["client_options"]["trust_env"])
+
+    def test_openai_compatible_provider_adapter_uses_fixed_server_endpoint(self):
+        import asyncio
+        seen = {}
+        original_client = httpx.AsyncClient
+        def handler(request):
+            seen["url"] = str(request.url)
+            seen["headers"] = request.headers
+            seen["body"] = json.loads(request.content)
+            return httpx.Response(200, json={
+                "choices":[{"message":{"content":'{"type":"final","text":"qwen"}'},
+                            "finish_reason":"stop"}],
+                "usage":{"prompt_tokens":8,"completion_tokens":4},
+            })
+        def client_factory(**kwargs):
+            return original_client(transport=httpx.MockTransport(handler), **kwargs)
+        request = app.AgentRunRequest.model_validate({
+            "taskId":"provider-adapter-openai",
+            "messages":[{"role":"assistant","content":"previous"},{"role":"user","content":"hello"}],
+        })
+        with patch.object(app.httpx, "AsyncClient", side_effect=client_factory):
+            result = asyncio.run(app._call_provider({
+                "id":"qwen", "key":"server-qwen-key", "model":"qwen-plus",
+                "url":"https://workspace.ap-southeast-1.maas.aliyuncs.com/compatible-mode/v1",
+            }, "trusted system prompt", request))
+        self.assertEqual(result["text"], '{"type":"final","text":"qwen"}')
+        self.assertEqual(result["usage"], {"inputTokens":8,"outputTokens":4})
+        self.assertEqual(seen["url"], "https://workspace.ap-southeast-1.maas.aliyuncs.com/compatible-mode/v1/chat/completions")
+        self.assertEqual(seen["headers"]["authorization"], "Bearer server-qwen-key")
+        self.assertEqual(seen["body"]["messages"][0], {"role":"system","content":"trusted system prompt"})
+        self.assertEqual(seen["body"]["messages"][1]["role"], "assistant")
+
     def test_server_injects_agent_playbook_and_returns_provider_evidence(self):
         async def fake_call(config, prompt, request):
             self.assertIn("You are Mira", prompt)
