@@ -1,9 +1,9 @@
-"""Durable broker consumer for approved APK jobs.
+"""Durable broker consumer for approved artifact jobs.
 
 Run as a private sidecar with the artifact database/storage and worker workspace
 mounted read/write. The worker API itself must remain on a private network.
-Source archives deliberately fail closed until a trusted source-scanner policy
-and safe extraction path are configured.
+Source archives require a trusted source-scanner policy, safe extraction, and a
+dedicated specialist worker endpoint.
 """
 from __future__ import annotations
 
