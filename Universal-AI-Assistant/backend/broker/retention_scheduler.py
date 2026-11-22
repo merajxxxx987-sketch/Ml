@@ -24,7 +24,11 @@ class RetentionRunSummary:
 
 
 class RetentionScheduler:
-    """Run bounded cleanup batches under a durable DB lease; never expose this to clients."""
+    """Run bounded cleanup batches under a durable SQLite or PostgreSQL lease.
+
+    In managed mode lease operations use ArtifactStore._connect(), selecting
+    PostgreSQL and its transaction-scoped advisory lock.
+    """
 
     def __init__(self, store: ArtifactStore, *, batch_size: int = 100,
                  lease_seconds: int = 900):
@@ -43,6 +47,11 @@ class RetentionScheduler:
                     lease_until TEXT NOT NULL
                 )
             """)
+            db.execute("""
+                INSERT INTO artifact_retention_lock(singleton, owner_token, lease_until)
+                VALUES (1, NULL, ?)
+                ON CONFLICT(singleton) DO NOTHING
+            """, (self._utcnow().isoformat(),))
 
     @staticmethod
     def _utcnow() -> datetime:
