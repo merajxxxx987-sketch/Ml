@@ -283,8 +283,8 @@ def _provider_rate_limit_info(provider: str, response: httpx.Response) -> dict:
                 pass
 
     if retry_seconds is None and retry_at is None:
-        for header in ("x-ratelimit-reset-requests", "x-ratelimit-reset-tokens"):
-            retry_seconds = duration(header(header))
+        for header_name in ("x-ratelimit-reset-requests", "x-ratelimit-reset-tokens"):
+            retry_seconds = duration(header(header_name))
             if retry_seconds is not None:
                 break
 
