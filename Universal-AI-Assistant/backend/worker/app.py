@@ -7,6 +7,8 @@ import hmac
 import os
 import shutil
 import signal
+import stat
+from pathlib import PurePosixPath
 import subprocess
 import tempfile
 import threading
@@ -26,6 +28,9 @@ WORKSPACE_ROOT = Path(os.getenv("WORKSPACE_ROOT", "/workspaces")).resolve()
 WORKER_TOKEN = os.getenv("WORKER_TOKEN", "")
 MAX_APK_BYTES = int(os.getenv("MAX_APK_BYTES", str(512 * 1024 * 1024)))
 MAX_ENTRIES = 100_000
+MAX_APK_UNCOMPRESSED_BYTES = 2 * 1024 * 1024 * 1024
+MAX_APK_ENTRY_BYTES = 512 * 1024 * 1024
+MAX_APK_COMPRESSION_RATIO = 200
 MAX_TOOL_SECONDS = 300
 MAX_TOOL_OUTPUT = 16_000
 MAX_SCAN_FILES = 5_000
@@ -215,7 +220,30 @@ def _validate_apk_container(source: Path) -> None:
             entries = archive.infolist()
             if len(entries) > MAX_ENTRIES:
                 raise HTTPException(status_code=413, detail="APK contains too many ZIP entries")
-            if not any(entry.filename == "AndroidManifest.xml" for entry in entries):
+            total_uncompressed = 0
+            has_manifest = False
+            for entry in entries:
+                name = entry.filename
+                normalized = name.replace("\\\\", "/")
+                if (not name or "\\x00" in name or normalized.startswith("/")
+                        or any(part in ("", ".", "..") for part in normalized.split("/"))
+                        or stat.S_ISLNK((entry.external_attr >> 16) & 0o170000)):
+                    raise HTTPException(status_code=422, detail="APK contains an unsafe ZIP entry path or link")
+                if entry.flag_bits & 0x1:
+                    raise HTTPException(status_code=422, detail="Encrypted APK entries are not supported")
+                if entry.is_dir():
+                    continue
+                if entry.file_size > MAX_APK_ENTRY_BYTES:
+                    raise HTTPException(status_code=413, detail="APK contains an oversized ZIP entry")
+                total_uncompressed += entry.file_size
+                if total_uncompressed > MAX_APK_UNCOMPRESSED_BYTES:
+                    raise HTTPException(status_code=413, detail="APK expands beyond the allowed uncompressed size")
+                ratio = entry.file_size / max(entry.compress_size, 1)
+                if ratio > MAX_APK_COMPRESSION_RATIO:
+                    raise HTTPException(status_code=413, detail="APK contains a suspicious compression ratio")
+                if name == "AndroidManifest.xml":
+                    has_manifest = True
+            if not has_manifest:
                 raise HTTPException(status_code=422, detail="APK is missing AndroidManifest.xml")
     except zipfile.BadZipFile:
         raise HTTPException(status_code=422, detail="Input is not a valid APK/ZIP archive")
