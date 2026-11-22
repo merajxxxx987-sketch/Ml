@@ -19,7 +19,6 @@ WORKSPACE_ROOT = Path(os.getenv("WORKSPACE_ROOT", "/workspaces")).resolve()
 WORKER_TOKEN = os.getenv("WORKER_TOKEN", "")
 MAX_APK_BYTES = int(os.getenv("MAX_APK_BYTES", str(512 * 1024 * 1024)))
 MAX_ENTRIES = 100_000
-MAX_OUTPUT = 32_000
 
 
 class JobRequest(BaseModel):
@@ -37,17 +36,29 @@ def require_worker_token(authorization: str | None = Header(default=None)) -> No
 
 
 def resolve_job_input(job_id: uuid.UUID, raw_path: str) -> Path:
-    job_root = (WORKSPACE_ROOT / str(job_id)).resolve()
+    job_root_unresolved = WORKSPACE_ROOT / str(job_id)
+    if job_root_unresolved.is_symlink():
+        raise HTTPException(status_code=400, detail="Job workspace cannot be a symlink")
+    job_root = job_root_unresolved.resolve()
     try:
         job_root.relative_to(WORKSPACE_ROOT)
     except ValueError:
         raise HTTPException(status_code=400, detail="Invalid job workspace")
-    candidate = (job_root / raw_path).resolve()
+    relative = Path(raw_path)
+    if relative.is_absolute() or any(part in ("", ".", "..") for part in relative.parts):
+        raise HTTPException(status_code=400, detail="Invalid relative input path")
+    candidate_unresolved = job_root.joinpath(*relative.parts)
+    cursor = job_root
+    for part in relative.parts:
+        cursor = cursor / part
+        if cursor.is_symlink():
+            raise HTTPException(status_code=400, detail="Symlinks are not allowed in job inputs")
+    candidate = candidate_unresolved.resolve()
     try:
         candidate.relative_to(job_root)
     except ValueError:
         raise HTTPException(status_code=400, detail="Input path escapes job workspace")
-    if not candidate.is_file() or candidate.is_symlink():
+    if not candidate.is_file():
         raise HTTPException(status_code=404, detail="Input artifact not found")
     return candidate
 
@@ -98,6 +109,10 @@ def run_job(request: JobRequest) -> dict:
                 raise HTTPException(status_code=413, detail="APK contains too many ZIP entries")
             names = [entry.filename for entry in entries[:500]]
             manifest = next((entry for entry in entries if entry.filename == "AndroidManifest.xml"), None)
+            digest = hashlib.sha256()
+            with source.open("rb") as stream:
+                for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+                    digest.update(chunk)
             return {
                 "job_id": str(request.job_id),
                 "operation": request.operation,
@@ -105,7 +120,7 @@ def run_job(request: JobRequest) -> dict:
                 "artifact": {
                     "name": source.name,
                     "size_bytes": source.stat().st_size,
-                    "sha256": hashlib.sha256(source.read_bytes()).hexdigest(),
+                    "sha256": digest.hexdigest(),
                 },
                 "apk": {
                     "entry_count": len(entries),
