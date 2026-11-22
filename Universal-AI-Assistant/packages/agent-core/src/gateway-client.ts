@@ -564,6 +564,7 @@ export interface AgentGatewayMessage {
 
 export interface AgentGatewayRunRequest {
   taskId: string;
+  artifactId?: string;
   messages: readonly AgentGatewayMessage[];
   maxOutputTokens?: number;
   temperature?: number;
@@ -666,6 +667,7 @@ export function runRemoteAgent(
       signal,
       body: JSON.stringify({
         taskId: request.taskId,
+        ...(request.artifactId ? {artifactId:request.artifactId} : {}),
         messages: request.messages,
         maxOutputTokens: request.maxOutputTokens ?? 1024,
         temperature: request.temperature ?? 0.4
