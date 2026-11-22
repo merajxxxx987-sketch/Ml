@@ -56,6 +56,22 @@ export async function unlockOwner(baseUrl: string, command: string): Promise<Own
 }
 
 
+export interface WorkerToolAvailability {
+  toolId: string;
+  availability: "available" | "missing";
+  version: string | null;
+  checkedAt: string | null;
+}
+export interface WorkerToolProbe {
+  configured: boolean;
+  tools: Record<string, WorkerToolAvailability>;
+  checkedAt: string | null;
+  source: "authenticated-private-worker-probe";
+}
+export function fetchWorkerToolProbe(session: AgentGatewaySession): Promise<WorkerToolProbe> {
+  return requestJson<WorkerToolProbe>(session, "/v1/tools/probe", {method:"GET"});
+}
+
 export interface GitHubBridgeStatus {
   configured: boolean;
   repository: string;
