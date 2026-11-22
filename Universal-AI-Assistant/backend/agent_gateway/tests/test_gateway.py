@@ -308,7 +308,7 @@ class AgentGatewayTests(unittest.TestCase):
         claims = {
             "iss": "uaa-session-issuer", "aud": "uaa-agent-gateway",
             "sub": "owner", "workspace_id": "personal",
-            "role": "owner", "jti": "session-789", "iat": now, "exp": now + 900,
+            "role": "owner", "jti": "session-test-id-789-0001", "iat": now, "exp": now + 900,
         }
         claims.update(overrides)
         encode = lambda value: base64.urlsafe_b64encode(
