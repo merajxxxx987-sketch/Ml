@@ -245,6 +245,17 @@ class AgentGatewayTests(unittest.TestCase):
         self.assertTrue(reset["resetKnown"])
         self.assertEqual(reset["provider"], "groq")
 
+        google = app._provider_rate_limit_info(
+            "gemini",
+            Response({}, {"error": {"details": [{"retryDelay": "2.5s"}]}})
+        )
+        self.assertTrue(google["resetKnown"])
+        self.assertGreaterEqual(google["retryAfterSeconds"], 2)
+
+        groq = app._provider_rate_limit_info("groq", Response({"x-ratelimit-reset-requests": "3s"}))
+        self.assertTrue(groq["resetKnown"])
+        self.assertGreaterEqual(groq["retryAfterSeconds"], 2)
+
         unknown = app._provider_rate_limit_info("qwen", Response({}))
         self.assertFalse(unknown["resetKnown"])
         self.assertIsNone(unknown["retryAt"])
