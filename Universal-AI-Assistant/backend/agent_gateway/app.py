@@ -93,6 +93,17 @@ class AgentRunRequest(BaseModel):
 
 
 
+class ArtifactJobRequest(BaseModel):
+    model_config = ConfigDict(populate_by_name=True, extra="forbid")
+    operation: Literal["apk.inspect", "apk.decompile", "apk.decode_resources",
+                       "source.semgrep", "secrets.gitleaks", "filesystem.trivy"]
+    idempotency_key: str = Field(
+        alias="idempotencyKey", min_length=1, max_length=128,
+        pattern=r"^[A-Za-z0-9_.:-]{1,128}$"
+    )
+
+
+
 
 class GitHubFileWriteRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
