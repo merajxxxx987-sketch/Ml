@@ -6,11 +6,32 @@ import tempfile
 import unittest
 import uuid
 from pathlib import Path
+from unittest.mock import patch
 
-from migrate_sqlite_to_managed import GENESIS, _canonical, _verify_local_object, _verify_source_audit
+from migrate_sqlite_to_managed import GENESIS, _canonical, _verify_local_object, _verify_source_audit, migrate
 
 
 class MigrationUtilityTests(unittest.TestCase):
+    def test_dry_run_needs_no_managed_credentials_and_preserves_source(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            source_db = root / "legacy.sqlite3"
+            connection = sqlite3.connect(source_db)
+            connection.execute("CREATE TABLE marker (value TEXT)")
+            connection.execute("INSERT INTO marker VALUES('untouched')")
+            connection.commit()
+            connection.close()
+            objects = root / "objects"
+            objects.mkdir(mode=0o700)
+            with patch.dict(os.environ, {}, clear=False):
+                os.environ.pop("UAA_DATABASE_URL", None)
+                result = migrate(source_db, objects, "dry-run-test", False)
+            self.assertEqual(result["mode"], "dry-run")
+            self.assertTrue(result["source_preserved"])
+            check = sqlite3.connect(source_db)
+            self.assertEqual(check.execute("SELECT value FROM marker").fetchone()[0], "untouched")
+            check.close()
+
     def test_source_audit_chain_is_verified(self):
         connection = sqlite3.connect(":memory:")
         connection.row_factory = sqlite3.Row
