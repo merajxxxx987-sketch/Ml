@@ -70,6 +70,14 @@ class ArtifactStoreTests(unittest.TestCase):
         with self.assertRaises(ArtifactAccessDenied):
             self.store.open_for_worker(artifact_id=item.artifact_id, actor_id="owner", workspace_id="ws")
 
+    def test_malformed_scanner_callback_is_rejected_without_crashing(self):
+        item, _ = self.ingest()
+        with self.assertRaises(ValueError):
+            self.store.finish_scan(artifact_id=item.artifact_id, scan_job_id="job",
+                                   token=None, scanned_sha256=item.sha256, result="approved")
+        with self.assertRaises(ValueError):
+            self.store.finish_scan(artifact_id=item.artifact_id, scan_job_id="job",
+                                   token="x" * 20, scanned_sha256=item.sha256, result=[])
     def test_wrong_job_token_or_digest_cannot_approve(self):
         item, payload = self.ingest()
         lease = self.store.begin_scan(artifact_id=item.artifact_id, scan_job_id="trusted-scan")
