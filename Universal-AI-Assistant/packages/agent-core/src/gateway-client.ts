@@ -1,5 +1,6 @@
 import type { AgentId } from "./team.ts";
 import type { ProviderId } from "./provider-contract.ts";
+import * as Passkeys from "react-native-passkeys";
 
 export interface AgentGatewaySession {
   /** Private HTTPS gateway URL supplied by trusted app configuration. */
@@ -115,6 +116,75 @@ export interface ProviderRateLimitsResponse {
 }
 export function fetchProviderRateLimits(session: AgentGatewaySession): Promise<ProviderRateLimitsResponse> {
   return requestJson<ProviderRateLimitsResponse>(session, "/v1/providers/limits", { method: "GET" });
+}
+
+export interface OwnerPasskeyStatus {
+  configured: boolean;
+  registeredPasskeys: number;
+  maximumPasskeys: number;
+  passwordless: boolean;
+}
+interface PasskeyOptionsResponse {
+  challengeId: string;
+  options: Record<string, unknown>;
+}
+function publicGatewayEndpoint(baseUrl: string, path: string): string {
+  if (typeof baseUrl !== "string" || baseUrl.length > 500) throw new Error("The agent gateway URL is invalid.");
+  let parsed: URL;
+  try { parsed = new URL(baseUrl); } catch { throw new Error("The agent gateway URL is invalid."); }
+  const local = parsed.hostname === "localhost" || parsed.hostname === "127.0.0.1";
+  if (parsed.protocol !== "https:" && !(local && parsed.protocol === "http:")) {
+    throw new Error("Passkey login requires the private HTTPS gateway.");
+  }
+  if (parsed.username || parsed.password || parsed.search || parsed.hash) throw new Error("The agent gateway URL contains unsupported components.");
+  return baseUrl.replace(/\\/+$/, "") + path;
+}
+async function publicPasskeyRequest<T>(baseUrl: string, path: string, body?: unknown): Promise<T> {
+  const response = await fetch(publicGatewayEndpoint(baseUrl, path), {
+    method: "POST",
+    headers: { Accept: "application/json", "Content-Type": "application/json" },
+    ...(body === undefined ? {} : { body: JSON.stringify(body) })
+  });
+  const raw = await response.text();
+  let payload: unknown = {};
+  try { payload = raw ? JSON.parse(raw) : {}; } catch { /* sanitized below */ }
+  if (!response.ok) {
+    const detail = payload && typeof payload === "object" && "detail" in payload &&
+      typeof (payload as {detail?:unknown}).detail === "string"
+      ? (payload as {detail:string}).detail : "Passkey request failed.";
+    throw new Error(detail);
+  }
+  return payload as T;
+}
+export async function fetchOwnerPasskeyStatus(session: AgentGatewaySession): Promise<OwnerPasskeyStatus> {
+  return requestJson<OwnerPasskeyStatus>(session, "/v1/admin/passkeys/status", { method: "GET" });
+}
+export async function registerOwnerPasskey(session: AgentGatewaySession): Promise<OwnerPasskeyStatus> {
+  if (!Passkeys.isSupported()) throw new Error("This device does not currently support the native passkey service.");
+  const start = await requestJson<PasskeyOptionsResponse>(session, "/v1/admin/passkeys/registration/options", { method: "POST", body: "{}" });
+  const credential = await Passkeys.create(start.options as Parameters<typeof Passkeys.create>[0]);
+  if (!credential) throw new Error("Passkey creation was cancelled.");
+  const serializable = JSON.parse(JSON.stringify(credential)) as Record<string, unknown>;
+  const result = await requestJson<OwnerPasskeyStatus>(session, "/v1/admin/passkeys/registration/verify", {
+    method: "POST", body: JSON.stringify({ challengeId: start.challengeId, credential: serializable })
+  });
+  return result;
+}
+export async function authenticateOwnerWithPasskey(baseUrl: string): Promise<OwnerUnlockResult> {
+  if (!Passkeys.isSupported()) throw new Error("This device does not currently support the native passkey service.");
+  const start = await publicPasskeyRequest<PasskeyOptionsResponse>(baseUrl, "/v1/admin/passkeys/authentication/options");
+  const credential = await Passkeys.get(start.options as Parameters<typeof Passkeys.get>[0]);
+  if (!credential) throw new Error("Passkey authentication was cancelled.");
+  const serializable = JSON.parse(JSON.stringify(credential)) as Record<string, unknown>;
+  const result = await publicPasskeyRequest<OwnerUnlockResult>(baseUrl, "/v1/admin/passkeys/authentication/verify", {
+    challengeId: start.challengeId, credential: serializable
+  });
+  if (typeof result.accessToken !== "string" || result.accessToken.length < 32 ||
+      result.tokenType !== "Bearer" || result.role !== "owner" ||
+      typeof result.expiresIn !== "number" || result.expiresIn < 300 || result.expiresIn > 3600) {
+    throw new Error("Passkey gateway returned an invalid owner session.");
+  }
+  return result;
 }
 
 export interface AgentGatewayMessage {
