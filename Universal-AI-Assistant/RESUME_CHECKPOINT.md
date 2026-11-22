@@ -332,3 +332,10 @@ This section is the authoritative handoff point. If the user opens a new chat/ta
 - New ACL commits: `eaa588cf769b88893aa03b1d1e541d14317b02c3` (implementation), `75bd5dc7f26c468abe3e732d69ad66417c8f8419` (tests), `4a11431fa27069409f0745de58c1a20feea3fd19` (README). Recheck the newest broker CI run after the checkpoint update.
 - Draft PR #1 remains open; main unchanged; no deployment or release publication.
 - Next: verify ACL CI; implement a concrete server-side signed-session verifier using a supported OIDC/JWKS provider and issuer/audience configuration; then add authenticated gateway routes only after identity/ACL integration tests. In parallel, implement MobSF scanner backend behind the scanner protocol and add resource-limited disposable worker execution. Keep all service credentials server-side.
+
+
+## ACL hardening follow-up — 2026-11-22
+- Additional review found an indirect privilege-demotion path: an admin could attempt to demote another admin by calling the grant/upsert method, and an owner could demote another owner through the same path even though direct revocation was blocked.
+- Fixed `WorkspaceACL.grant_member`: only an owner can change an existing admin's role; an owner record cannot be demoted through member grants. Added regression tests for both paths.
+- Latest ACL source/test commits: `7065aaa1b3296f18e363009940a00e21ad46ec5d` and `cd9f4ebf95dd7ef2c5566aae8ec12e29661fd507`.
+- The newest broker workflow must run against the final branch head before ACL code is considered verified. The APK artifact and tool-worker CI results recorded above are independently verified and unchanged.
