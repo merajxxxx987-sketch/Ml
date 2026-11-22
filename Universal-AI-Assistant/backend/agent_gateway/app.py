@@ -13,6 +13,8 @@ from fastapi import Depends, FastAPI, Header, HTTPException
 from pydantic import BaseModel, ConfigDict, Field
 
 PLAYBOOK_FILE = Path(__file__).resolve().parents[2] / "packages" / "agent-core" / "agent-playbooks.json"
+if not PLAYBOOK_FILE.is_file():
+    PLAYBOOK_FILE = Path(__file__).resolve().with_name("agent-playbooks.json")
 PLAYBOOKS = json.loads(PLAYBOOK_FILE.read_text(encoding="utf-8"))
 PLAYBOOK_BY_ID = {item["agentId"]: item for item in PLAYBOOKS}
 PROVIDER_IDS = ("gemini", "qwen", "groq", "openrouter")
