@@ -194,7 +194,8 @@ class WorkerSafetyTests(unittest.TestCase):
 
     def test_security_scan_operations_use_fixed_commands_and_redact_secrets(self):
         operations = [
-            ("source.semgrep", "/usr/bin/semgrep", ["scan", "--json", "--metrics=off", "--quiet"]),
+            ("source.semgrep", "/usr/bin/semgrep", ["scan", "--json", "--metrics=off", "--quiet",
+                "--config", "/opt/uaa-rules/semgrep.yml", "--no-git-ignore"]),
             ("secrets.gitleaks", "/usr/bin/gitleaks", ["detect", "--no-banner", "--no-color", "--redact=100", "--report-format", "json"]),
             ("filesystem.trivy", "/usr/bin/trivy", ["fs", "--quiet", "--offline-scan", "--format", "json", "--scanners", "vuln,misconfig,secret,license"]),
         ]
