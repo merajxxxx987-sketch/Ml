@@ -17,6 +17,10 @@ def principal(subject, *, expires=None):
 
 
 class WorkspaceACLTests(unittest.TestCase):
+    def test_in_memory_database_is_rejected_instead_of_silently_losing_state(self):
+        with self.assertRaisesRegex(ValueError, "file-backed"):
+            WorkspaceACL(":memory:")
+
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
         self.acl = WorkspaceACL(Path(self.temp.name) / "acl.sqlite3")
