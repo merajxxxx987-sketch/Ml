@@ -114,3 +114,6 @@ The user explicitly asked to continue by preparing the app so its AI can use dev
 - This is a trusted-backend library only: no public upload/download routes, login, workspace ACL, scanner callback, artifact retention/deletion job, encryption-at-rest configuration or production volume exists yet.
 - An artifact file was briefly committed to the default branch by mistake, then immediately deleted in a follow-up commit. The default branch's file tree is restored (no artifact-store source remains there); all intended implementation is on `work/universal-ai-assistant-foundation`. Do not merge the feature branch.
 - Latest CI for the new commits must be checked; no test success is claimed until Actions reports completion.
+
+- Architecture document updated with the quarantine-first artifact flow and remaining production requirements.
+- Artifact-store CI run: https://github.com/merajxxxx987-sketch/Ml/actions/runs/44984168976. At last check both `broker-tests` and `worker-tests` were queued; no green result confirmed.
