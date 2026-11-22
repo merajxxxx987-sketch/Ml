@@ -94,3 +94,10 @@ The trusted backend composition factory is `mobsf_config.py`:
 - Call `build_artifact_scanner(store, verdict_policy=...)` only from trusted backend startup code. The policy must be reviewed and explicitly supplied by the operator. Missing settings, non-HTTPS endpoints, wildcard hosts or invalid limits fail closed.
 - The MobSF API scan request includes the returned scan hash, APK scan type, sanitized file name and `re_scan=0`; the JSON report is fetched only after the scan request succeeds.
 - CI run `44992874796` broker-tests passed **86/86 tests** on the PR merge ref, including all MobSF client/config/backend regression tests. This is fake-transport and local-store integration coverage, not a live MobSF service scan.
+
+
+## Gateway-triggered APK scan endpoint
+- The owner-only gateway route `POST /v1/admin/artifacts/{artifact_id}/scan` runs the existing `ArtifactScannerAdapter` against the configured internal MobSF TLS endpoint.
+- The gateway requires `MOBSF_VERDICT_POLICY=trusted_python_module:function_name`. The referenced module must be installed in the gateway Python environment and callable with the MobSF JSON report, returning exactly `approved` or `rejected`. This is operator-owned policy code, not a client-provided expression. No default policy is supplied and the gateway never maps a MobSF score to approval automatically.
+- Missing policy, MobSF credentials, HTTPS endpoint, host allowlist or engine version fails closed. A failed scan aborts its one-use scan lease and leaves the artifact quarantined; only a matching digest + valid scanner identity + explicit policy verdict can change artifact status.
+- The endpoint currently scans APKs only. Source archive security analysis and automated queue dispatch still require a separate trusted orchestration path. No live MobSF service is provisioned by this repository.
