@@ -64,3 +64,14 @@
 - Updated gateway requirements, .env.example and hosting decision record. Added routing/adapter regression tests for the three stores.
 - IMPORTANT remaining persistence work: worker broker/job metadata, audit events, artifact metadata/quarantine and object storage are not yet migrated. No live Neon project or database URL exists, and no production data has been moved. This is code support only, not a live database deployment.
 - Next verification: fresh Agent Core CI and Tool Worker CI; then migrate broker/audit/artifact metadata and implement private object storage before deployment.
+
+
+## Structured autonomous tool-loop foundation — 2026-11-22
+- Verified Agent Core run 45028952217: unit tests, gateway tests, mobile typecheck, JS export, Expo native project generation, Gradle debug APK build and artifact upload all succeeded. The APK is a CI artifact only and has not been installed on Redmi 13C. Do not publish the APK link until all requested product work and tests are complete.
+- Implemented strict JSON tool-call/final-response envelopes in `backend/agent_gateway/agent_tool_loop.py`, including exact field checks, safe relative paths, bounded tool result metadata and a hard maximum of three tool calls per run.
+- Connected the model response loop in `app.py` to the server-side typed dispatcher. The server creates job UUIDs; the model cannot supply shell commands or worker credentials; canonical playbook capabilities remain authoritative.
+- Added unit tests for protocol parsing, traversal rejection, tool-result round-trip and tool-call budget; added gateway integration test verifying an Atlas APK-inspection request reaches only the mocked allowlisted dispatcher.
+- CI run 45030140784 caught three outdated test expectations/fixtures that still used plain-text provider mock outputs and the former disabled-tool prompt. Updated them to the new JSON envelope and added a focused integration test.
+- Current head 3df9601363d22b1c85663595b28a80078b44c297. Agent Core CI 45030318233 and Tool Worker CI 45030318148 were pending when this log was written; verify both before marking green.
+- This is an automated tool-loop foundation, not yet a live autonomous worker. No provider API key, worker host/token, artifact staging/upload endpoint or production deployment is configured. Real job execution is blocked until those components are safely deployed and tested.
+- No live hosting/database/object bucket, sandbox CPU/RAM/disk/network enforcement, persistent task/tool audit, retry/cancel lifecycle, Scout/YouTube live search, Remote Agent end-to-end or physical Redmi 13C validation is complete.
