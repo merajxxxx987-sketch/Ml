@@ -36,3 +36,9 @@ uvicorn app:app --host 127.0.0.1 --port 8080
 ```
 
 The service is not deployed or exposed publicly by this repository change. Live calls require real server-side keys and a private host.
+
+
+## Single-owner private unlock (no user accounts)
+This app is a private, single-owner tool. It does not provide public registration or multi-user login. The mobile app must never contain the unlock phrase or its hash. The owner types the command in the Admin screen; the client sends it once over HTTPS to `POST /v1/admin/unlock`. The gateway verifies it against `UAA_ADMIN_UNLOCK_HASH`, an Argon2id hash held only in the private deployment secret store, and returns a short-lived (maximum one hour) owner session token. The phrase is not written to app storage, chat history, logs or the repository. The app should keep the session token in memory only and require a fresh unlock after app restart. Protected routes accept only the fixed owner identity (`sub=owner`, `workspace_id=personal`, `role=owner`); no account creation, user directory or workspace switching exists.
+
+Set `UAA_ADMIN_UNLOCK_HASH` out of band using an Argon2id hash generated on a trusted operator machine. Never commit the plaintext phrase or the generated hash. Configure `UAA_SESSION_SIGNING_SECRET` independently with at least 32 random bytes. The endpoint has a per-process five-attempt/15-minute throttle; a hosted deployment must additionally enforce rate limiting at its trusted edge because multiple app processes do not share the in-memory counter. Only deploy behind HTTPS. The literal owner phrase is intentionally not documented here.
