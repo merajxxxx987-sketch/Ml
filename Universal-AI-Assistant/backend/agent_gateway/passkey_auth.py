@@ -3,6 +3,7 @@ from __future__ import annotations
 import base64
 import json
 import os
+import re
 import secrets
 import sqlite3
 import time
@@ -33,15 +34,18 @@ def _config() -> tuple[str, str, str]:
     rp_name = os.getenv("UAA_PASSKEY_RP_NAME", "Universal AI Assistant").strip()
     android_origin = origin.startswith("android:apk-key-hash:")
     if android_origin:
-        valid_origin = bool(__import__("re").fullmatch(r"android:apk-key-hash:[A-Za-z0-9_-]{43}", origin))
+        valid_origin = bool(re.fullmatch(r"android:apk-key-hash:[A-Za-z0-9_-]{43}", origin))
     else:
-        parsed = urlparse(origin)
-        valid_origin = (
-            parsed.scheme == "https" and parsed.hostname is not None
-            and (parsed.hostname == rp_id or parsed.hostname.endswith("." + rp_id))
-            and parsed.port in (None, 443) and not parsed.username
-            and not parsed.password and not parsed.path and not parsed.query and not parsed.fragment
-        )
+        try:
+            parsed = urlparse(origin)
+            valid_origin = (
+                parsed.scheme == "https" and parsed.hostname is not None
+                and (parsed.hostname == rp_id or parsed.hostname.endswith("." + rp_id))
+                and parsed.port in (None, 443) and not parsed.username
+                and not parsed.password and not parsed.path and not parsed.query and not parsed.fragment
+            )
+        except ValueError:
+            valid_origin = False
     if (not rp_id or any(ch in rp_id for ch in "/:@ ") or len(rp_id) > 253 or
             not valid_origin or len(origin) > 500 or not rp_name or len(rp_name) > 64):
         raise HTTPException(status_code=503, detail="Passkey login is not configured for the private gateway domain and app signing identity yet.")
