@@ -337,16 +337,16 @@ class ArtifactStore:
             """, (artifact_id, actor_id, workspace_id)).fetchone()
             if row is None:
                 raise ArtifactNotFound("artifact not found")
-            if row["status"] == "deleted":
-                return False
-            db.execute("UPDATE artifacts SET status='deleted' WHERE artifact_id=?",
-                       (artifact_id,))
-            db.execute("DELETE FROM artifact_scans WHERE artifact_id=?", (artifact_id,))
+            was_active = row["status"] != "deleted"
+            if was_active:
+                db.execute("UPDATE artifacts SET status='deleted' WHERE artifact_id=?",
+                           (artifact_id,))
+                db.execute("DELETE FROM artifact_scans WHERE artifact_id=?", (artifact_id,))
         path = self.root / row["storage_key"]
         if path.parent != self.root or path.is_symlink():
             raise ArtifactError("artifact storage path is invalid")
         path.unlink(missing_ok=True)
-        return True
+        return was_active
 
     def purge_expired(self, *, now: datetime | None = None,
                       limit: int = 100) -> list[str]:
@@ -357,7 +357,7 @@ class ArtifactStore:
         with self._connect() as db:
             rows = db.execute("""
                 SELECT artifact_id, storage_key FROM artifacts
-                WHERE status != 'deleted' AND expires_at != '' AND expires_at <= ?
+                WHERE status = 'deleted' OR (expires_at != '' AND expires_at <= ?)
                 ORDER BY expires_at, artifact_id LIMIT ?
             """, (cutoff, limit)).fetchall()
             for row in rows:
