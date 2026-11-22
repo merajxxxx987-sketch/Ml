@@ -196,7 +196,8 @@ class WorkerSafetyTests(unittest.TestCase):
             completed = subprocess.CompletedProcess(args=[], returncode=0, stdout="", stderr="")
             def fake_run(command, **kwargs):
                 kwargs["stderr"].write(b"LEAKED_SECRET_SHOULD_NOT_RETURN")
-                kwargs["stdout"].write(b"[]")
+                report_path = Path(command[command.index("--report-path") + 1])
+                report_path.write_text("[]")
                 return completed
             with patch("app.shutil.which", return_value="/usr/bin/gitleaks"), \
                  patch("app.subprocess.run", side_effect=fake_run):
