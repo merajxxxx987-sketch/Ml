@@ -115,6 +115,9 @@ class WorkerSafetyTests(unittest.TestCase):
         with patch("app.shutil.which", return_value=None):
             result = probe_tools()
         self.assertEqual(result["tools"]["jadx"]["availability"], "missing")
+        self.assertEqual(result["tools"]["jadx"]["toolId"], "jadx")
+        self.assertIsInstance(result["tools"]["jadx"]["checkedAt"], str)
+        self.assertIsInstance(result["checkedAt"], str)
 
 
 if __name__ == "__main__":
