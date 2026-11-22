@@ -912,14 +912,12 @@ async def provider_rate_limits() -> dict:
 
 
 @app.post("/v1/tools/dispatch", dependencies=[Depends(require_owner_session)])
-async def dispatch_agent_tool(payload: ToolDispatchRequest) -> dict:
-    """Dispatch one typed, playbook-authorized worker operation; never accepts shell commands."""
-    try:
-        return await tool_dispatcher.dispatch(
-            PLAYBOOK_BY_ID, payload.agent_id, payload.operation, payload.job_id, payload.input_path
-        )
-    except tool_dispatcher.ToolDispatchError as error:
-        raise HTTPException(status_code=error.status_code, detail=error.public_message) from error
+async def dispatch_agent_tool(_payload: ToolDispatchRequest) -> dict:
+    """Retired direct worker path; approved artifacts must use the durable broker."""
+    raise HTTPException(
+        status_code=410,
+        detail="Direct worker dispatch is disabled. Attach a scanner-approved artifact to an agent task or create a broker artifact job.",
+    )
 
 
 @app.post("/v1/admin/tools/jobs/{job_id}/cancel", dependencies=[Depends(require_owner_session)])
