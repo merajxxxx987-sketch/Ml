@@ -86,12 +86,16 @@ class WorkerConsumerTests(unittest.TestCase):
             with self.subTest(url=url), self.assertRaises(ConsumerError):
                 _validate_worker_endpoint(url, "x" * 32)
 
-    def test_workspace_rejects_symlink_root(self):
+    def test_workspace_rejects_symlink_root_and_parent(self):
         with tempfile.TemporaryDirectory() as temp:
-            root = Path(temp) / "linked"
-            root.symlink_to(Path(temp), target_is_directory=True)
+            base = Path(temp)
+            root = base / "linked"
+            root.symlink_to(base, target_is_directory=True)
             with self.assertRaises(ConsumerError):
                 _prepare_workspace(root, "d2d4d55e-3a84-4f83-9ac2-6a2b7d15f2a1")
+            nested = root / "workspaces"
+            with self.assertRaises(ConsumerError):
+                _prepare_workspace(nested, "d2d4d55e-3a84-4f83-9ac2-6a2b7d15f2a1")
 
     def test_consumer_stages_verified_apk_and_completes_job(self):
         data = b"approved-apk-bytes"
