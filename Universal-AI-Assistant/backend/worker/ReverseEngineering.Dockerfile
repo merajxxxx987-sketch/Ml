@@ -28,7 +28,8 @@ RUN set -eux; \
     printf '#!/bin/sh\nexec java -jar /opt/tools/apktool.jar "$@"\n' > /usr/local/bin/apktool; \
     chmod 0755 /usr/local/bin/apktool; \
     chmod 0755 /opt/tools/jadx/bin/jadx; \
-    ln -s /opt/tools/jadx/bin/jadx /usr/local/bin/jadx
+    printf '#!/bin/sh\nexec /opt/tools/jadx/bin/jadx "$@"\n' > /usr/local/bin/jadx; \
+    chmod 0755 /usr/local/bin/jadx
 
 WORKDIR /opt/worker
 COPY requirements.txt .
