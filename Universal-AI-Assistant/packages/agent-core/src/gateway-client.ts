@@ -8,6 +8,53 @@ export interface AgentGatewaySession {
   accessToken: string;
 }
 
+
+export interface OwnerUnlockResult {
+  accessToken: string;
+  tokenType: "Bearer";
+  expiresIn: number;
+  role: "owner";
+}
+
+/** Sends the one-time owner command to the private gateway; never stores it. */
+export async function unlockOwner(baseUrl: string, command: string): Promise<OwnerUnlockResult> {
+  if (typeof baseUrl !== "string" || baseUrl.length > 500 ||
+      typeof command !== "string" || !command.trim() || command.length > 256) {
+    throw new Error("Owner unlock input is invalid.");
+  }
+  let parsed: URL;
+  try { parsed = new URL(baseUrl); }
+  catch { throw new Error("The agent gateway URL is invalid."); }
+  const local = parsed.hostname === "localhost" || parsed.hostname === "127.0.0.1";
+  if (parsed.protocol !== "https:" && !(local && parsed.protocol === "http:")) {
+    throw new Error("The agent gateway must use HTTPS outside local development.");
+  }
+  if (parsed.username || parsed.password || parsed.search || parsed.hash) {
+    throw new Error("The agent gateway URL contains unsupported components.");
+  }
+  const response = await fetch(baseUrl.replace(/\\/+$/, "") + "/v1/admin/unlock", {
+    method: "POST",
+    headers: { Accept: "application/json", "Content-Type": "application/json" },
+    body: JSON.stringify({ command })
+  });
+  const raw = await response.text();
+  let payload: unknown = {};
+  try { payload = raw ? JSON.parse(raw) : {}; } catch { /* sanitized below */ }
+  if (!response.ok) {
+    const detail = payload && typeof payload === "object" && "detail" in payload &&
+      typeof (payload as {detail?:unknown}).detail === "string"
+      ? (payload as {detail:string}).detail : "Owner unlock failed.";
+    throw new Error(detail);
+  }
+  const result = payload as Partial<OwnerUnlockResult>;
+  if (typeof result.accessToken !== "string" || result.accessToken.length < 32 ||
+      result.tokenType !== "Bearer" || result.role !== "owner" ||
+      typeof result.expiresIn !== "number" || result.expiresIn < 300 || result.expiresIn > 3600) {
+    throw new Error("Owner gateway returned an invalid session.");
+  }
+  return result as OwnerUnlockResult;
+}
+
 export interface AgentGatewayMessage {
   role: "user" | "assistant";
   content: string;
