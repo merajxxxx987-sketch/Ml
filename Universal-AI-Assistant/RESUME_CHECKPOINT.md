@@ -117,3 +117,13 @@ The user explicitly asked to continue by preparing the app so its AI can use dev
 
 - Architecture document updated with the quarantine-first artifact flow and remaining production requirements.
 - Artifact-store CI run: https://github.com/merajxxxx987-sketch/Ml/actions/runs/44984168976. At last check both `broker-tests` and `worker-tests` were queued; no green result confirmed.
+
+
+## Coordinated two-track continuation — 2026-11-22
+- User clarified that work must continue in two parallel tracks: (A) Universal AI Assistant/app and agent features; (B) developer/reverse-engineering tools and worker infrastructure. These tracks must be coordinated through one shared typed integration boundary rather than treated as separate unrelated projects.
+- Added `packages/agent-core/src/tool-execution.ts`: typed broker operation capability map for Atlas/Pixel/Forge/Sentinel/Skeptic, request validation for operation allowlist, agent capability, artifact SHA-256, workspace identity and risk/approval consistency. This is a client-side planning guard only; it does not execute tools or replace server-side authentication/authorization.
+- Added `packages/agent-core/tests/tool-execution.test.mjs` covering allowlisted operations, read-only dispatch, digest validation, agent capability and risk escalation.
+- Updated `docs/TOOL_EXECUTION_ARCHITECTURE.md` with Track A app roadmap, Track B tool roadmap, shared integration boundary and delivery gates.
+- Existing Android SDK image failure remains unresolved at root-cause level: GitHub Actions run 44984168976 confirms worker tests, base image and reverse-engineering image succeeded, while the Android SDK image build failed and security scanner/MobSF steps were skipped. The exact failed step log fetch timed out; no speculative Dockerfile change is recorded as a confirmed fix.
+- Latest run references 44985265391 (tool worker checks) and 44985265361 (agent core checks) were still queued at last status query. No green result is claimed for the new shared-contract tests. A workflow run lookup for the latest documentation commit returned no run.
+- Both tracks remain on `work/universal-ai-assistant-foundation` under Draft PR #1. Do not merge to main, publish an APK, or claim live providers/worker deployment until the required checks and explicit release approval.
