@@ -6,7 +6,7 @@ This package is a trusted-backend Python library only: **there are no HTTP route
 - Typed APK/security-scan jobs use managed PostgreSQL when `UAA_DATABASE_URL` is configured; SQLite remains the local-development fallback. PostgreSQL claim/idempotency transitions are serialized with transaction-scoped advisory locks.
 - Existing SQLite jobs are not copied automatically. Run an explicit reviewed export/import before switching a live installation.
 - The job store does not provision a database or expose worker HTTP routes.
-- SQLite-backed typed APK/security-scan jobs, idempotency scoped to actor + workspace, immutable input SHA-256 fingerprints and bounded results.
+- Typed APK/security-scan jobs, idempotency scoped to actor + workspace, immutable input SHA-256 fingerprints and bounded results.
 - Short-lived one-job worker leases with expiry/retry limits; only the matching worker lease can start/finish a job.
 - Actor ownership checks for job lookup/cancellation. Gateway must separately enforce workspace membership.
 
@@ -68,6 +68,14 @@ Keep the app gateway disabled until identity and authorization are configured. R
 - Fake-transport tests cover endpoint order, authentication header, response attestation, HTTPS/host restrictions, upload bounds, digest binding and fail-closed report handling. No live MobSF endpoint or API key is configured in this repository.
 - Compose currently exposes MobSF only on an internal Docker network and does not configure TLS. Before runtime connection, deploy an internal TLS endpoint/proxy with a certificate trusted by the broker, add the broker to the private scanner network, and supply the API key through a server-side secret manager. Do not weaken TLS verification or put the key in the app.
 - The client intentionally does not blindly retry POST requests: an upload/scan request may have reached MobSF even if the response was lost. The broker adapter revokes the one-use artifact lease on failure so the job can be retried safely; operators should monitor and periodically clean orphaned MobSF scan records.
+
+### Managed artifact storage configuration
+- `UAA_DATABASE_URL`: managed PostgreSQL connection string. Setting it selects PostgreSQL metadata and requires private object storage; it does not silently fall back to SQLite.
+- `UAA_OBJECT_STORAGE_BUCKET`: private S3-compatible bucket name.
+- `UAA_OBJECT_STORAGE_ACCESS_KEY_ID` and `UAA_OBJECT_STORAGE_SECRET_ACCESS_KEY`: server-side credentials; never commit them or expose them to mobile clients.
+- `UAA_OBJECT_STORAGE_ENDPOINT`: optional provider S3 endpoint URL. `UAA_OBJECT_STORAGE_REGION`: optional region (defaults to `auto`).
+- The bucket must have public access blocked and provider-side encryption enabled. Restrict the key to only the required bucket operations. Do not configure public-read ACLs or create public download URLs.
+- No live database or object bucket is provisioned by this repository. Validate upload/download/delete, object privacy, restart persistence, retention cleanup and backup/restore against a disposable provider bucket before production.
 
 ### MobSF server configuration
 The trusted backend composition factory is `mobsf_config.py`:
