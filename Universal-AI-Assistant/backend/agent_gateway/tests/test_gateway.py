@@ -288,6 +288,44 @@ class AgentGatewayTests(unittest.TestCase):
             self.assertEqual(scanned.status_code, 200, scanned.text)
             self.assertEqual(scanned.json()["status"], "rejected")
 
+    def test_owner_artifact_and_job_history_are_scoped_to_signed_workspace(self):
+        import zipfile
+        from io import BytesIO
+        from job_store import JobStore
+        secret = "owner-session-signing-secret-at-least-32-bytes"
+        token = self.make_session(secret)
+        archive = BytesIO()
+        with zipfile.ZipFile(archive, "w") as output:
+            output.writestr("src/main.py", "print('history')")
+        with patch.dict(os.environ, {
+            "UAA_SESSION_SIGNING_SECRET": secret,
+            "UAA_ARTIFACT_ROOT": self.temp.name + "/history-artifacts",
+            "UAA_ARTIFACT_DB_PATH": self.temp.name + "/history-artifacts.sqlite3",
+            "UAA_JOB_DB_PATH": self.temp.name + "/history-jobs.sqlite3",
+        }, clear=False):
+            headers = {"Authorization": "Bearer " + token, "Content-Type": "application/octet-stream"}
+            uploaded = self.client.post(
+                "/v1/admin/artifacts?kind=source_archive&filename=history.zip",
+                content=archive.getvalue(), headers=headers,
+            )
+            self.assertEqual(uploaded.status_code, 200, uploaded.text)
+            artifacts = self.client.get("/v1/admin/artifacts?limit=10",
+                                        headers={"Authorization": "Bearer " + token})
+            self.assertEqual(artifacts.status_code, 200, artifacts.text)
+            self.assertEqual(artifacts.json()["artifacts"][0]["artifactId"], uploaded.json()["artifactId"])
+            jobs_store = JobStore(self.temp.name + "/history-jobs.sqlite3")
+            jobs_store.create_job(
+                actor_id="owner", workspace_id="personal", operation="source.semgrep",
+                artifact_id=uploaded.json()["artifactId"], input_sha256=uploaded.json()["sha256"],
+                idempotency_key="history-job-1",
+            )
+            jobs = self.client.get("/v1/admin/jobs?limit=10",
+                                   headers={"Authorization": "Bearer " + token})
+            self.assertEqual(jobs.status_code, 200, jobs.text)
+            self.assertEqual(jobs.json()["jobs"][0]["operation"], "source.semgrep")
+            denied = self.client.get("/v1/admin/jobs", headers=self.headers())
+            self.assertEqual(denied.status_code, 401)
+
     def test_broker_job_rejects_wrong_artifact_kind(self):
         import zipfile
         from io import BytesIO
