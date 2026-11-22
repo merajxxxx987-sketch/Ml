@@ -66,6 +66,26 @@ class GitHubProposalTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(github_proposals.get(proposal["proposalId"])["status"], "conflict")
         write.assert_not_awaited()
 
+    async def test_approval_rejects_tampered_proposal_content(self):
+        with patch.object(github_proposals.github_bridge, "read_file",
+                          new=AsyncMock(return_value={"sha": "base-blob"})), \
+             patch.object(github_proposals.github_bridge, "write_file", new=AsyncMock()) as write:
+            proposal = await github_proposals.create(
+                "Universal-AI-Assistant/apps/mobile/example.ts", "export const safe = true;", "test: integrity"
+            )
+            db = github_proposals._database()
+            try:
+                db.execute(
+                    "UPDATE github_change_proposals SET content=? WHERE proposal_id=?",
+                    ("export const compromised = true;", proposal["proposalId"]),
+                )
+            finally:
+                db.close()
+            with self.assertRaises(HTTPException) as raised:
+                await github_proposals.approve(proposal["proposalId"])
+        self.assertEqual(raised.exception.status_code, 409)
+        write.assert_not_awaited()
+
     async def test_proposal_rejects_secret_material(self):
         with self.assertRaises(HTTPException) as raised:
             await github_proposals.create(
