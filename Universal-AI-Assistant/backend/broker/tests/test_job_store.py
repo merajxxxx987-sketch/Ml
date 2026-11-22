@@ -33,6 +33,24 @@ class JobStoreTests(unittest.TestCase):
         with self.assertRaises(Conflict):
             self.store.create_job(**changed)
 
+    def test_idempotent_retry_normalizes_uppercase_sha256(self):
+        first = self.create()
+        retry = self.store.create_job(**{**self.common, "input_sha256": "A" * 64})
+        self.assertEqual(first.job_id, retry.job_id)
+
+    def test_rejects_non_finite_json_results(self):
+        job = self.create()
+        lease = self.store.claim_next(worker_id="worker-a")
+        with self.assertRaises(ValueError):
+            self.store.complete(
+                job_id=job.job_id, worker_id="worker-a", lease_token=lease.lease_token,
+                result={"score": float("nan")},
+            )
+
+    def test_rejects_malformed_worker_identity_without_crashing(self):
+        with self.assertRaises(ValueError):
+            self.store.claim_next(worker_id=None)
+
     def test_rejects_non_allowlisted_operation(self):
         with self.assertRaises(ValueError):
             self.store.create_job(**{**self.common, "operation": "shell.exec"})
