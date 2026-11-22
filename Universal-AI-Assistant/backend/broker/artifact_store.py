@@ -121,7 +121,7 @@ class ArtifactStore:
                 endpoint_url=endpoint,
                 aws_access_key_id=os.environ["UAA_OBJECT_STORAGE_ACCESS_KEY_ID"],
                 aws_secret_access_key=os.environ["UAA_OBJECT_STORAGE_SECRET_ACCESS_KEY"],
-                region_name=os.environ.get("UAA_OBJECT_STORAGE_REGION", "auto"),
+                region_name=os.environ.get("UAA_OBJECT_STORAGE_REGION") or ("auto" if endpoint else "us-east-1"),
                 config=BotoConfig(connect_timeout=5, read_timeout=30,
                                   retries={"max_attempts": 2, "mode": "standard"}),
             )
