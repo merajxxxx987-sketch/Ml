@@ -299,7 +299,7 @@ def _provider_rate_limit_info(provider: str, response: httpx.Response) -> dict:
                     continue
                 duration = detail.get("retryDelay")
                 if isinstance(duration, str):
-                    match = re.fullmatch(r"([0-9]+(?:\\.[0-9]+)?)(s|ms)", duration.strip())
+                    match = re.fullmatch(r"([0-9]+(?:\.[0-9]+)?)(s|ms)", duration.strip())
                     if match:
                         amount = float(match.group(1))
                         retry_at = now.timestamp() + (amount / 1000 if match.group(2) == "ms" else amount)
