@@ -8,7 +8,9 @@
     "android": "expo start --android",
     "typecheck": "tsc --noEmit",
     "test:commands": "node --experimental-strip-types --test ../../packages/agent-core/tests/*.test.mjs",
-    "test": "npm run test:commands"
+    "test": "npm run test:commands",
+    "export:android": "expo export --platform android",
+    "build:android:debug": "expo prebuild --platform android --no-install && cd android && ./gradlew assembleDebug"
   },
   "dependencies": {
     "expo": "~54.0.0",
