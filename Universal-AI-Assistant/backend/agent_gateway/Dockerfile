@@ -20,6 +20,10 @@ COPY backend/agent_gateway/tool_audit.py ./tool_audit.py
 COPY backend/broker/audit_log.py ./audit_log.py
 COPY backend/broker/artifact_store.py ./artifact_store.py
 COPY backend/broker/job_store.py ./job_store.py
+COPY backend/broker/mobsf_config.py ./mobsf_config.py
+COPY backend/broker/mobsf_backend.py ./mobsf_backend.py
+COPY backend/broker/mobsf_client.py ./mobsf_client.py
+COPY backend/broker/scanner_adapter.py ./scanner_adapter.py
 COPY packages/agent-core/agent-playbooks.json ./agent-playbooks.json
 RUN sed -i 's|Path(__file__).resolve().parents\[2\] / "packages" / "agent-core" / "agent-playbooks.json"|Path(__file__).resolve().parent / "agent-playbooks.json"|' app.py \
     && mkdir -p /data \
