@@ -39,7 +39,7 @@ def load_mobsf_verdict_policy(
             "A trusted MOBSF_VERDICT_POLICY module:function is required"
         )
     module_name, function_name = target.split(":", 1)
-    identifier = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*(?:\\.[A-Za-z_][A-Za-z0-9_]*)*$")
+    identifier = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z_][A-Za-z0-9_]*)*$")
     if not identifier.fullmatch(module_name) or not re.fullmatch(
             r"^[A-Za-z_][A-Za-z0-9_]*$", function_name):
         raise MobSFConfigurationError("MobSF verdict policy reference is invalid")
