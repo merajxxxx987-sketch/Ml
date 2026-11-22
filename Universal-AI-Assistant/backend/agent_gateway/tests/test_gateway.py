@@ -356,6 +356,14 @@ class AgentGatewayTests(unittest.TestCase):
         self.assertEqual(response.status_code, 503)
         self.assertIn("not configured", response.json()["detail"])
 
+    def test_passkey_login_rate_limit_is_enforced(self):
+        now = time.monotonic()
+        app._PASSKEY_LOGIN_ATTEMPTS.clear()
+        app._PASSKEY_LOGIN_ATTEMPTS["testclient"] = [now] * app._PASSKEY_LOGIN_MAX_ATTEMPTS
+        response = self.client.post("/v1/admin/passkeys/authentication/options")
+        self.assertEqual(response.status_code, 429)
+        app._PASSKEY_LOGIN_ATTEMPTS.clear()
+
     def test_passkey_origin_accepts_android_app_hash_and_rejects_untrusted_origin(self):
         with patch.dict(os.environ, {
             "UAA_PASSKEY_RP_ID": "example.com",
