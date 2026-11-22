@@ -155,7 +155,24 @@ class AgentGatewayTests(unittest.TestCase):
         self.assertEqual(response.json()["status"], "cancel_requested")
         cancel.assert_awaited_once_with(job)
         events = tool_audit.list_events(task_id="cancel-task")
-        self.assertIn("tool.cancel_requested", [event["eventType"] for event in events])
+        event_types = [event["eventType"] for event in events]
+        self.assertLess(event_types.index("tool.cancel_requested"), event_types.index("tool.requested"))
+
+        retry_job = "32345678-1234-1234-1234-123456789012"
+        tool_audit.record_event("cancel-task", "atlas", "tool.requested",
+                                operation="apk.inspect", job_id=retry_job, status="requested")
+        with patch.object(app.worker_bridge, "cancel_job",
+                           new=AsyncMock(side_effect=HTTPException(status_code=503, detail="offline"))):
+            failed = self.client.post(
+                f"/v1/admin/tools/jobs/{retry_job}/cancel",
+                headers={"Authorization": "Bearer " + owner_token},
+            )
+        self.assertEqual(failed.status_code, 503)
+        retryable = tool_audit.get_cancellable_job(retry_job)
+        self.assertIsNotNone(retryable)
+        self.assertEqual(retryable["task_id"], "cancel-task")
+        failed_events = [event["eventType"] for event in tool_audit.list_events(task_id="cancel-task")]
+        self.assertIn("tool.cancel_failed", failed_events)
 
         completed_job = "22345678-1234-1234-1234-123456789012"
         tool_audit.record_event("cancel-task", "atlas", "tool.requested",

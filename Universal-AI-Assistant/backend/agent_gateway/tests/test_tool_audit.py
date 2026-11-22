@@ -37,6 +37,24 @@ class ToolAuditTests(unittest.TestCase):
                                     operation="apk.inspect", job_id=job, status="completed", now=101)
             self.assertIsNone(tool_audit.get_cancellable_job(job))
 
+    def test_failed_cancellation_can_retry_but_terminal_job_cannot(self):
+        with tempfile.TemporaryDirectory() as directory, patch.dict(os.environ, {
+            "UAA_TOOL_AUDIT_DB_PATH": os.path.join(directory, "audit.sqlite3"),
+            "UAA_DATABASE_URL": "",
+        }):
+            job = "32345678-1234-1234-1234-123456789012"
+            tool_audit.record_event("task_retry", "atlas", "tool.requested",
+                                    operation="apk.inspect", job_id=job, status="requested", now=100)
+            tool_audit.record_event("task_retry", "atlas", "tool.cancel_requested",
+                                    operation="apk.inspect", job_id=job, status="cancel_requested", now=100)
+            self.assertIsNone(tool_audit.get_cancellable_job(job))
+            tool_audit.record_event("task_retry", "atlas", "tool.cancel_failed",
+                                    operation="apk.inspect", job_id=job, status="failed", now=100)
+            self.assertEqual(tool_audit.get_cancellable_job(job)["task_id"], "task_retry")
+            tool_audit.record_event("task_retry", "atlas", "tool.completed",
+                                    operation="apk.inspect", job_id=job, status="completed", now=100)
+            self.assertIsNone(tool_audit.get_cancellable_job(job))
+
     def test_rejects_invalid_event_and_bad_job_id(self):
         with self.assertRaises(ValueError):
             tool_audit.record_event("task", "atlas", "shell.executed")

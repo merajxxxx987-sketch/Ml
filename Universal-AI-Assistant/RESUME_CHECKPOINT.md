@@ -802,3 +802,12 @@ This section is the authoritative handoff point. If the user opens a new chat/ta
 - This view reports actual gateway audit events only; local AsyncStorage task queue entries are still explicitly separate and are not presented as remotely executed work.
 - Typecheck / Android build has not yet run for this commit. Latest GitHub Actions runs 45032287229 and 45032287264 failed before any steps were assigned (runner_id=0 / steps=null); treat as runner allocation infrastructure failure, not a passing test.
 - Draft PR #1 remains open and unmerged. No live gateway/worker deployment or physical Redmi 13C verification is claimed. Estimated progress remains approximately 43%.
+
+
+## Cancellation lifecycle race fix — 2026-11-22
+- Fixed gateway cancellation event ordering: tool.cancel_requested is persisted before the private worker call, so a fast worker completion cannot be misrepresented as preceding the cancellation request.
+- Added tool.cancel_failed audit events for worker HTTP failures and jobs no longer running. Failed cancellation can be retried; a job with a terminal completed/failed/cancelled event cannot be cancelled again.
+- Made per-job audit timestamps strictly increasing even when multiple transitions occur within the same wall-clock second, for deterministic event ordering in SQLite and PostgreSQL.
+- Added tests for same-second ordering, failed-cancel retry eligibility, terminal-state rejection, and gateway failure audit behavior.
+- Static review only so far. GitHub Actions latest run 45032914619 failed with empty step lists and no runner assignment; do not interpret as test failures or passes. A retry of mobile-typecheck was accepted but again completed without steps. Re-run full CI when runner allocation recovers.
+- Rough project progress remains approximately 44%; no production gateway/worker or Redmi 13C test is claimed.

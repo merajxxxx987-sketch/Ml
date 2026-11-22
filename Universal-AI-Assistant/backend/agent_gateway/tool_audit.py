@@ -8,7 +8,7 @@ import time
 import uuid
 from pathlib import Path
 
-_EVENT_TYPES = {"task.started", "tool.requested", "tool.completed", "tool.failed", "tool.cancel_requested", "tool.cancelled", "task.completed", "task.failed"}
+_EVENT_TYPES = {"task.started", "tool.requested", "tool.completed", "tool.failed", "tool.cancel_requested", "tool.cancel_failed", "tool.cancelled", "task.completed", "task.failed"}
 _ID = re.compile(r"^[A-Za-z0-9_.:-]{1,128}$")
 _AGENT = re.compile(r"^[a-z0-9_-]{1,32}$")
 _OPERATION = re.compile(r"^[a-z][a-z0-9_.-]{1,39}$")
@@ -65,6 +65,24 @@ def record_event(task_id: str, agent_id: str, event_type: str, *, operation: str
                 safe_metadata[key] = value[:120]
     event_id = str(uuid.uuid4())
     created_at = int(time.time()) if now is None else int(now)
+    # Keep per-job events strictly ordered even when transitions share a second.
+    if job_id is not None:
+        normalized_job = str(uuid.UUID(job_id))
+        if os.getenv("UAA_DATABASE_URL", "").strip():
+            import psycopg
+            dsn = os.getenv("UAA_DATABASE_URL", "").strip()
+            with psycopg.connect(dsn, connect_timeout=5) as db:
+                latest = db.execute("SELECT MAX(created_at) FROM uaa_tool_audit WHERE job_id=%s", (normalized_job,)).fetchone()[0]
+                if latest is not None:
+                    created_at = max(created_at, int(latest) + 1)
+        else:
+            db = _sqlite_connect()
+            try:
+                latest = db.execute("SELECT MAX(created_at) FROM uaa_tool_audit WHERE job_id=?", (normalized_job,)).fetchone()[0]
+                if latest is not None:
+                    created_at = max(created_at, int(latest) + 1)
+            finally:
+                db.close()
     metadata_json = json.dumps(safe_metadata, separators=(",", ":"), sort_keys=True)
     if os.getenv("UAA_DATABASE_URL", "").strip():
         import psycopg
@@ -99,6 +117,7 @@ def record_event(task_id: str, agent_id: str, event_type: str, *, operation: str
 
 
 def get_cancellable_job(job_id: str) -> dict | None:
+    """Return pending work; failed cancellation may retry, terminal work cannot."""
     try:
         normalized = str(uuid.UUID(job_id))
     except (ValueError, TypeError, AttributeError):
@@ -113,24 +132,34 @@ def get_cancellable_job(job_id: str) -> dict | None:
                 event_type TEXT NOT NULL, operation TEXT, job_id TEXT, status TEXT NOT NULL,
                 created_at BIGINT NOT NULL, metadata_json JSONB NOT NULL
             )""")
-            row = db.execute("""SELECT task_id,agent_id,operation FROM uaa_tool_audit
+            requested = db.execute("""SELECT task_id,agent_id,operation FROM uaa_tool_audit
                 WHERE job_id=%s AND event_type='tool.requested' LIMIT 1""", (normalized,)).fetchone()
-            if not row:
+            if not requested:
                 return None
             terminal = db.execute("""SELECT 1 FROM uaa_tool_audit WHERE job_id=%s
-                AND event_type IN ('tool.completed','tool.failed','tool.cancel_requested','tool.cancelled')
-                LIMIT 1""", (normalized,)).fetchone()
-            return None if terminal else dict(row)
+                AND event_type IN ('tool.completed','tool.failed','tool.cancelled') LIMIT 1""",
+                (normalized,)).fetchone()
+            if terminal:
+                return None
+            latest = db.execute("""SELECT event_type FROM uaa_tool_audit
+                WHERE job_id=%s AND event_type IN ('tool.cancel_requested','tool.cancel_failed')
+                ORDER BY created_at DESC LIMIT 1""", (normalized,)).fetchone()
+            return None if latest and latest["event_type"] == "tool.cancel_requested" else dict(requested)
     db = _sqlite_connect()
     try:
-        row = db.execute("""SELECT task_id,agent_id,operation FROM uaa_tool_audit
+        requested = db.execute("""SELECT task_id,agent_id,operation FROM uaa_tool_audit
             WHERE job_id=? AND event_type='tool.requested' LIMIT 1""", (normalized,)).fetchone()
-        if not row:
+        if not requested:
             return None
         terminal = db.execute("""SELECT 1 FROM uaa_tool_audit WHERE job_id=?
-            AND event_type IN ('tool.completed','tool.failed','tool.cancel_requested','tool.cancelled')
-            LIMIT 1""", (normalized,)).fetchone()
-        return None if terminal else dict(row)
+            AND event_type IN ('tool.completed','tool.failed','tool.cancelled') LIMIT 1""",
+            (normalized,)).fetchone()
+        if terminal:
+            return None
+        latest = db.execute("""SELECT event_type FROM uaa_tool_audit
+            WHERE job_id=? AND event_type IN ('tool.cancel_requested','tool.cancel_failed')
+            ORDER BY created_at DESC LIMIT 1""", (normalized,)).fetchone()
+        return None if latest and latest["event_type"] == "tool.cancel_requested" else dict(requested)
     finally:
         db.close()
 

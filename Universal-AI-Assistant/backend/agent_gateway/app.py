@@ -744,14 +744,19 @@ async def cancel_agent_tool_job(job_id: str) -> dict:
         raise HTTPException(status_code=400, detail=str(error)) from error
     if pending is None:
         raise HTTPException(status_code=409, detail="Tool job is not pending or has already reached a terminal state.")
-    try:
-        result = await worker_bridge.cancel_job(job_id)
-    except HTTPException:
-        raise
-    if not result.get("cancelled"):
-        raise HTTPException(status_code=409, detail="Tool worker reports that this job is not currently running.")
     tool_audit.record_event(pending["task_id"], pending["agent_id"], "tool.cancel_requested",
                             operation=pending["operation"], job_id=job_id, status="cancel_requested")
+    try:
+        result = await worker_bridge.cancel_job(job_id)
+    except HTTPException as error:
+        tool_audit.record_event(pending["task_id"], pending["agent_id"], "tool.cancel_failed",
+                                operation=pending["operation"], job_id=job_id, status="failed",
+                                metadata={"errorCode": f"worker_http_{error.status_code}"})
+        raise
+    if not result.get("cancelled"):
+        tool_audit.record_event(pending["task_id"], pending["agent_id"], "tool.cancel_failed",
+                                operation=pending["operation"], job_id=job_id, status="not_running")
+        raise HTTPException(status_code=409, detail="Tool worker reports that this job is not currently running.")
     return {"jobId": job_id, "status": "cancel_requested"}
 
 
