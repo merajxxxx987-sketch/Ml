@@ -20,7 +20,8 @@ This package is a trusted-backend Python library only: **there are no HTTP route
 - Hash-chained events with previous-event hash and per-event SHA-256.
 - SQLite triggers reject ordinary UPDATE/DELETE; `verify_chain()` detects tampering.
 - Workspace-scoped pagination and test coverage.
-- This is a library primitive, not yet wired into every broker/artifact transition or exported through an API. Production still needs off-host immutable backups/WORM storage and monitoring because a privileged database administrator can alter the database and triggers.
+- Job and artifact lifecycle transitions now append their audit events inside the same SQLite transaction as the state change: job create/lease/start/success/failure/cancel/lease-expiry and artifact ingest/scan-start/approve/reject/owner-revoke/retention-expiry.
+- This remains a backend library, not exported through an API. Events in each store are chained within that store's database; there is not yet a unified cross-database event stream. Production still needs off-host immutable backups/WORM storage and monitoring because a privileged database administrator can alter the database and triggers.
 
 ## Trust boundary
 The future gateway must verify a real signed user session (issuer, audience, signature and expiry), derive actor/workspace IDs from trusted identity and enforce workspace membership. Actor equality checks are not a substitute for workspace ACL authorization. Worker/scanner tokens must travel only over a private authenticated channel and never reach mobile clients.
@@ -28,7 +29,7 @@ The future gateway must verify a real signed user session (issuer, audience, sig
 ## Still required before production
 - Identity provider/session validation, workspace ACL database and authenticated API gateway.
 - Public upload/download service, scanner executable adapter/callback, worker launcher and mobile connection.
-- Artifact expiry policy/scheduler, secure deletion, audit wiring across all state transitions, off-host immutable audit storage, encrypted volumes, backups and restore tests.
+- Artifact expiry scheduler, stronger secure-deletion guarantees, audit export/unification across databases, off-host immutable audit storage, encrypted volumes, backups and restore tests.
 - Disposable per-job container/VM, deny-by-default egress, enforced CPU/RAM/disk/time quotas and operational monitoring.
 
 Keep the app gateway disabled until identity and authorization are configured. Rebuild, edits, install, signing, device control, release, deployment, deletion and outbound network operations require separate server-side owner approval.
