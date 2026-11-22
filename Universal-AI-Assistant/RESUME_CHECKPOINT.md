@@ -685,10 +685,10 @@ This section is the authoritative handoff point. If the user opens a new chat/ta
 
 ### 22-item remaining-work board (constructed from the existing roadmap; statuses must be updated as evidence arrives)
 1. **Current-head CI and APK build** — IN PROGRESS. Check Agent Core run `45008986297`; Tool Worker run `45008986292`. Prior Agent Core run `45008026526` passed unit tests, gateway tests, mobile typecheck, Android JS export and Expo prebuild; APK assemble was still running then, so no artifact was confirmed from it.
-2. **Native Android device-lock integration** — SOURCE IMPLEMENTED; CI/build and Redmi 13C tests pending.
-3. **Backend device-lock enrollment/authentication** — SOURCE IMPLEMENTED; CI/regression tests pending.
+2. **Native Android device-lock integration** — SOURCE IMPLEMENTED; mobile typecheck, Android JS export and Expo native prebuild passed in run 45009714061; Gradle assembleDebug was still running at last poll. Redmi 13C tests pending.
+3. **Backend device-lock enrollment/authentication** — SOURCE IMPLEMENTED; gateway regression tests and gateway Docker build passed in run 45009714061 after fixing a syntax defect. Recheck latest run after session registry and worker bridge changes.
 4. **Retire old WebAuthn passkey code/dependency** — BLOCKED until device-lock APK passes physical-device enrollment, fingerprint, pattern fallback and restart tests.
-5. **Owner session lifecycle and abuse protection** — SOURCE IMPLEMENTED/PARTIAL. One-hour owner JWTs are now registered in a private persistent SQLite session registry; every protected request checks exact jti/iat/exp and rejects unknown/revoked sessions; logout revokes the token server-side. Recovery unlock still has a per-process throttle; trusted-edge shared rate limiting remains.
+5. **Owner session lifecycle and abuse protection** — SOURCE IMPLEMENTED/PARTIAL. One-hour owner JWTs are registered in a private persistent SQLite session registry; every protected request checks exact jti/iat/exp and rejects unknown/revoked sessions; logout revokes the token server-side. Session-store and logout regression tests passed in Agent Core run 45009714061. Recovery unlock still has a per-process throttle; trusted-edge shared rate limiting remains.
 6. **Confirm DuckDNS hostname and HTTPS DNS** — WAITING FOR DNS CHECK. User supplied label `merajuaa`; do not request the DuckDNS secret/token.
 7. **Select genuinely free HTTPS hosting** — NOT STARTED. Reject ephemeral storage for SQLite; verify payment-card requirements and inactivity/sleep limits before recommending.
 8. **Durable database strategy** — PARTIAL. Several services use SQLite at `/data`; production needs persistent volume or a tested Postgres adapter/migration, backup and restore.
@@ -701,7 +701,7 @@ This section is the authoritative handoff point. If the user opens a new chat/ta
 15. **Implement disposable worker sandbox limits** — NOT STARTED. Enforce CPU/RAM/PID/time/disk/egress and no host secrets before enabling untrusted APK/source jobs.
 16. **Add authenticated APK/source upload APIs** — PARTIAL. Quarantine-first artifact storage primitive exists; upload/download/delete routes and mobile flow are not connected.
 17. **Add scanner attestation, retention and audit integration** — PARTIAL. Audit/retention primitives exist; trusted scan callback, approval binding, cleanup scheduler and end-to-end evidence remain.
-18. **Connect and probe JADX/APKTool/MobSF and security tools** — PARTIAL. Dockerfiles/typed operations and CI image builds exist; real worker deployment and live availability probes are not verified.
+18. **Connect and probe JADX/APKTool/MobSF and security tools** — PARTIAL. Dockerfiles/typed operations and CI image builds exist. Added authenticated server-to-server worker probe bridge, owner-only /v1/tools/probe gateway route, mobile client/UI and regression tests. No worker host is deployed, so live tool availability remains unverified.
 19. **Connect Scout web search** — NOT STARTED. Must use a trusted, bounded server-side search connector and cite real sources.
 20. **Connect YouTube search and Verity source verification** — NOT STARTED. No fabricated search results; connector keys remain server-side and free-tier limits respected.
 21. **Remote agents, widgets, uploads, persistent chat/memory and realtime task lifecycle** — NOT STARTED/PARTIAL. Need safe pairing/invites, widget chat, persistent conversations, live task status, cancellation relay and durable audit.
@@ -731,3 +731,20 @@ This section is the authoritative handoff point. If the user opens a new chat/ta
 - CI run for this head: Agent Core `45009652919` and Tool Worker `45009652806` were pending at last poll; check them before claiming success.
 - Previous Agent Core run `45009495020` failed because `device_lock_auth.py:list_devices()` was missing a `finally: db.close()` block, causing a Python SyntaxError and preventing gateway test imports. Fixed in `1ef14f6cd4f829af7285caca61f9341811b92923`. The same run also exposed test isolation requiring `UAA_SESSION_DB_PATH` under the owner-unlock test; added in `ac02121ea597d76db9ac53962f59adcdc611fabb`. Verify both fixes on the new CI run.
 - Session registry must be mounted on durable private storage in production; ephemeral filesystem would invalidate all active sessions on restart and is not acceptable for deployment.
+
+
+## Private worker probe bridge — 2026-11-22
+- Added backend/agent_gateway/worker_bridge.py: validates a fixed private HTTPS worker URL from server environment, authenticates with a server-only worker token, uses strict timeout/no redirects/no proxy inheritance, bounds response size and filters tool IDs/availability/version fields.
+- Added owner-authenticated GET /v1/tools/probe; mobile client and Admin/Tools UI can request a live availability report without ever receiving the worker URL or token.
+- Added regression tests for HTTPS/URL validation, missing secrets, private token use, unknown tool filtering and sanitized worker auth failures; added route test requiring a signed owner session.
+- Added worker bridge to gateway Docker image and .env.example; docs explain that a positive probe only means an executable exists and does not prove end-to-end job readiness.
+- No private worker host or UAA_WORKER_TOKEN has been configured. The probe UI will correctly report unavailable until the worker is privately deployed.
+- Latest code commit at this checkpoint: d0d9fd6e2093c6fab149a8c860a4a8c6616db7b6.
+- Current Agent Core run 45010105898: unit-tests passed; gateway-tests and mobile-typecheck were still in progress at last poll. Current Tool Worker run 45010106046 was pending. Check current statuses before claiming CI success.
+
+## Free-first hosting research — 2026-11-22
+- Added docs/HOSTING_DECISION.md with the current candidate architecture: Render Free Docker web service for the stateless HTTPS gateway + Neon Free Postgres and Neon Object Storage for durable metadata/files.
+- Render Free: no-card free Docker/web service is advertised, 750 workspace instance hours/month, sleeps after 15 minutes idle, has ephemeral filesystem, cannot attach persistent disks or run background workers/cron, and its own free Postgres expires after 30 days. It does support custom domains and managed TLS. See https://render.com/docs/free and https://render.com/hosting/docker.
+- Neon Free: current official docs state 1 GB Postgres storage/project, 100 compute-hours/project/month, 5 GB public network transfer, 5-minute scale-to-zero; Neon Object Storage includes 5 GB/project and is S3-compatible. See https://neon.com/docs/introduction/plans and https://neon.com/blog/neon-backend-is-ga.
+- This is only a candidate, not a deployment. All SQLite-backed session/device/proposal/broker/audit stores need a tested durable database adapter/migration; artifact files need private object storage; Render Free cannot run the long-lived worker service. Do not deploy the existing gateway unchanged.
+- A Render-provided HTTPS hostname may be sufficient; custom DuckDNS use is optional and DNS verification remains pending. Do not ask for the DuckDNS token.
