@@ -17,6 +17,8 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path, PurePosixPath
 from typing import BinaryIO, Iterator, Literal
 
+from audit_log import AuditLog
+
 ArtifactKind = Literal["apk", "source_archive"]
 ScanResult = Literal["approved", "rejected"]
 _SUFFIX = {"apk": ".apk", "source_archive": ".zip"}
@@ -127,6 +129,7 @@ class ArtifactStore:
                            (expires_at, row["artifact_id"]))
             db.execute("CREATE INDEX IF NOT EXISTS artifacts_owner_idx ON artifacts(actor_id, workspace_id)")
             db.execute("CREATE INDEX IF NOT EXISTS artifacts_expiry_idx ON artifacts(status, expires_at)")
+            AuditLog.ensure_schema(db)
             db.execute("""
                 CREATE TABLE IF NOT EXISTS artifact_scans (
                     artifact_id TEXT PRIMARY KEY, scan_job_id TEXT NOT NULL,
@@ -252,6 +255,11 @@ class ArtifactStore:
                     VALUES(?,?,?,?,?,?,?,?,?,?,?)
                 """, (artifact_id, actor_id, workspace_id, kind, display_name,
                       storage_key, size, digest.hexdigest(), "quarantined", created, expires))
+                AuditLog.append_in_transaction(
+                    db, event_type="artifact.ingested", actor_id=actor_id,
+                    workspace_id=workspace_id, resource_id=artifact_id,
+                    details={"kind": kind, "sha256": digest.hexdigest(),
+                             "size_bytes": size, "expires_at": expires})
                 os.replace(temp_path, final_path)
                 temp_path = None
                 stored = True
@@ -314,6 +322,11 @@ class ArtifactStore:
                 INSERT INTO artifact_scans VALUES(?,?,?,?,?,?)
             """, (artifact_id, scan_job_id, artifact["sha256"],
                   hashlib.sha256(token.encode()).hexdigest(), expires, now.isoformat()))
+            AuditLog.append_in_transaction(
+                db, event_type="artifact.scan_started", actor_id=artifact["actor_id"],
+                workspace_id=artifact["workspace_id"], resource_id=artifact_id,
+                details={"scan_job_id": scan_job_id, "sha256": artifact["sha256"],
+                         "expires_at": expires})
             return ScanLease(artifact_id, scan_job_id, artifact["sha256"], token, expires)
 
     def finish_scan(self, *, artifact_id: str, scan_job_id: str, token: str,
@@ -344,6 +357,11 @@ class ArtifactStore:
             db.execute("UPDATE artifacts SET status=? WHERE artifact_id=?",
                        (result, artifact_id))
             db.execute("DELETE FROM artifact_scans WHERE artifact_id=?", (artifact_id,))
+            AuditLog.append_in_transaction(
+                db, event_type="artifact.approved" if result == "approved" else "artifact.rejected",
+                actor_id=artifact["actor_id"], workspace_id=artifact["workspace_id"],
+                resource_id=artifact_id,
+                details={"scan_job_id": scan_job_id, "sha256": scanned_sha256})
             return self._artifact(artifact, result)
 
     def delete_owned(self, *, artifact_id: str, actor_id: str,
@@ -362,6 +380,12 @@ class ArtifactStore:
                 db.execute("UPDATE artifacts SET status='deleted' WHERE artifact_id=?",
                            (artifact_id,))
                 db.execute("DELETE FROM artifact_scans WHERE artifact_id=?", (artifact_id,))
+                owner = db.execute("SELECT actor_id, workspace_id FROM artifacts WHERE artifact_id=?",
+                                   (artifact_id,)).fetchone()
+                AuditLog.append_in_transaction(
+                    db, event_type="artifact.deleted", actor_id=owner["actor_id"],
+                    workspace_id=owner["workspace_id"], resource_id=artifact_id,
+                    details={"reason": "owner_revocation"})
         path = self.root / row["storage_key"]
         if path.parent != self.root or path.is_symlink():
             raise ArtifactError("artifact storage path is invalid")
@@ -381,8 +405,15 @@ class ArtifactStore:
                 ORDER BY expires_at, artifact_id LIMIT ?
             """, (cutoff, limit)).fetchall()
             for row in rows:
-                db.execute("UPDATE artifacts SET status='deleted' WHERE artifact_id=?",
-                           (row["artifact_id"],))
+                current = db.execute("SELECT actor_id, workspace_id, status FROM artifacts WHERE artifact_id=?",
+                                     (row["artifact_id"],)).fetchone()
+                if current["status"] != "deleted":
+                    db.execute("UPDATE artifacts SET status='deleted' WHERE artifact_id=?",
+                               (row["artifact_id"],))
+                    AuditLog.append_in_transaction(
+                        db, event_type="artifact.expired", actor_id=current["actor_id"],
+                        workspace_id=current["workspace_id"], resource_id=row["artifact_id"],
+                        details={"reason": "retention_deadline"})
                 db.execute("DELETE FROM artifact_scans WHERE artifact_id=?",
                            (row["artifact_id"],))
         deleted: list[str] = []
