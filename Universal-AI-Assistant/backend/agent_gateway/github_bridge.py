@@ -132,7 +132,7 @@ async def read_file(path: str) -> dict:
     return {"path": path, "sha": data.get("sha"), "content": text, "size": len(raw), "branch": branch}
 
 
-async def write_file(path: str, content: str, message: str) -> dict:
+async def write_file(path: str, content: str, message: str, *, expected_sha: str | None = None, enforce_expected: bool = False) -> dict:
     path = validate_project_path(path)
     if not isinstance(content, str) or len(content.encode("utf-8")) > MAX_FILE_BYTES:
         raise HTTPException(status_code=413, detail="Repository write exceeds the 512 KB text limit.")
@@ -148,6 +148,8 @@ async def write_file(path: str, content: str, message: str) -> dict:
     except HTTPException as error:
         if error.status_code != 404:
             raise
+    if enforce_expected and (existing.get("sha") if existing else None) != expected_sha:
+        raise HTTPException(status_code=409, detail="The GitHub file changed after the approved proposal was created.")
     payload = {
         "message": message.strip(),
         "content": base64.b64encode(content.encode("utf-8")).decode("ascii"),
