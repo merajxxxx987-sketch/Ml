@@ -82,3 +82,13 @@ The owner approval queue endpoints are:
 - `POST /v1/github/proposals/{proposal_id}/reject` — reject without changing GitHub.
 - All proposal and GitHub control endpoints require a signed owner session; the legacy shared development token is not sufficient.
 - The app Tools tab contains a proposal preview and approve/reject queue. Agent provider tool-calling is still a separate integration task; agents cannot yet autonomously create proposals from a model response.
+
+
+## Agent tool calls and approved-artifact binding
+- Agent responses use a strict JSON envelope: either a final text response or a pathless typed tool call containing only an allowlisted operation. Model-generated paths, job IDs, URLs, shell commands and arbitrary arguments are rejected.
+- The mobile request may attach an artifact ID, but the gateway verifies it against the signed owner and exact workspace and requires scanner status approved before provider execution.
+- The gateway injects only the artifact type into the agent's trusted prompt. User filenames and file contents remain untrusted data and are not copied into the system prompt.
+- Each tool call is authorized against the agent's canonical playbook and artifact kind, then creates an idempotent durable JobStore record with the immutable artifact SHA-256. The private consumer stages and re-hashes the exact approved bytes before invoking a typed specialist worker.
+- The agent waits for the configured bounded period (UAA_AGENT_TOOL_WAIT_SECONDS, default 15 seconds, maximum 900). If the worker has not completed, the agent reports the job as queued/leased/running; the owner can monitor or cancel it in Admin. No direct model-to-worker HTTP dispatch remains enabled.
+- The retired /v1/tools/dispatch endpoint returns HTTP 410. Agent tool cancellation now changes the durable broker state; the consumer observes cancellation and relays it to the correct general, reverse-engineering or security worker.
+- This path is implemented in source only. The gateway, broker consumer and specialist workers must share the configured private database/artifact storage and private HTTPS network before a tool call can execute live.
