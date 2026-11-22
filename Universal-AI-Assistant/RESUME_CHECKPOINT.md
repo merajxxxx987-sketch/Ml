@@ -82,3 +82,15 @@ The user explicitly asked to continue by preparing the app so its AI can use dev
 - Extended CI to test worker safety, build the base image, syntax-check specialist Dockerfiles and validate the MobSF compose template.
 - CI has not yet been confirmed passing. No image has yet been built/deployed in a real worker host; no app/backend gateway connection exists.
 - No merge to main.
+
+
+## Typed security scan operations — 2026-11-22
+- Extended the worker request schema with source.semgrep, secrets.gitleaks, and filesystem.trivy.
+- Security scans accept only a workspace-relative source directory; traversal and symlinks are rejected.
+- Added limits of 5,000 files, 1 GiB scanned input, 300 seconds per tool, and 32 MiB JSON report.
+- Gitleaks is invoked with full redaction. The API summary intentionally omits secret values; Trivy and Semgrep return bounded metadata rather than raw report payloads.
+- Added tests for fixed scanner argument lists, symlink rejection, and secret-value omission; documented the operations in worker README.
+- Latest code commit: 06e96d1322bce3d305b77c9c89beac3b5217ffde.
+- GitHub Actions run 44983252503 (Tool worker checks) and 44983278836 (Agent core checks) were queued at the last check; results must be rechecked.
+- No Docker image build has been confirmed locally, no worker host exists, and no mobile-to-gateway connection exists.
+- Next: inspect CI results, fix any failures, then implement authenticated gateway/job broker and per-job disposable sandbox before exposing any tool operation to agents.
