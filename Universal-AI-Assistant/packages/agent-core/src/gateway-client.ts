@@ -476,11 +476,18 @@ export async function uploadQuarantinedArtifact(
   return artifact;
 }
 
+export interface ArtifactScanResult {
+  artifactId: string;
+  status: "approved" | "rejected";
+  sha256: string;
+  scanner: {engine: string; version: string};
+  scanJobId: string;
+}
 export async function scanQuarantinedArtifact(
   session: AgentGatewaySession, artifactId: string
-): Promise<OwnedArtifact> {
+): Promise<ArtifactScanResult> {
   if (!/^[0-9a-f-]{36}$/i.test(artifactId)) throw new Error("Artifact identifier is invalid.");
-  const result = await requestJson<OwnedArtifact>(
+  const result = await requestJson<ArtifactScanResult>(
     session, "/v1/admin/artifacts/" + encodeURIComponent(artifactId) + "/scan", {method:"POST"}
   );
   if (result.artifactId !== artifactId || !["approved", "rejected"].includes(result.status)) {
