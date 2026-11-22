@@ -39,6 +39,12 @@ jobs:
           java-version: "17"
       - name: Generate Android native project
         run: npx expo prebuild --platform android --no-install
+      - name: Inspect generated Expo autolinking configuration
+        run: |
+          echo '--- settings.gradle ---'
+          sed -n '1,240p' settings.gradle
+          echo '--- app/build.gradle ---'
+          sed -n '1,200p' app/build.gradle
       - name: Build installable debug APK
         working-directory: Universal-AI-Assistant/apps/mobile/android
         run: ./gradlew assembleDebug
