@@ -295,6 +295,11 @@ export default function App() {
       if (!asset.name.toLowerCase().endsWith(suffix)) {
         throw new Error("Selected file must end with " + suffix + ".");
       }
+      const mobileLimit = (kind === "apk" ? 128 : 256) * 1024 * 1024;
+      if (typeof asset.size !== "number" || asset.size <= 0 || asset.size > mobileLimit) {
+        throw new Error("For phone memory safety, select a local file with a known size no larger than " +
+          (kind === "apk" ? "128 MB" : "256 MB") + ".");
+      }
       setArtifactMessage("Reading selected file locally…");
       const local = await fetch(asset.uri);
       if (!local.ok) throw new Error("Selected file could not be read from Android storage.");
