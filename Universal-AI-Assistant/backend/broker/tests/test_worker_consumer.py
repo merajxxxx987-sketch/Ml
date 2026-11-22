@@ -1,6 +1,7 @@
 import hashlib
 import io
 import tempfile
+import time
 import unittest
 from contextlib import contextmanager
 from pathlib import Path
@@ -39,6 +40,7 @@ class FakeJobs:
         self.status = "leased"
         self.completed = None
         self.failed = None
+        self.renewals = 0
 
     def claim_next(self, *, worker_id, lease_seconds):
         return self.lease
@@ -50,6 +52,7 @@ class FakeJobs:
         return SimpleNamespace(status=self.status)
 
     def renew_lease(self, **kwargs):
+        self.renewals += 1
         return self.lease
 
     def complete(self, *, result, **kwargs):
@@ -123,6 +126,51 @@ class WorkerConsumerTests(unittest.TestCase):
             self.assertEqual(jobs.completed, {"apk": {"summary": "inspected"}})
             self.assertEqual(jobs.status, "succeeded")
             self.assertFalse((Path(temp) / job.job_id).exists())
+
+    def test_consumer_renews_lease_during_long_worker_call(self):
+        data = b"approved-apk-bytes"
+        job = self.make_job(data)
+        jobs = FakeJobs(job)
+        with tempfile.TemporaryDirectory() as temp:
+            consumer = DurableWorkerConsumer(
+                jobs=jobs, artifacts=FakeArtifacts(data), worker_url="https://worker.internal",
+                worker_token="x" * 32, workspace_root=temp, worker_id="consumer-test",
+                heartbeat_interval=0.01, lease_seconds=30,
+            )
+
+            def slow_worker(*args):
+                time.sleep(0.06)
+                return {"status": "completed", "job_id": job.job_id, "apk": {"ok": True}}
+
+            consumer._invoke_worker = slow_worker
+            self.assertTrue(consumer.run_once())
+            self.assertGreaterEqual(jobs.renewals, 1)
+            self.assertEqual(jobs.status, "succeeded")
+
+    def test_consumer_relays_owner_cancellation_without_completing_job(self):
+        data = b"approved-apk-bytes"
+        job = self.make_job(data)
+
+        class CancelledJobs(FakeJobs):
+            def get_job(self, *, job_id, actor_id):
+                return SimpleNamespace(status="cancelled")
+
+        jobs = CancelledJobs(job)
+        with tempfile.TemporaryDirectory() as temp:
+            consumer = DurableWorkerConsumer(
+                jobs=jobs, artifacts=FakeArtifacts(data), worker_url="https://worker.internal",
+                worker_token="x" * 32, workspace_root=temp, worker_id="consumer-test",
+                heartbeat_interval=0.01, lease_seconds=30,
+            )
+            relayed = []
+            consumer._relay_cancel = lambda job_id: relayed.append(job_id)
+            consumer._invoke_worker = lambda *args: (
+                time.sleep(0.04) or {"status": "completed", "job_id": job.job_id}
+            )
+            self.assertTrue(consumer.run_once())
+            self.assertEqual(relayed, [job.job_id])
+            self.assertIsNone(jobs.completed)
+            self.assertIsNone(jobs.failed)
 
     def test_consumer_fails_closed_for_source_archive_operations(self):
         data = b"source-archive"
