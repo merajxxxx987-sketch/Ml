@@ -437,7 +437,7 @@ async def _run_agent(agent_id: str, request: AgentRunRequest) -> dict:
                     return {
                         "job_id": job_id,
                         "status": result.get("status", "unknown"),
-                        "summary": result.get("summary", result.get("message", "Typed worker job finished.")),
+                        "summary": (result.get("result") or {}).get("summary", (result.get("result") or {}).get("message", "Typed worker job finished.")),
                     }
                 except tool_dispatcher.ToolDispatchError as error:
                     return {
