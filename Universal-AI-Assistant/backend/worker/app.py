@@ -88,6 +88,10 @@ def _run_limited(job_id: uuid.UUID, command: list[str], *, cwd: str, env: dict[s
                 _terminate_process(process)
                 raise subprocess.TimeoutExpired(command, MAX_TOOL_SECONDS)
             time.sleep(0.1)
+        with _PROCESS_LOCK:
+            cancelled = key in _CANCELLED_JOBS
+        if cancelled:
+            raise HTTPException(status_code=409, detail="Job was cancelled")
         return subprocess.CompletedProcess(command, process.returncode)
     finally:
         with _PROCESS_LOCK:
