@@ -68,8 +68,8 @@ def verify_session_token(token: str, *, now: int | None = None) -> SessionPrinci
         role = claims.get("role", "member")
         if not all(isinstance(value, str) and _ID.fullmatch(value) for value in (subject, workspace, token_id)):
             raise ValueError("Missing identity scope")
-        if role not in ("owner", "admin", "member"):
-            raise ValueError("Invalid role")
+        if role != "owner" or subject != "owner" or workspace != "personal":
+            raise ValueError("Only the single owner identity is accepted")
         return SessionPrincipal(subject, workspace, role, token_id)
     except HTTPException:
         raise
