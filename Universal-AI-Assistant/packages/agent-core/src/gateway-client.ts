@@ -392,19 +392,20 @@ export function fetchToolAudit(
 export async function cancelAgentToolJob(
   session: AgentGatewaySession,
   jobId: string
-): Promise<{ jobId: string; status: "cancel_requested" }> {
+): Promise<{ jobId: string; status: string; cancelled: boolean }> {
   if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(jobId)) {
     throw new Error("Invalid worker job identifier.");
   }
-  const result = await requestJson<{ jobId: string; status: string }>(
+  const result = await requestJson<{ jobId: string; status: string; cancelled: boolean }>(
     session,
     "/v1/admin/tools/jobs/" + encodeURIComponent(jobId) + "/cancel",
     { method: "POST" }
   );
-  if (result.jobId !== jobId || result.status !== "cancel_requested") {
+  if (result.jobId !== jobId || typeof result.status !== "string" ||
+      typeof result.cancelled !== "boolean") {
     throw new Error("Gateway returned an invalid cancellation result.");
   }
-  return { jobId, status: "cancel_requested" };
+  return result;
 }
 
 
