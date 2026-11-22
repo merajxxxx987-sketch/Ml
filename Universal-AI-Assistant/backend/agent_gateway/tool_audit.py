@@ -108,6 +108,11 @@ def get_cancellable_job(job_id: str) -> dict | None:
         from psycopg.rows import dict_row
         dsn = os.getenv("UAA_DATABASE_URL", "").strip()
         with psycopg.connect(dsn, connect_timeout=5, row_factory=dict_row) as db:
+            db.execute("""CREATE TABLE IF NOT EXISTS uaa_tool_audit (
+                event_id TEXT PRIMARY KEY, task_id TEXT NOT NULL, agent_id TEXT NOT NULL,
+                event_type TEXT NOT NULL, operation TEXT, job_id TEXT, status TEXT NOT NULL,
+                created_at BIGINT NOT NULL, metadata_json JSONB NOT NULL
+            )""")
             row = db.execute("""SELECT task_id,agent_id,operation FROM uaa_tool_audit
                 WHERE job_id=%s AND event_type='tool.requested' LIMIT 1""", (normalized,)).fetchone()
             if not row:
