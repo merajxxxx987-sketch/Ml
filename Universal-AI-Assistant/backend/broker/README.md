@@ -4,7 +4,7 @@ This package is a trusted-backend Python library only: **there are no HTTP route
 
 ## Job queue
 - Typed APK/security-scan jobs use managed PostgreSQL when `UAA_DATABASE_URL` is configured; SQLite remains the local-development fallback. PostgreSQL claim/idempotency transitions are serialized with transaction-scoped advisory locks.
-- Existing SQLite jobs are not copied automatically. Run an explicit reviewed export/import before switching a live installation.
+- Existing SQLite jobs are not copied automatically. Use the offline migration utility below during a maintenance window before switching a live installation.
 - The job store does not provision a database or expose worker HTTP routes.
 - Typed APK/security-scan jobs, idempotency scoped to actor + workspace, immutable input SHA-256 fingerprints and bounded results.
 - Short-lived one-job worker leases with expiry/retry limits; only the matching worker lease can start/finish a job.
@@ -16,7 +16,7 @@ This package is a trusted-backend Python library only: **there are no HTTP route
 - APKs must contain `AndroidManifest.xml`. ZIP metadata is checked without extraction for unsafe paths, symlinks and other special files, encrypted/duplicate entries, entry count, expanded size, compression ratio and path depth.
 - Every upload starts quarantined. A one-use scan lease binds artifact ID, trusted scan-job ID, SHA-256, random token and expiry. Wrong job/token/digest or expired leases cannot approve.
 - Worker reads require approval, reject expired artifacts even before the cleanup scheduler runs, and re-hash stored bytes after reading from local disk or private object storage. Expired artifacts cannot start or complete a scan. Original filenames are display metadata only.
-- PostgreSQL metadata and S3-compatible object storage are selected together by `UAA_DATABASE_URL`; SQLite + local files remain the development fallback. Existing SQLite metadata and local objects are not automatically migrated. Export/import metadata, verify each SHA-256, copy objects into the private bucket, then switch configuration as a separately reviewed maintenance operation.
+- PostgreSQL metadata and S3-compatible object storage are selected together by `UAA_DATABASE_URL`; SQLite + local files remain the development fallback. Use the offline migration utility below to verify and copy existing SQLite metadata and local objects.
 - Scanner lease methods are trusted-internal primitives, not client-facing APIs. `scanner_adapter.py` now obtains a one-use lease, opens only the exact quarantined bytes for that job, requires the trusted scanner to return a measured SHA-256 plus engine/version and a strict verdict, then consumes the lease. Invalid digest or scanner exceptions revoke the lease and append `artifact.scan_failed`; the artifact stays quarantined for safe retry. The backend implementation is injected at trusted service composition time, never supplied by an HTTP/mobile client.
 
 ## Append-only audit foundation
@@ -68,6 +68,13 @@ Keep the app gateway disabled until identity and authorization are configured. R
 - Fake-transport tests cover endpoint order, authentication header, response attestation, HTTPS/host restrictions, upload bounds, digest binding and fail-closed report handling. No live MobSF endpoint or API key is configured in this repository.
 - Compose currently exposes MobSF only on an internal Docker network and does not configure TLS. Before runtime connection, deploy an internal TLS endpoint/proxy with a certificate trusted by the broker, add the broker to the private scanner network, and supply the API key through a server-side secret manager. Do not weaken TLS verification or put the key in the app.
 - The client intentionally does not blindly retry POST requests: an upload/scan request may have reached MobSF even if the response was lost. The broker adapter revokes the one-use artifact lease on failure so the job can be retried safely; operators should monitor and periodically clean orphaned MobSF scan records.
+
+### Offline SQLite migration utility
+- `migrate_sqlite_to_managed.py` is dry-run by default. It opens the source DB read-only, verifies its audit hash chain, rejects symlinked/over-permissioned roots and files, verifies every live artifact's size/SHA-256, and checks metadata conflicts before importing.
+- It copies artifacts to the private bucket, migrates artifact metadata and jobs, merges verified audit events into the target chain, and preserves each source audit hash in `audit_event_migration_provenance`. It re-chains events in the target because separate SQLite stores may have independent genesis chains.
+- Ephemeral scan leases are not copied; old leased/running jobs are reset to queued with worker credentials cleared. The retention lease is reset. The source DB and source files are never deleted or changed.
+- Example dry-run: `python migrate_sqlite_to_managed.py --source-db /secure/path/artifacts.sqlite3 --source-root /secure/path/objects --source-name legacy-artifacts`. Review counts and hashes. Stop all writers/workers/schedulers, then repeat with `--apply`. Run once per distinct broker SQLite DB, using its matching private object directory and a unique `--source-name`. Do not switch runtime config until target counts, `verify_chain()`, object read-back, retention and restart tests pass.
+- The utility does not migrate owner sessions, device-lock registrations, GitHub proposals, or unrelated gateway databases. Those remain a separate migration task.
 
 ### Managed artifact storage configuration
 - `UAA_DATABASE_URL`: managed PostgreSQL connection string. Setting it selects PostgreSQL metadata and requires private object storage; it does not silently fall back to SQLite.
