@@ -19,6 +19,7 @@ COPY backend/agent_gateway/agent_tool_loop.py ./agent_tool_loop.py
 COPY backend/agent_gateway/tool_audit.py ./tool_audit.py
 COPY backend/broker/audit_log.py ./audit_log.py
 COPY backend/broker/artifact_store.py ./artifact_store.py
+COPY backend/broker/job_store.py ./job_store.py
 COPY packages/agent-core/agent-playbooks.json ./agent-playbooks.json
 RUN sed -i 's|Path(__file__).resolve().parents\[2\] / "packages" / "agent-core" / "agent-playbooks.json"|Path(__file__).resolve().parent / "agent-playbooks.json"|' app.py \
     && mkdir -p /data \
