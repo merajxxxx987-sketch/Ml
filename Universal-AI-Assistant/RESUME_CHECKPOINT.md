@@ -592,3 +592,17 @@ This section is the authoritative handoff point. If the user opens a new chat/ta
 - No email/SMS OTP, public registration, user accounts, or typed second password added. Existing owner command remains available as recovery.
 - CI tests added for signed-session-only enrollment, missing-domain fail-closed behavior, origin allowlisting and single-use challenge consumption. Run fresh Agent Core and Tool Worker workflows and inspect Android APK build after these code changes before claiming success.
 - External implementation references: Expo's passkey integration and native build requirements; Google Android Credential Manager / WebAuthn origin guidance; `react-native-passkeys` 0.4.2 setup and API.
+
+
+## Latest passkey and repository verification — 2026-11-22
+- Follow-up hardening: Android passkey origin is checked against the exact `android:apk-key-hash:<base64url SHA-256 signing certificate>` format; HTTPS origins must match the configured RP domain. Malformed ports fail closed.
+- Passkey SQLite directory/file permissions are restricted (new directory mode 0700; database file mode 0600). Docker creates and assigns `/data` to the gateway user. The deployment still must mount persistent storage there.
+- Added per-process passkey login throttling (10 requests / 15 minutes); production hosting must also enforce shared edge rate limiting.
+- Added `docs/PASSKEY_SETUP.md` with exact Android Asset Links, final signing fingerprint, RP ID/origin and enrollment steps. No real hostname or fingerprint has been guessed.
+- Added native `react-native-passkeys@0.4.2` dependency and mobile UI/client methods. Native module is dynamically imported only when passkey actions are used so Node-based agent-core tests do not load Android native code.
+- Current code commits include passkey backend, Docker data directory, native client/UI, tests, workflow push triggers, Android origin validation, throttling and setup guide. Latest known commit at checkpoint: `78278d38a8f4bab112d0ab3987ccec231d47fe12`.
+- Current-head CI is **not verified**: the GitHub connector's current commit status response is empty and its commit-workflow wrapper did not return a run for the latest commit. Earlier run `45002647655` passed gateway tests, unit tests, typecheck, JS export and native prebuild before the passkey additions; its Android assembleDebug was still in progress at the last poll. Do not treat that earlier run as validation of passkey code.
+- Branch comparison against `main` reports `diverged`, 470 commits ahead and 5 behind. Do not merge PR #1 or rebase automatically; inspect the divergence carefully before any merge.
+- PR #1 remains Draft/open/unmerged; main unchanged.
+- Remaining activation requirements: stable HTTPS gateway/RP domain, correct Android Asset Links for the final APK signing cert, private persistent `/data` volume, server-side environment settings, real passkey enrollment on Redmi 13C and a full app-restart login test.
+- AI-to-GitHub autonomous tool calling and owner-approved write/build queue are still **not implemented**. The fixed-repository GitHub bridge can be called by the authenticated app, but the agents' provider gateway still explicitly says tool dispatch is not connected. Next engineering phase: implement a typed GitHub proposal queue with preview + explicit owner approval, then wire a bounded agent tool-call loop; never give agents arbitrary shell, repository, branch or workflow access.
