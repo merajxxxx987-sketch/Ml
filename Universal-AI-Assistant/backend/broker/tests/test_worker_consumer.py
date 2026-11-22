@@ -8,7 +8,7 @@ from contextlib import contextmanager
 from pathlib import Path
 from types import SimpleNamespace
 
-from job_store import Job, Lease
+from job_store import BrokerError, Job, Lease
 from worker_consumer import (
     ConsumerError,
     DurableWorkerConsumer,
