@@ -113,10 +113,16 @@ def _migrate_artifacts(source: sqlite3.Connection, store: ArtifactStore,
             copied += 1
         if apply:
             with store._connect() as target:
-                existing = target.execute("SELECT sha256, storage_key FROM artifacts WHERE artifact_id=?",
-                                           (row["artifact_id"],)).fetchone()
-                if existing and (existing["sha256"] != row["sha256"] or existing["storage_key"] != row["storage_key"]):
-                    raise RuntimeError(f"target artifact conflicts with source: {row['artifact_id']}")
+                existing = target.execute("""
+                    SELECT actor_id, workspace_id, kind, original_name, size_bytes,
+                           sha256, storage_key, status, created_at
+                    FROM artifacts WHERE artifact_id=?
+                """, (row["artifact_id"],)).fetchone()
+                if existing:
+                    for field in ("actor_id", "workspace_id", "kind", "original_name",
+                                  "size_bytes", "sha256", "storage_key", "status", "created_at"):
+                        if existing[field] != row[field]:
+                            raise RuntimeError(f"target artifact conflicts with source: {row['artifact_id']}")
                 if "expires_at" in columns:
                     expires_at = row["expires_at"]
                 else:
@@ -137,7 +143,7 @@ def _migrate_artifacts(source: sqlite3.Connection, store: ArtifactStore,
                       row["status"], row["created_at"], expires_at))
     # Scan leases are ephemeral credentials. They are intentionally not migrated;
     # quarantined artifacts must receive a fresh one-use lease after cutover.
-    return copied
+    return len(rows)
 
 
 def _verify_local_object(source_root: Path, row: sqlite3.Row) -> None:
@@ -180,13 +186,13 @@ def _migrate_jobs(source: sqlite3.Connection, apply: bool) -> int:
     for row in rows:
         with job_store._connect() as target:
             existing = target.execute("""
-                SELECT job_id, operation, artifact_id, input_sha256 FROM jobs
-                WHERE job_id=? OR (actor_id=? AND workspace_id=? AND idempotency_key=?)
+                SELECT job_id, actor_id, workspace_id, idempotency_key, operation, artifact_id, input_sha256
+                FROM jobs WHERE job_id=? OR (actor_id=? AND workspace_id=? AND idempotency_key=?)
             """, (row["job_id"], row["actor_id"], row["workspace_id"], row["idempotency_key"])).fetchone()
             if existing:
-                if (existing["job_id"] != row["job_id"] or existing["operation"] != row["operation"]
-                        or existing["artifact_id"] != row["artifact_id"]
-                        or existing["input_sha256"] != row["input_sha256"]):
+                if any(existing[field] != row[field] for field in (
+                        "job_id", "actor_id", "workspace_id", "idempotency_key",
+                        "operation", "artifact_id", "input_sha256")):
                     raise RuntimeError(f"target job conflicts with source: {row['job_id']}")
                 continue
             placeholders = ",".join("?" for _ in columns)
