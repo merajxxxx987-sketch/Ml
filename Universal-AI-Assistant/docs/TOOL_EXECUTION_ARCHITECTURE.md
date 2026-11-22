@@ -50,3 +50,35 @@ The mobile app is a control plane. External tools run on a trusted, isolated bac
 - Disposable per-job runtime, egress denial, resource quotas, worker cancellation and output lifecycle.
 - MobSF gateway integration, Maestro/emulator image, app job/result UI and device testing.
 - No image is considered installed/deployed until CI and deployment verify it. Android Studio GUI is not part of headless workers; Android SDK CLI + Gradle are used.
+
+
+## Coordinated delivery: two parallel workstreams
+
+This project is intentionally delivered as two coordinated tracks, not as a tools-only project:
+
+### Track A — AI assistant and mobile app
+- Preserve the nine-agent model: Mira/Scout/Echo/Verity and Atlas/Pixel/Forge/Sentinel/Skeptic.
+- Keep Atlas as engineering lead and Admin/ as priority routing only; neither is an authentication or permission bypass.
+- Continue the mobile experience (Home, Team, Tasks, Admin, Tools), persistent task history, real conversation/provider adapters, server-backed task state and user-facing job progress.
+- Keep the app honest about tool/agent readiness: a catalog item is not an installed tool, a queued task is not a running task, and an injected runner is not a live AI provider.
+- Do not migrate private legacy profile files, credentials or signing material into the app repository.
+
+### Track B — developer and reverse-engineering tools
+- Build and verify the Android SDK/Gradle/ADB, JADX/APKTool and Semgrep/Gitleaks/Trivy worker images; deploy MobSF only as a separately isolated service.
+- Complete the broker, quarantine scanner attestation, artifact retention/deletion, audit wiring and disposable per-job sandbox.
+- Keep tool operations typed and bounded; never expose arbitrary shell, paths, flags or worker credentials to the mobile client.
+
+### Shared integration boundary
+- Added packages/agent-core/src/tool-execution.ts as the first shared capability contract. It maps approved typed broker operations to the agents allowed to request them and validates artifact SHA-256, workspace identity, operation risk and approval state before a client-side request can be planned.
+- Added packages/agent-core/tests/tool-execution.test.mjs for allowlist, digest, agent capability and risk-escalation checks.
+- This is a client-side planning guard only. The trusted gateway must independently authenticate the user, authorize workspace/artifact access, verify the stored digest and enforce server-side owner approval. It does not call the worker or execute tools yet.
+- Work in both tracks should proceed in parallel against this shared contract, with integration tests added whenever either side changes the contract.
+
+### Delivery gates
+1. Fix and verify the existing Android SDK image failure from its exact Actions log; then run all specialist image smoke tests.
+2. Complete retention/deletion and audit event wiring; add a real scanner adapter that attests the exact quarantined bytes.
+3. Complete signed-session identity and workspace ACL before enabling any gateway route.
+4. Connect gateway → broker → disposable worker → artifact result; never expose worker tokens to the app.
+5. Connect agent capability selection and mobile task/result UI to the authenticated gateway.
+6. Run both workstreams' unit tests, integration tests, Docker builds, Android bundle/typecheck, APK build and physical-device checks.
+7. Keep the PR draft and main branch untouched until the user explicitly approves release/merge.
