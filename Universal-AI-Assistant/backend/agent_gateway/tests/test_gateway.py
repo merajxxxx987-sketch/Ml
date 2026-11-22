@@ -129,6 +129,13 @@ class AgentGatewayTests(unittest.TestCase):
                          ["task.started", "task.completed"])
         denied = self.client.get("/v1/admin/tool-audit", headers=self.headers())
         self.assertEqual(denied.status_code, 401)
+        secret = "session-signing-secret-that-is-at-least-32-bytes"
+        with patch.dict(os.environ, {"UAA_SESSION_SIGNING_SECRET": secret}):
+            owner_token = self.make_session(secret)
+            allowed = self.client.get("/v1/admin/tool-audit?task_id=audit-task-1",
+                                      headers={"Authorization": "Bearer " + owner_token})
+        self.assertEqual(allowed.status_code, 200, allowed.text)
+        self.assertEqual(len(allowed.json()["events"]), 2)
 
     def test_provider_fallback_is_only_for_transient_failures(self):
         async def flaky_call(config, prompt, request):
