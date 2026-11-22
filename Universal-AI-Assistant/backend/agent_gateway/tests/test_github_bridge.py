@@ -93,6 +93,18 @@ class GitHubBridgeTests(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(result["accepted"])
         self.assertEqual(result["branch"], github_bridge.DEFAULT_BRANCH)
 
+
+    async def test_latest_build_status_returns_empty_when_no_runs_exist(self):
+        async def fake_request(method, endpoint, **kwargs):
+            self.assertEqual(method, "GET")
+            self.assertIn("/actions/workflows/universal-ai-assistant.yml/runs", endpoint)
+            self.assertEqual(kwargs["params"]["branch"], github_bridge.DEFAULT_BRANCH)
+            return {"workflow_runs": []}
+        with patch.object(github_bridge, "_request", new=AsyncMock(side_effect=fake_request)):
+            result = await github_bridge.latest_build_status()
+        self.assertIsNone(result["latest"])
+        self.assertEqual(result["branch"], github_bridge.DEFAULT_BRANCH)
+
     async def test_build_status_rejects_runs_from_any_other_branch(self):
         async def fake_request(method, endpoint, **kwargs):
             return {"head_branch": "main"}
