@@ -26,6 +26,10 @@ class DeviceLockError(ValueError):
     pass
 
 
+class DeviceLockRateLimited(DeviceLockError):
+    pass
+
+
 def _db_path() -> Path:
     return Path(os.getenv("UAA_DEVICE_LOCK_DB_PATH", "/data/uaa-device-lock.sqlite3"))
 
@@ -166,7 +170,7 @@ def create_authentication_challenge(device_id: str, client_key: str) -> dict:
             (client_key,),
         ).fetchone()
         if row and now - int(row["window_started"]) < _RATE_WINDOW and int(row["attempts"]) >= _RATE_LIMIT:
-            raise DeviceLockError("Too many device authentication attempts. Try again later.")
+            raise DeviceLockRateLimited("Too many device authentication attempts. Try again later.")
         if row and now - int(row["window_started"]) < _RATE_WINDOW:
             db.execute("UPDATE device_lock_attempts SET attempts=attempts+1 WHERE client_key=?", (client_key,))
         else:
