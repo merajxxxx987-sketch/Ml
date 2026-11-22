@@ -281,6 +281,8 @@ test("artifact upload, scanner verdict and broker job controls use owner session
     const scanned = await scanQuarantinedArtifact(session,artifact.artifactId);
     assert.equal(scanned.status,"approved");
     assert.equal(scanned.scanner.engine,"test-scanner");
+    const scanCall = captured.find(call=>call.url.includes("/scan"));
+    assert.ok(scanCall.init.signal instanceof AbortSignal);
 
     const created = await createArtifactJob(session,artifact.artifactId,"apk.inspect");
     assert.equal(created.jobId,job.jobId);
@@ -288,6 +290,11 @@ test("artifact upload, scanner verdict and broker job controls use owner session
     const bodyJson=JSON.parse(createdCall.init.body);
     assert.equal(bodyJson.operation,"apk.inspect");
     assert.ok(bodyJson.idempotencyKey);
+    const retry = await createArtifactJob(session,artifact.artifactId,"apk.inspect");
+    assert.equal(retry.jobId,job.jobId);
+    const idempotencyCalls = captured.filter(call=>call.url.endsWith("/jobs") && call.init.method==="POST");
+    assert.notEqual(JSON.parse(idempotencyCalls[0].init.body).idempotencyKey,
+      JSON.parse(idempotencyCalls[1].init.body).idempotencyKey);
 
     const fetched = await fetchBrokerArtifactJob(session,job.jobId);
     assert.equal(fetched.status,"queued");
