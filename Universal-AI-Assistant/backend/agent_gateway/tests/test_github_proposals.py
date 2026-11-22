@@ -78,7 +78,7 @@ class GitHubProposalTests(unittest.IsolatedAsyncioTestCase):
     async def test_proposal_path_cannot_escape_project_root(self):
         with self.assertRaises(HTTPException) as raised:
             await github_proposals.create("../../README.md", "safe", "test: escape")
-        self.assertEqual(raised.exception.status_code, 403)
+        self.assertEqual(raised.exception.status_code, 400)
 
 
 if __name__ == "__main__":
