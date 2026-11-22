@@ -209,7 +209,7 @@ class WorkerSafetyTests(unittest.TestCase):
                 completed = subprocess.CompletedProcess(args=[], returncode=0, stdout="", stderr="")
                 with patch("app.WORKSPACE_ROOT", Path(temp)), \
                      patch("app.shutil.which", return_value=binary), \
-                     patch("app.subprocess.run", return_value=completed) as run, \
+                     patch("app._run_limited", return_value=completed) as run, \
                      patch("app._scan_summary", return_value={"finding_count": 0}):
                     result = run_job(request)
                 self.assertEqual(result["tool"], operation.split(".")[-1] if operation != "filesystem.trivy" else "trivy")
