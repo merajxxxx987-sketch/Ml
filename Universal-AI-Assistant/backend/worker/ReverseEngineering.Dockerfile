@@ -1,9 +1,9 @@
 # Build only with SHA-256 values independently verified against upstream release metadata.
 FROM python:3.12-slim-bookworm
 
-ARG JADX_VERSION
-ARG JADX_SHA256
-ARG APKTOOL_VERSION
+ARG JADX_VERSION=1.5.2
+ARG JADX_SHA256=5a8b480839c9c61527895d81d5572182279d973abe112047417f237df958a3aa
+ARG APKTOOL_VERSION=2.11.1
 ARG APKTOOL_SHA256
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
@@ -27,6 +27,7 @@ RUN set -eux; \
     echo "${APKTOOL_SHA256}  /opt/tools/apktool.jar" | sha256sum --check --strict; \
     printf '#!/bin/sh\nexec java -jar /opt/tools/apktool.jar "$@"\n' > /usr/local/bin/apktool; \
     chmod 0755 /usr/local/bin/apktool; \
+    chmod 0755 /opt/tools/jadx/bin/jadx; \
     ln -s /opt/tools/jadx/bin/jadx /usr/local/bin/jadx
 
 WORKDIR /opt/worker
