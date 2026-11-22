@@ -8,7 +8,7 @@ import { ADMIN_COMMANDS, parseAdminCommand } from "@uaa/agent-core/commands";
 import type { TaskStatus } from "@uaa/agent-core/orchestrator";
 import { TOOL_CATALOG, TOOL_CATEGORIES } from "@uaa/agent-core/toolkit";
 import { TOOL_CAPABILITIES } from "@uaa/agent-core/tool-execution";
-import { unlockOwner, fetchGitHubBridgeStatus, dispatchGitHubBuild, fetchLatestGitHubBuild } from "@uaa/agent-core/gateway-client";
+import { unlockOwner, fetchGitHubBridgeStatus, dispatchGitHubBuild, fetchLatestGitHubBuild, fetchProviderRateLimits, type ProviderRateLimit } from "@uaa/agent-core/gateway-client";
 
 type Tab = "home" | "team" | "tasks" | "admin" | "tools";
 type Task = { id:string; title:string; mode:string; priority:"normal"|"urgent"; assignedTo:AgentId; status:TaskStatus; createdAt:string; requiresApproval:boolean };
@@ -40,6 +40,8 @@ export default function App() {
   const [unlockStatus,setUnlockStatus] = useState("");
   const [ownerToken,setOwnerToken] = useState<string | null>(null);
   const [githubBridgeMessage,setGithubBridgeMessage] = useState("GitHub status has not been checked.");
+  const [providerLimits,setProviderLimits] = useState<ProviderRateLimit[]>([]);
+  const [providerLimitMessage,setProviderLimitMessage] = useState("No provider quota status checked yet.");
   const gatewayBaseUrl = process.env.EXPO_PUBLIC_UAA_GATEWAY_URL ?? "";
 
   useEffect(() => {
@@ -86,6 +88,29 @@ export default function App() {
     } catch (error) {
       setUnlockStatus(error instanceof Error ? error.message : "Owner unlock failed.");
     }
+  }
+
+  async function checkProviderLimits() {
+    if (!ownerToken || !gatewayBaseUrl) return;
+    setProviderLimitMessage("Checking provider quota reset information…");
+    try {
+      const result = await fetchProviderRateLimits({baseUrl:gatewayBaseUrl,accessToken:ownerToken});
+      setProviderLimits(result.rateLimits);
+      setProviderLimitMessage(result.rateLimits.length
+        ? "Provider limit information updated from server response metadata."
+        : "No active provider rate limits are recorded.");
+    } catch (error) {
+      setProviderLimitMessage(error instanceof Error ? error.message : "Provider quota status check failed.");
+    }
+  }
+
+  function formatProviderReset(value: string | null) {
+    if (!value) return "Reset time not supplied by provider; exact time is unknown.";
+    const date = new Date(value);
+    if (!Number.isFinite(date.getTime())) return "Provider reset time could not be interpreted.";
+    return date.toLocaleString("en-GB", {
+      timeZone: "Asia/Dhaka", dateStyle: "medium", timeStyle: "medium"
+    }) + " (Bangladesh time)";
   }
 
   async function checkGitHubBridge() {
@@ -157,6 +182,7 @@ export default function App() {
         <Text style={s.copy}>Mira coordinates your requests. Atlas leads engineering work. Agents will show as active only after a real runner is connected.</Text>
         <View style={s.card}><Text style={s.label}>PROJECT STATUS</Text><Text style={s.cardTitle}>Foundation in progress</Text><Text style={s.copy}>The workspace and command routing are being prepared. Live AI execution is not connected yet.</Text><View style={s.metrics}><Text style={s.metric}>09{"\n"}<Text style={s.metricLabel}>AGENTS</Text></Text><Text style={s.metric}>{tasks.length}{"\n"}<Text style={s.metricLabel}>LOCAL TASKS</Text></Text><Text style={s.metric}>{urgent}{"\n"}<Text style={s.metricLabel}>ADMIN QUEUE</Text></Text></View></View>
         <View style={s.card}><Text style={s.label}>SERVER-SIDE AI PROVIDER GATEWAY</Text><Text style={s.cardTitle}>Gemini · Qwen · Groq · OpenRouter</Text><Text style={s.copy}>Server-side adapters and the shared nine-agent playbook are implemented in source. This is a private single-owner app: no public accounts or registration. Owner unlock uses a server-held Argon2id hash; the app stores neither the phrase nor the session token on disk.</Text><Text style={s.queued}>ADAPTER SOURCE READY · LIVE CONNECTION PENDING</Text></View>
+        <View style={s.card}><Text style={s.label}>AI PROVIDER QUOTA / RESET TRACKER</Text><Text style={s.cardTitle}>Token and rate-limit recovery</Text><Text style={s.copy}>When a provider reports a quota limit, its reset information is recorded. Exact time is shown only when the provider supplies reliable metadata; otherwise the app says the time is unknown. All displayed times use Bangladesh time.</Text><Text style={s.small}>{providerLimitMessage}</Text>{providerLimits.map(item=><View key={item.provider} style={s.agentCard}><Text style={s.agentName}>{item.provider.toUpperCase()} · RATE LIMITED</Text><Text style={s.small}>{formatProviderReset(item.retryAt)}</Text>{item.retryAfterSeconds!==null?<Text style={s.small}>Approximate remaining time at last check: {Math.ceil(item.retryAfterSeconds/60)} minute(s)</Text>:null}</View>)}<TouchableOpacity disabled={!ownerToken} onPress={checkProviderLimits} style={[s.button,!ownerToken&&s.disabled]}><Text style={s.buttonText}>CHECK AI QUOTA RESET TIMES</Text></TouchableOpacity>{!ownerToken?<Text style={s.small}>Unlock owner controls first to check the private gateway.</Text>:null}</View>
         <Text style={s.section}>Start a task</Text><Text style={s.hint}>Normal request: write normally. Highest priority: start with Admin/</Text>
         <TextInput value={input} onChangeText={setInput} multiline placeholder="e.g. Admin/ fix Find and fix app bugs" placeholderTextColor="#71809d" style={s.input}/>
         <TouchableOpacity disabled={!input.trim()} onPress={addTask} style={[s.button,!input.trim()&&s.disabled]}><Text style={s.buttonText}>ADD TO TASK QUEUE →</Text></TouchableOpacity>
