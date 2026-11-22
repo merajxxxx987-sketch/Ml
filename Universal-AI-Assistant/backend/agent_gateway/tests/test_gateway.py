@@ -358,6 +358,19 @@ class AgentGatewayTests(unittest.TestCase):
 
 
 
+    def test_owner_session_logout_revokes_the_bearer_token_server_side(self):
+        secret = "owner-session-signing-secret-at-least-32-bytes"
+        token = self.make_session(secret)
+        with patch.dict(os.environ, {"UAA_SESSION_SIGNING_SECRET": secret}, clear=False):
+            headers = {"Authorization": "Bearer " + token}
+            before = self.client.get("/v1/agents", headers=headers)
+            self.assertEqual(before.status_code, 200)
+            logout = self.client.post("/v1/admin/session/logout", headers=headers)
+            self.assertEqual(logout.status_code, 200)
+            self.assertTrue(logout.json()["revoked"])
+            after = self.client.get("/v1/agents", headers=headers)
+            self.assertEqual(after.status_code, 401)
+
     def test_passkey_management_requires_a_signed_owner_session(self):
         denied = self.client.post("/v1/admin/passkeys/registration/options", headers=self.headers())
         self.assertEqual(denied.status_code, 401)
