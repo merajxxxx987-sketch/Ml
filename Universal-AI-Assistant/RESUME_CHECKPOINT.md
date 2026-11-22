@@ -339,3 +339,7 @@ This section is the authoritative handoff point. If the user opens a new chat/ta
 - Fixed `WorkspaceACL.grant_member`: only an owner can change an existing admin's role; an owner record cannot be demoted through member grants. Added regression tests for both paths.
 - Latest ACL source/test commits: `7065aaa1b3296f18e363009940a00e21ad46ec5d` and `cd9f4ebf95dd7ef2c5566aae8ec12e29661fd507`.
 - The newest broker workflow must run against the final branch head before ACL code is considered verified. The APK artifact and tool-worker CI results recorded above are independently verified and unchanged.
+
+
+- Final ACL review also moved role authorization and grant/revoke mutations into the same SQLite `BEGIN IMMEDIATE` transaction, closing a time-of-check/time-of-use window where membership could change between authorization and mutation. Workspace bootstrap now explicitly commits/rolls back and closes its connection. Commit: `14663e4af9395ebf41ea029024416951da577442`.
+- Re-run broker CI against the latest PR head; until then, the new ACL implementation and regression tests are committed but not yet CI-verified.
