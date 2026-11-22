@@ -56,3 +56,9 @@ npm --workspace universal-ai-assistant-mobile run start
 The private agent gateway can be run separately from `backend/agent_gateway`; see its README. A local development gateway token is not suitable for an APK or public deployment.
 
 This is source code, not a verified APK. APK generation and real-device verification remain release steps.
+
+
+## Owner artifact workspace
+- The mobile Admin screen can select APK and source ZIP files through Android's document picker, upload them into private quarantine, request trusted scanning, create typed broker jobs, refresh/cancel jobs and review owner-scoped artifact/job history.
+- APK scanning requires the configured MobSF verdict policy. Source ZIP scanning requires Semgrep, redacted Gitleaks, Trivy and an explicit `SOURCE_VERDICT_POLICY` module:function. No finding score is interpreted as approval automatically.
+- Artifact and job history endpoints are restricted to the signed owner and exact workspace. Mobile never receives object-storage paths, worker URLs or worker credentials.
