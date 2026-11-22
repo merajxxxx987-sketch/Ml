@@ -463,7 +463,7 @@ async def unlock_owner(request: Request, payload: OwnerUnlockRequest) -> dict:
     return {"accessToken": issue_owner_session(), "tokenType": "Bearer", "expiresIn": 3600, "role": "owner"}
 
 
-@app.post("/v1/admin/session/logout", dependencies=[Depends(require_owner_session)])
+@app.post("/v1/admin/session/logout")
 async def owner_session_logout(principal: SessionPrincipal = Depends(require_owner_session)) -> dict:
     revoked = session_store.revoke_session(principal.token_id)
     return {"revoked": revoked}
