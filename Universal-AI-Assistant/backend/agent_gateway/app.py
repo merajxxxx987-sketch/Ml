@@ -250,7 +250,12 @@ def _provider_rate_limit_info(provider: str, response: httpx.Response) -> dict:
             return None
 
     headers = response.headers
-    raw_retry = headers.get("retry-after", "").strip()
+    def header(name: str) -> str:
+        try:
+            return headers.get(name, "") or ""
+        except TypeError:
+            return headers.get(name) or ""
+    raw_retry = header("retry-after").strip()
     if raw_retry:
         retry_seconds = duration(raw_retry)
         if retry_seconds is None:
@@ -265,7 +270,7 @@ def _provider_rate_limit_info(provider: str, response: httpx.Response) -> dict:
 
     if retry_seconds is None and retry_at is None:
         # Some providers publish an absolute Unix reset timestamp.
-        raw_epoch = headers.get("x-ratelimit-reset", "").strip()
+        raw_epoch = header("x-ratelimit-reset").strip()
         if raw_epoch:
             try:
                 epoch = float(raw_epoch)
@@ -279,7 +284,7 @@ def _provider_rate_limit_info(provider: str, response: httpx.Response) -> dict:
 
     if retry_seconds is None and retry_at is None:
         for header in ("x-ratelimit-reset-requests", "x-ratelimit-reset-tokens"):
-            retry_seconds = duration(headers.get(header, ""))
+            retry_seconds = duration(header(header))
             if retry_seconds is not None:
                 break
 
