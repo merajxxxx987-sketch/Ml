@@ -8,7 +8,7 @@ import time
 import uuid
 from pathlib import Path
 
-_EVENT_TYPES = {"task.started", "tool.requested", "tool.completed", "tool.failed", "task.completed", "task.failed"}
+_EVENT_TYPES = {"task.started", "tool.requested", "tool.completed", "tool.failed", "tool.cancel_requested", "tool.cancelled", "task.completed", "task.failed"}
 _ID = re.compile(r"^[A-Za-z0-9_.:-]{1,128}$")
 _AGENT = re.compile(r"^[a-z0-9_-]{1,32}$")
 _OPERATION = re.compile(r"^[a-z][a-z0-9_.-]{1,39}$")
@@ -96,6 +96,38 @@ def record_event(task_id: str, agent_id: str, event_type: str, *, operation: str
         finally:
             db.close()
     return event_id
+
+
+def get_cancellable_job(job_id: str) -> dict | None:
+    try:
+        normalized = str(uuid.UUID(job_id))
+    except (ValueError, TypeError, AttributeError):
+        raise ValueError("Invalid job identifier.")
+    if os.getenv("UAA_DATABASE_URL", "").strip():
+        import psycopg
+        from psycopg.rows import dict_row
+        dsn = os.getenv("UAA_DATABASE_URL", "").strip()
+        with psycopg.connect(dsn, connect_timeout=5, row_factory=dict_row) as db:
+            row = db.execute("""SELECT task_id,agent_id,operation FROM uaa_tool_audit
+                WHERE job_id=%s AND event_type='tool.requested' LIMIT 1""", (normalized,)).fetchone()
+            if not row:
+                return None
+            terminal = db.execute("""SELECT 1 FROM uaa_tool_audit WHERE job_id=%s
+                AND event_type IN ('tool.completed','tool.failed','tool.cancel_requested','tool.cancelled')
+                LIMIT 1""", (normalized,)).fetchone()
+            return None if terminal else dict(row)
+    db = _sqlite_connect()
+    try:
+        row = db.execute("""SELECT task_id,agent_id,operation FROM uaa_tool_audit
+            WHERE job_id=? AND event_type='tool.requested' LIMIT 1""", (normalized,)).fetchone()
+        if not row:
+            return None
+        terminal = db.execute("""SELECT 1 FROM uaa_tool_audit WHERE job_id=?
+            AND event_type IN ('tool.completed','tool.failed','tool.cancel_requested','tool.cancelled')
+            LIMIT 1""", (normalized,)).fetchone()
+        return None if terminal else dict(row)
+    finally:
+        db.close()
 
 
 def list_events(*, limit: int = 50, task_id: str | None = None) -> list[dict]:
