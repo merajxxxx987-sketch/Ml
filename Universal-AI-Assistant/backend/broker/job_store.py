@@ -1,0 +1,287 @@
+"""SQLite-backed broker primitives. Deliberately no HTTP routes or public auth bypass.
+
+Only trusted backend code may call this module after validating a signed user session
+and workspace membership. It never accepts client-supplied roles or filesystem paths.
+"""
+from __future__ import annotations
+
+import hashlib
+import hmac
+import json
+import secrets
+import sqlite3
+import uuid
+from dataclasses import dataclass
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+from typing import Any, Literal
+
+Operation = Literal[
+    "apk.inspect", "apk.decompile", "apk.decode_resources",
+    "source.semgrep", "secrets.gitleaks", "filesystem.trivy",
+]
+ALLOWED_OPERATIONS = {
+    "apk.inspect", "apk.decompile", "apk.decode_resources",
+    "source.semgrep", "secrets.gitleaks", "filesystem.trivy",
+}
+ACTIVE = {"queued", "leased", "running"}
+TERMINAL = {"succeeded", "failed", "cancelled"}
+
+
+class BrokerError(Exception):
+    """Base class for expected broker errors."""
+
+
+class Conflict(BrokerError):
+    pass
+
+
+class NotFound(BrokerError):
+    pass
+
+
+class Unauthorized(BrokerError):
+    pass
+
+
+def _now() -> datetime:
+    return datetime.now(timezone.utc)
+
+
+def _iso(value: datetime) -> str:
+    return value.astimezone(timezone.utc).isoformat()
+
+
+def _token_hash(token: str) -> str:
+    return hashlib.sha256(token.encode("utf-8")).hexdigest()
+
+
+@dataclass(frozen=True)
+class Job:
+    job_id: str
+    actor_id: str
+    workspace_id: str
+    operation: str
+    artifact_id: str
+    input_sha256: str
+    status: str
+    attempt: int
+    created_at: str
+    updated_at: str
+    result: dict[str, Any] | None = None
+    error_code: str | None = None
+
+
+@dataclass(frozen=True)
+class Lease:
+    job: Job
+    worker_id: str
+    lease_token: str
+    expires_at: str
+
+
+class JobStore:
+    """Durable queue primitives; identity and ACL checks belong in the trusted gateway."""
+
+    def __init__(self, database: str | Path, *, max_attempts: int = 3):
+        if max_attempts < 1:
+            raise ValueError("max_attempts must be positive")
+        self.database = str(database)
+        self.max_attempts = max_attempts
+        if self.database != ":memory:":
+            Path(self.database).parent.mkdir(parents=True, exist_ok=True)
+        with self._connect() as db:
+            db.execute("""
+                CREATE TABLE IF NOT EXISTS jobs (
+                    job_id TEXT PRIMARY KEY,
+                    actor_id TEXT NOT NULL,
+                    workspace_id TEXT NOT NULL,
+                    operation TEXT NOT NULL,
+                    artifact_id TEXT NOT NULL,
+                    input_sha256 TEXT NOT NULL,
+                    idempotency_key TEXT NOT NULL,
+                    status TEXT NOT NULL,
+                    attempt INTEGER NOT NULL DEFAULT 0,
+                    worker_id TEXT,
+                    lease_token_hash TEXT,
+                    lease_expires_at TEXT,
+                    result_json TEXT,
+                    error_code TEXT,
+                    created_at TEXT NOT NULL,
+                    updated_at TEXT NOT NULL,
+                    UNIQUE(actor_id, workspace_id, idempotency_key)
+                )
+            """)
+            db.execute("CREATE INDEX IF NOT EXISTS jobs_queue_idx ON jobs(status, created_at)")
+
+    def _connect(self) -> sqlite3.Connection:
+        db = sqlite3.connect(self.database, timeout=10, isolation_level="IMMEDIATE")
+        db.row_factory = sqlite3.Row
+        db.execute("PRAGMA foreign_keys = ON")
+        return db
+
+    @staticmethod
+    def _job(row: sqlite3.Row) -> Job:
+        return Job(
+            job_id=row["job_id"], actor_id=row["actor_id"],
+            workspace_id=row["workspace_id"], operation=row["operation"],
+            artifact_id=row["artifact_id"], input_sha256=row["input_sha256"],
+            status=row["status"], attempt=row["attempt"],
+            created_at=row["created_at"], updated_at=row["updated_at"],
+            result=json.loads(row["result_json"]) if row["result_json"] else None,
+            error_code=row["error_code"],
+        )
+
+    def create_job(
+        self, *, actor_id: str, workspace_id: str, operation: str,
+        artifact_id: str, input_sha256: str, idempotency_key: str,
+    ) -> Job:
+        # actor_id/workspace_id must be derived by a trusted gateway, never request headers.
+        if not all(isinstance(v, str) and v.strip() for v in
+                   (actor_id, workspace_id, artifact_id, idempotency_key)):
+            raise ValueError("actor, workspace, artifact and idempotency key are required")
+        if operation not in ALLOWED_OPERATIONS:
+            raise ValueError("operation is not allowlisted")
+        if len(idempotency_key) > 128 or len(artifact_id) > 256:
+            raise ValueError("identifier exceeds allowed length")
+        if len(input_sha256) != 64 or any(c not in "0123456789abcdef" for c in input_sha256.lower()):
+            raise ValueError("input_sha256 must be a SHA-256 hex digest")
+        now = _iso(_now())
+        job_id = str(uuid.uuid4())
+        with self._connect() as db:
+            existing = db.execute(
+                "SELECT * FROM jobs WHERE actor_id=? AND workspace_id=? AND idempotency_key=?",
+                (actor_id, workspace_id, idempotency_key),
+            ).fetchone()
+            if existing:
+                same = (existing["operation"] == operation and
+                        existing["artifact_id"] == artifact_id and
+                        hmac.compare_digest(existing["input_sha256"], input_sha256))
+                if not same:
+                    raise Conflict("idempotency key was already used with different job input")
+                return self._job(existing)
+            db.execute("""
+                INSERT INTO jobs(job_id, actor_id, workspace_id, operation, artifact_id,
+                    input_sha256, idempotency_key, status, created_at, updated_at)
+                VALUES(?,?,?,?,?,?,?,'queued',?,?)
+            """, (job_id, actor_id, workspace_id, operation, artifact_id,
+                  input_sha256.lower(), idempotency_key, now, now))
+            row = db.execute("SELECT * FROM jobs WHERE job_id=?", (job_id,)).fetchone()
+            return self._job(row)
+
+    def claim_next(self, *, worker_id: str, lease_seconds: int = 90) -> Lease | None:
+        if not worker_id.strip() or len(worker_id) > 128:
+            raise ValueError("valid worker_id is required")
+        if not 5 <= lease_seconds <= 600:
+            raise ValueError("lease_seconds must be between 5 and 600")
+        now = _now()
+        now_s = _iso(now)
+        expiry = _iso(now + timedelta(seconds=lease_seconds))
+        token = secrets.token_urlsafe(32)
+        with self._connect() as db:
+            # Expired leases are re-queued; max attempts prevents endless poison jobs.
+            expired = db.execute(
+                "SELECT job_id, attempt FROM jobs WHERE status IN ('leased','running') AND lease_expires_at < ?",
+                (now_s,),
+            ).fetchall()
+            for row in expired:
+                next_status = "failed" if row["attempt"] >= self.max_attempts else "queued"
+                db.execute("""
+                    UPDATE jobs SET status=?, worker_id=NULL, lease_token_hash=NULL,
+                        lease_expires_at=NULL, error_code=?, updated_at=? WHERE job_id=?
+                """, (next_status, "lease_expired" if next_status == "failed" else None,
+                      now_s, row["job_id"]))
+            row = db.execute(
+                "SELECT * FROM jobs WHERE status='queued' ORDER BY created_at, job_id LIMIT 1"
+            ).fetchone()
+            if row is None:
+                return None
+            attempt = row["attempt"] + 1
+            db.execute("""
+                UPDATE jobs SET status='leased', attempt=?, worker_id=?,
+                    lease_token_hash=?, lease_expires_at=?, updated_at=?
+                WHERE job_id=? AND status='queued'
+            """, (attempt, worker_id, _token_hash(token), expiry, now_s, row["job_id"]))
+            claimed = db.execute("SELECT * FROM jobs WHERE job_id=?", (row["job_id"],)).fetchone()
+            return Lease(self._job(claimed), worker_id, token, expiry)
+
+    def mark_running(self, *, job_id: str, worker_id: str, lease_token: str) -> Job:
+        return self._transition_worker(job_id, worker_id, lease_token, "running")
+
+    def complete(self, *, job_id: str, worker_id: str, lease_token: str,
+                 result: dict[str, Any]) -> Job:
+        if not isinstance(result, dict):
+            raise ValueError("result must be an object")
+        encoded = json.dumps(result, separators=(",", ":"), ensure_ascii=False)
+        if len(encoded.encode("utf-8")) > 256 * 1024:
+            raise ValueError("result exceeds 256 KiB")
+        return self._finish_worker(job_id, worker_id, lease_token, "succeeded", encoded, None)
+
+    def fail(self, *, job_id: str, worker_id: str, lease_token: str,
+             error_code: str) -> Job:
+        if not error_code or len(error_code) > 100:
+            raise ValueError("invalid error_code")
+        return self._finish_worker(job_id, worker_id, lease_token, "failed", None, error_code)
+
+    def _authorized_lease(self, db: sqlite3.Connection, job_id: str,
+                          worker_id: str, lease_token: str) -> sqlite3.Row:
+        row = db.execute("SELECT * FROM jobs WHERE job_id=?", (job_id,)).fetchone()
+        if row is None:
+            raise NotFound("job not found")
+        valid = (row["worker_id"] == worker_id and row["lease_token_hash"] is not None
+                 and hmac.compare_digest(row["lease_token_hash"], _token_hash(lease_token))
+                 and row["status"] in {"leased", "running"}
+                 and row["lease_expires_at"] is not None
+                 and row["lease_expires_at"] > _iso(_now()))
+        if not valid:
+            raise Unauthorized("worker lease is invalid, expired or no longer active")
+        return row
+
+    def _transition_worker(self, job_id: str, worker_id: str,
+                           lease_token: str, status: str) -> Job:
+        with self._connect() as db:
+            self._authorized_lease(db, job_id, worker_id, lease_token)
+            now = _iso(_now())
+            db.execute("UPDATE jobs SET status=?, updated_at=? WHERE job_id=?",
+                       (status, now, job_id))
+            return self._job(db.execute("SELECT * FROM jobs WHERE job_id=?", (job_id,)).fetchone())
+
+    def _finish_worker(self, job_id: str, worker_id: str, lease_token: str,
+                       status: str, result_json: str | None, error_code: str | None) -> Job:
+        with self._connect() as db:
+            self._authorized_lease(db, job_id, worker_id, lease_token)
+            now = _iso(_now())
+            db.execute("""
+                UPDATE jobs SET status=?, result_json=?, error_code=?,
+                    worker_id=NULL, lease_token_hash=NULL, lease_expires_at=NULL, updated_at=?
+                WHERE job_id=?
+            """, (status, result_json, error_code, now, job_id))
+            return self._job(db.execute("SELECT * FROM jobs WHERE job_id=?", (job_id,)).fetchone())
+
+    def cancel(self, *, job_id: str, actor_id: str) -> Job:
+        # The gateway must first authorize actor_id against the workspace ACL.
+        with self._connect() as db:
+            row = db.execute("SELECT * FROM jobs WHERE job_id=?", (job_id,)).fetchone()
+            if row is None:
+                raise NotFound("job not found")
+            if not hmac.compare_digest(row["actor_id"], actor_id):
+                raise Unauthorized("actor does not own this job")
+            if row["status"] in TERMINAL:
+                return self._job(row)
+            now = _iso(_now())
+            db.execute("""
+                UPDATE jobs SET status='cancelled', worker_id=NULL,
+                    lease_token_hash=NULL, lease_expires_at=NULL, updated_at=?
+                WHERE job_id=?
+            """, (now, job_id))
+            return self._job(db.execute("SELECT * FROM jobs WHERE job_id=?", (job_id,)).fetchone())
+
+    def get_job(self, *, job_id: str, actor_id: str) -> Job:
+        # The gateway must enforce workspace membership before exposing job details.
+        with self._connect() as db:
+            row = db.execute("SELECT * FROM jobs WHERE job_id=?", (job_id,)).fetchone()
+            if row is None:
+                raise NotFound("job not found")
+            if not hmac.compare_digest(row["actor_id"], actor_id):
+                raise Unauthorized("actor does not own this job")
+            return self._job(row)
