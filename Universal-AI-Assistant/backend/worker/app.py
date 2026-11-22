@@ -386,7 +386,8 @@ def run_security_scan(source: Path, request: JobRequest) -> dict:
             "--config", "/opt/uaa-rules/semgrep.yml", "--no-git-ignore"]),
         "secrets.gitleaks": ("gitleaks", ["detect", "--no-banner", "--no-color",
             "--redact=100", "--report-format", "json"]),
-        "filesystem.trivy": ("trivy", ["fs", "--quiet", "--offline-scan", "--format", "json",
+        "filesystem.trivy": ("trivy", ["fs", "--quiet", "--offline-scan", "--skip-db-update",
+            "--skip-java-db-update", "--format", "json",
             "--scanners", "vuln,misconfig,secret,license"]),
     }[request.operation]
     binary = shutil.which(tool_id)
