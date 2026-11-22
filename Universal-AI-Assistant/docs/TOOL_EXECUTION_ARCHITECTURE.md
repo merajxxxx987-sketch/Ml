@@ -32,7 +32,7 @@ The mobile app is a control plane. External tools run on a trusted, isolated bac
 - Job broker: typed job metadata, immutable input hashes, idempotency, bounded results and one-job worker leases.
 - Artifact ingestion: private UUID storage, streaming SHA-256, size limits, APK manifest check and quarantine-first status.
 - ZIP metadata inspection rejects unsafe paths, symlinks, encrypted/duplicate entries, excessive entry count/expanded size/compression ratio/path depth. No archive extraction occurs.
-- One-use scan lease binds artifact ID, trusted scan-job ID, SHA-256, token and expiry. Approval consumes the lease; worker re-hashes before opening.
+- One-use scan lease binds artifact ID, trusted scan-job ID, SHA-256, token and expiry. The trusted scanner adapter opens only those quarantined bytes, validates the scanner's measured digest/engine/version and consumes the lease on verdict. Failed scans invalidate the lease and remain quarantined. Worker re-hashes approved bytes before opening.
 - Append-only audit log primitive stores allowlisted scoped events in a hash chain; SQLite triggers block ordinary update/delete and verification detects changed history. Not yet wired to every state transition or backed by external WORM storage.
 
 ## Gateway contract — not implemented
@@ -45,7 +45,7 @@ The mobile app is a control plane. External tools run on a trusted, isolated bac
 
 ## Remaining production work
 - Identity provider, signed-session validation, workspace ACLs, rate/concurrency quotas and authenticated gateway.
-- Real isolated malware scanner adapter/callback and scanner attestation wiring.
+- Deploy a real isolated malware-scanner backend (the trusted adapter contract and exact-byte attestation are now implemented; production scanner service/network isolation still required).
 - Artifact expiry/deletion scheduler, audit wiring for every state transition, off-host immutable audit storage, encrypted storage, backups/restore and monitoring.
 - Disposable per-job runtime, egress denial, resource quotas, worker cancellation and output lifecycle.
 - MobSF gateway integration, Maestro/emulator image, app job/result UI and device testing.

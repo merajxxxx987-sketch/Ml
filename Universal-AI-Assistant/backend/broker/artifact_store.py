@@ -334,6 +334,60 @@ class ArtifactStore:
                          "expires_at": expires})
             return ScanLease(artifact_id, scan_job_id, artifact["sha256"], token, expires)
 
+    def open_for_scanner(self, *, artifact_id: str, scan_job_id: str,
+                         token: str) -> BinaryIO:
+        """Open exact quarantined bytes only for the matching active scanner lease."""
+        if not isinstance(artifact_id, str) or not artifact_id.strip() or len(artifact_id) > 256:
+            raise ValueError("valid artifact ID is required")
+        if not isinstance(scan_job_id, str) or not scan_job_id.strip() or len(scan_job_id) > 256:
+            raise ValueError("trusted scanner job ID is required")
+        if not isinstance(token, str) or len(token) < 16 or len(token) > 256:
+            raise ValueError("invalid scanner lease token")
+        with self._connect() as db:
+            artifact = db.execute("SELECT * FROM artifacts WHERE artifact_id=?",
+                                  (artifact_id,)).fetchone()
+            scan = db.execute("SELECT * FROM artifact_scans WHERE artifact_id=?",
+                              (artifact_id,)).fetchone()
+            now = datetime.now(timezone.utc).isoformat()
+            if artifact is None or scan is None:
+                raise InvalidScanAttestation("active scanner lease not found")
+            valid = (
+                artifact["status"] == "quarantined"
+                and artifact["expires_at"] > now
+                and scan["expires_at"] > now
+                and scan["scan_job_id"] == scan_job_id
+                and hmac.compare_digest(
+                    scan["token_hash"], hashlib.sha256(token.encode()).hexdigest())
+                and hmac.compare_digest(scan["sha256"], artifact["sha256"])
+            )
+            if not valid:
+                raise InvalidScanAttestation("scanner lease or artifact state is invalid")
+            storage_key, expected_digest = artifact["storage_key"], artifact["sha256"]
+        if not storage_key or storage_key.startswith("deleted:"):
+            raise ArtifactAccessDenied("artifact object is no longer available")
+        path = self.root / storage_key
+        if path.parent != self.root:
+            raise ArtifactError("artifact storage path is invalid")
+        flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0)
+        try:
+            descriptor = os.open(path, flags)
+        except OSError as exc:
+            raise ArtifactError("quarantined artifact cannot be opened safely") from exc
+        source = os.fdopen(descriptor, "rb")
+        digest = hashlib.sha256()
+        try:
+            if not stat.S_ISREG(os.fstat(source.fileno()).st_mode):
+                raise ArtifactError("artifact storage object is not a regular file")
+            for chunk in iter(lambda: source.read(_CHUNK), b""):
+                digest.update(chunk)
+            if not hmac.compare_digest(digest.hexdigest(), expected_digest):
+                raise ArtifactAccessDenied("artifact changed before scanner execution")
+            source.seek(0)
+            return source
+        except Exception:
+            source.close()
+            raise
+
     def finish_scan(self, *, artifact_id: str, scan_job_id: str, token: str,
                     scanned_sha256: str, result: ScanResult) -> Artifact:
         if not isinstance(artifact_id, str) or not artifact_id.strip() or len(artifact_id) > 256:
@@ -374,6 +428,31 @@ class ArtifactStore:
                 resource_id=artifact_id,
                 details={"scan_job_id": scan_job_id, "sha256": scanned_sha256})
             return self._artifact(artifact, result)
+
+    def abort_scan(self, *, artifact_id: str, scan_job_id: str,
+                   token: str, reason: str = "scanner_error") -> bool:
+        """Invalidate only the matching scanner lease and record a safe failure event."""
+        if not isinstance(reason, str) or not re.fullmatch(r"[a-z0-9_.-]{1,64}", reason):
+            raise ValueError("invalid scanner failure reason")
+        if not isinstance(token, str) or len(token) < 16 or len(token) > 256:
+            raise ValueError("invalid scanner lease token")
+        with self._connect() as db:
+            artifact = db.execute("SELECT actor_id, workspace_id FROM artifacts WHERE artifact_id=?",
+                                  (artifact_id,)).fetchone()
+            scan = db.execute("SELECT scan_job_id, token_hash FROM artifact_scans WHERE artifact_id=?",
+                              (artifact_id,)).fetchone()
+            if artifact is None or scan is None:
+                return False
+            token_hash = hashlib.sha256(token.encode()).hexdigest()
+            if (scan["scan_job_id"] != scan_job_id
+                    or not hmac.compare_digest(scan["token_hash"], token_hash)):
+                return False
+            db.execute("DELETE FROM artifact_scans WHERE artifact_id=?", (artifact_id,))
+            AuditLog.append_in_transaction(
+                db, event_type="artifact.scan_failed", actor_id=artifact["actor_id"],
+                workspace_id=artifact["workspace_id"], resource_id=artifact_id,
+                details={"scan_job_id": scan_job_id, "reason": reason})
+            return True
 
     def delete_owned(self, *, artifact_id: str, actor_id: str,
                      workspace_id: str) -> bool:

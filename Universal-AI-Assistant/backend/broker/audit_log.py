@@ -12,7 +12,7 @@ from typing import Any, Iterator
 
 GENESIS = "0" * 64
 _ALLOWED_EVENTS = {
-    "artifact.ingested", "artifact.scan_started", "artifact.approved",
+    "artifact.ingested", "artifact.scan_started", "artifact.scan_failed", "artifact.approved",
     "artifact.rejected", "artifact.deleted", "artifact.expired", "artifact.purged",
     "job.created", "job.leased", "job.started", "job.succeeded", "job.failed",
     "job.cancelled", "job.lease_expired",
