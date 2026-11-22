@@ -653,3 +653,69 @@ This section is the authoritative handoff point. If the user opens a new chat/ta
 - Hosting research: Render free Docker services sleep after 15 minutes, have ephemeral filesystems, and its free Postgres expires after 30 days; not suitable for current SQLite `/data` state without architectural changes. Northflank advertises a $20 Sandbox allowance but its docs say a payment method is required to create resources. Supabase Free Postgres has a 500 MB limit and pauses after one week inactive; integration requires a database adapter/migration and backup strategy.
 - Latest documentation commits: `7cc996252ebf86bf31c34b68fcf65db24b2d4a24`, `f26a88c9ee5e7a0e6367548db179596f9437fe63`, `c4ee6cd35ab42cff21b13a194ac1e05fc8fd8ff2`.
 - Next: implement/test native Android Keystore + BiometricPrompt module; implement persistent challenge/device registration/revocation and signature verification in gateway; replace mobile passkey UI with device-lock enrollment/unlock; remove WebAuthn dependency/source only after Redmi 13C end-to-end verification; then choose hosting and durable database architecture.
+
+
+## Cross-chat resume and 22-work-item execution board — 2026-11-22
+
+### User's standing instructions
+- Continue the Universal AI Assistant (UAA) project autonomously, one task at a time, without repeatedly waiting for the user or asking unnecessary questions.
+- Save project decisions, current progress, blockers and exact next steps here so a new chat tab can resume without the user re-explaining.
+- UAA is a private single-owner app, separate from SPIDER. Keep the nine agents and their existing names/roles, preserve `Admin/`, keep the free-first policy, and do not add public registration, email/SMS OTP, or multi-user accounts.
+- Do not merge PR #1 or change `main` without explicit user approval. Keep work on `work/universal-ai-assistant-foundation`.
+- User's Redmi 13C runs Android 15 and already has fingerprint and pattern lock enabled. User does not want WebAuthn signing fingerprints or Digital Asset Links.
+- User supplied DuckDNS label `merajuaa`; if created on DuckDNS, expected hostname is `merajuaa.duckdns.org`. Exact FQDN/DNS resolution has not yet been verified. Never ask for or record the DuckDNS token.
+- Never ask the user to send passwords, PIN/pattern, GitHub token, domain token, API keys, private hashes or signing keys in chat.
+
+### Current branch / PR
+- Repository: `merajxxxx987-sketch/Ml` (private).
+- Branch: `work/universal-ai-assistant-foundation`.
+- Draft PR #1: https://github.com/merajxxxx987-sketch/Ml/pull/1
+- Last verified PR head at this checkpoint: `44dd799dfedb532012f6c3c26f65e8c4c19dac08`.
+- PR #1 remains Draft/open/unmerged. `main` remains unchanged.
+
+### Device-lock authentication implementation progress
+- Added `backend/agent_gateway/device_lock_auth.py`: private SQLite device registry; P-256 public-key validation; ECDSA/SHA-256 signature checks; 120-second single-use registration/authentication challenges; max five enrolled devices; device listing/revocation; persistent per-client attempt throttling.
+- Added owner-protected enrollment/list/revoke routes and public passwordless challenge/verify routes in `backend/agent_gateway/app.py`.
+- Added `cryptography==45.0.4`, Docker copy for the new backend module and `UAA_DEVICE_LOCK_DB_PATH=/data/uaa-device-lock.sqlite3`.
+- Added backend unit tests: `tests/test_device_lock_auth.py` and `tests/test_device_lock_routes.py`; tests cover enrollment, P-256 validation, bad signatures, challenge replay, revocation, rate limiting and owner-session route protection.
+- Added local Expo module `apps/mobile/modules/uaa-device-lock`: Android Keystore P-256 signing key, per-use user authentication, BiometricPrompt with `BIOMETRIC_STRONG | DEVICE_CREDENTIAL`, and device ID in app-private SharedPreferences. Private key never leaves Android.
+- Added typed gateway client methods and mobile Admin UI for device enrollment/unlock. Removed passkey buttons from the mobile UI. Original owner recovery command remains.
+- Updated device-lock documentation and backend README. Old WebAuthn backend source/dependency remain temporarily only for rollback; setup guide is deprecated. Do not configure RP IDs, Asset Links or signing fingerprints.
+- **Not yet verified:** latest CI for the device-lock implementation, Android native module compilation, APK artifact, and physical fingerprint/pattern fallback on the Redmi 13C. Do not call this production-ready until those checks pass.
+
+### 22-item remaining-work board (constructed from the existing roadmap; statuses must be updated as evidence arrives)
+1. **Current-head CI and APK build** — IN PROGRESS. Check Agent Core run `45008986297`; Tool Worker run `45008986292`. Prior Agent Core run `45008026526` passed unit tests, gateway tests, mobile typecheck, Android JS export and Expo prebuild; APK assemble was still running then, so no artifact was confirmed from it.
+2. **Native Android device-lock integration** — SOURCE IMPLEMENTED; CI/build and Redmi 13C tests pending.
+3. **Backend device-lock enrollment/authentication** — SOURCE IMPLEMENTED; CI/regression tests pending.
+4. **Retire old WebAuthn passkey code/dependency** — BLOCKED until device-lock APK passes physical-device enrollment, fingerprint, pattern fallback and restart tests.
+5. **Owner session lifecycle and abuse protection** — PARTIAL. Short-lived one-hour owner JWT and per-process recovery throttle exist; persistent session revocation/rotation and trusted-edge shared rate limiting remain.
+6. **Confirm DuckDNS hostname and HTTPS DNS** — WAITING FOR DNS CHECK. User supplied label `merajuaa`; do not request the DuckDNS secret/token.
+7. **Select genuinely free HTTPS hosting** — NOT STARTED. Reject ephemeral storage for SQLite; verify payment-card requirements and inactivity/sleep limits before recommending.
+8. **Durable database strategy** — PARTIAL. Several services use SQLite at `/data`; production needs persistent volume or a tested Postgres adapter/migration, backup and restore.
+9. **Deploy private gateway and configure server environment** — NOT STARTED. Requires HTTPS host, durable DB, owner Argon2id hash, session signing secret, free-only provider config and optional GitHub token stored only server-side.
+10. **Connect mobile app to deployed gateway** — SOURCE CONTRACT EXISTS; deployment URL/build-time config and live auth test pending.
+11. **Run real AI provider requests under free-only policy** — NOT STARTED. `UAA_FREE_ONLY=true` remains default; no keys configured and no live provider execution verified.
+12. **Implement bounded AI model tool-calling dispatcher** — NOT STARTED. Agents currently cannot invoke tools from model tool calls.
+13. **Connect agent tool calls to GitHub proposal queue** — PARTIAL. Proposal queue/preview/owner approval exists; model-to-proposal dispatcher is missing.
+14. **Connect gateway to worker and job broker** — PARTIAL. Typed worker, SQLite broker, lease and artifact primitives exist; authenticated dispatch/result callback and app-facing job API are missing.
+15. **Implement disposable worker sandbox limits** — NOT STARTED. Enforce CPU/RAM/PID/time/disk/egress and no host secrets before enabling untrusted APK/source jobs.
+16. **Add authenticated APK/source upload APIs** — PARTIAL. Quarantine-first artifact storage primitive exists; upload/download/delete routes and mobile flow are not connected.
+17. **Add scanner attestation, retention and audit integration** — PARTIAL. Audit/retention primitives exist; trusted scan callback, approval binding, cleanup scheduler and end-to-end evidence remain.
+18. **Connect and probe JADX/APKTool/MobSF and security tools** — PARTIAL. Dockerfiles/typed operations and CI image builds exist; real worker deployment and live availability probes are not verified.
+19. **Connect Scout web search** — NOT STARTED. Must use a trusted, bounded server-side search connector and cite real sources.
+20. **Connect YouTube search and Verity source verification** — NOT STARTED. No fabricated search results; connector keys remain server-side and free-tier limits respected.
+21. **Remote agents, widgets, uploads, persistent chat/memory and realtime task lifecycle** — NOT STARTED/PARTIAL. Need safe pairing/invites, widget chat, persistent conversations, live task status, cancellation relay and durable audit.
+22. **Full Redmi 13C end-to-end verification and release** — NOT STARTED. Test owner recovery, fingerprint, pattern fallback, app restart, gateway, AI, GitHub approval, APK inspection/build, uploads/scans and failure recovery; only then prepare a release artifact.
+
+### Latest CI observations
+- Agent Core run `45008986297` was pending/queued with no jobs returned at the last poll.
+- Tool Worker run `45008986292`: at last poll jobs were in progress/queued; do not claim the run green.
+- Older Tool Worker run `45008026531` completed all six jobs successfully (worker tests/base image, broker tests, Android SDK image, JADX/APKTool image, security scanner image, MobSF compose validation). This verifies CI builds, not deployment to a live worker host.
+- Older Agent Core run `45008026526`: unit tests, gateway tests, mobile typecheck, Android JS export and native prebuild passed; Android `assembleDebug` was still in progress at last poll.
+
+### Immediate next action on resume
+1. Poll `45008986297` and `45008986292`; fix every failure and rerun.
+2. If Kotlin/native module build fails, fix module autolinking/dependency/API compatibility before touching the next feature.
+3. Once CI builds, inspect the exact APK artifact and then ask the user to install it on Redmi 13C for fingerprint and pattern fallback testing.
+4. Do not remove legacy WebAuthn backend dependency until physical-device tests succeed.
+5. Continue down the 22-item board, updating status and this checkpoint after each completed task.
