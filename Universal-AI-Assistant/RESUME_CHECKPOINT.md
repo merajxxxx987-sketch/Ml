@@ -175,3 +175,46 @@ The user explicitly asked to continue by preparing the app so its AI can use dev
 - Existing audit tests already cover allowlisted events, bounded details, workspace-scoped pagination, append-only update/delete triggers and hash-chain tamper detection.
 - This is test coverage only; CI has been triggered by the new commit and must be checked before calling it passed.
 - Latest test commits: `867936224cdc8641b90dd2707d35981d9f43019a` (rollback atomicity) and `44792468db3dc8c9e02084ee0df6f8b60eb145b8` (reject non-finite audit details).
+
+
+## Cross-chat resume checkpoint — 2026-11-22 (latest)
+This section is the authoritative handoff point. If the user opens a new chat/tab and asks to continue this project, read this file first, then inspect the current feature branch and PR before editing. Do not ask the user to repeat the project history.
+
+### Current repository state
+- Repository: `merajxxxx987-sketch/Ml`
+- Active branch: `work/universal-ai-assistant-foundation`
+- Draft PR: https://github.com/merajxxxx987-sketch/Ml/pull/1
+- Latest checkpoint/documentation commit at time of writing: `fc08bc9c49247d8cf8ee63c639d7d6f115d32f42`
+- Latest implementation commits in this pass: `c86b069bb4903e1cf07903ac26706b0e6211b655` (safe no-follow open + regular-file check + rehash) and `816d72fd88a6c7cf192c1ab827f2b9b918d38a84` (post-approval tamper and symlink regression tests).
+- Audit regression commits: `867936224cdc8641b90dd2707d35981d9f43019a` (rollback atomicity) and `44792468db3dc8c9e02084ee0df6f8b60eb145b8` (reject non-finite audit payload).
+- Main is unchanged; PR is not merged. Do not merge or publish an APK without explicit user approval.
+
+### Work completed in the latest step
+- `ArtifactStore.open_for_worker` no longer uses a path check followed by ordinary `Path.open`. It opens with `os.open(O_RDONLY | O_NOFOLLOW where available)`, checks the opened descriptor is a regular file, streams SHA-256 over the opened descriptor and compares it with the approved digest before rewinding and returning it.
+- Added tests that mutate an approved artifact after scanning and replace its stored path with a symlink; worker access must reject both.
+- Updated broker README with the open-time integrity controls and limitations.
+- Earlier in this session, audit tests were extended for same-transaction rollback and non-finite audit details.
+- These are committed source/tests, not yet verified as passing CI. Never claim green until Actions confirms.
+
+### CI status / verification rule
+- Older runs `44987643098`, `44987643083`, and `44987637490` were observed cancelled due to same-branch concurrency; one MobSF compose job was queued at the snapshot. These are not successful test results.
+- Check Actions for the latest branch head before continuing. If no run exists, trigger/re-run through supported GitHub UI/API tooling if available; do not infer success from commits.
+- Run broker tests in CI: `python -m unittest discover -s tests -v` from `Universal-AI-Assistant/backend/broker`. Check Python import mode because tests use the workflow's working directory and direct imports.
+- Worker Docker images have not been confirmed built/deployed on a real host. No worker host or production sandbox exists.
+
+### Next implementation sequence
+1. Check latest PR head and Actions jobs/logs; resolve failures first.
+2. Add a trusted retention scheduler wrapper for `ArtifactStore.purge_expired`: bounded batch, single-run lock/lease, explicit result summary, no public endpoint or unauthenticated trigger; ensure scheduler events are auditable and retries are safe.
+3. Add scheduler tests for overlapping runs, bounded batches, crash/retry cleanup and audit behavior.
+4. Add scanner adapter contract that binds exact artifact ID + SHA-256 + scan job/lease identity; only trusted backend can call it. Preserve current scan lease and digest checks; never accept arbitrary client callback.
+5. Add archive-bomb and malformed ZIP hardening tests; keep archives unextracted at ingestion.
+6. Continue Track A in parallel: server-side provider abstraction and typed task API design, but do not expose gateway routes until signed identity/session validation and workspace ACL exist. Never put provider secrets or worker tokens in the mobile app.
+7. Keep both tracks coordinated through the shared typed operation contract; update this checkpoint after every meaningful milestone.
+8. No merge to main, no APK release/publication, no public gateway, and no claims of live AI/provider execution until verified and explicitly approved.
+
+### Project status truth
+- Mobile UI and agent/tool metadata/planning foundations exist; local task queue is not real AI execution.
+- Backend worker, job broker, private artifact store, retention primitives and per-database audit chain exist as libraries/templates, not a deployed service.
+- No live provider integrations, authenticated mobile gateway, production worker deployment, public upload API, scheduled retention service, end-to-end user flow or final APK/device verification is complete.
+- Keep the two workstreams explicit: (A) assistant/app/agents, (B) developer/reverse-engineering tools/backend.
+- The earlier overall progress estimate was roughly 35% and 3–6 months remaining for one developer working steadily; it is a rough estimate, not measured telemetry. Reassess only when substantial milestones change.
