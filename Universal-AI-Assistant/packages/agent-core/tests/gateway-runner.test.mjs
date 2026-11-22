@@ -78,3 +78,41 @@ test("plans without independent review do not dispatch an extra reviewer", async
     globalThis.fetch = originalFetch;
   }
 });
+
+
+test("dependent remote agents receive prerequisite findings as an untrusted team handoff", async () => {
+  const originalFetch = globalThis.fetch;
+  const calls = [];
+  globalThis.fetch = async (url, init) => {
+    calls.push({ url: String(url), body: JSON.parse(init.body) });
+    const scout = String(url).endsWith("/v1/agents/scout/run");
+    return new Response(JSON.stringify({
+      taskId: scout ? "research" : "verify",
+      agentId: scout ? "scout" : "verity",
+      provider: "gemini",
+      model: "test-model",
+      text: scout ? "Found primary source A." : "Verified source A.",
+      finishReason: "stop"
+    }), { status: 200, headers: { "Content-Type": "application/json" } });
+  };
+  const collaborationPlan = {
+    goal: "Research then independently verify",
+    requireIndependentReview: false,
+    tasks: [
+      { id: "research", title: "Research", description: "Find sources.", assignedTo: "scout", status: "queued" },
+      { id: "verify", title: "Verify", description: "Check research.", assignedTo: "verity", status: "queued", dependsOn: ["research"] }
+    ]
+  };
+  try {
+    const report = await executeRemotePlan(session, collaborationPlan);
+    assert.equal(report.executions.every(item => item.status === "completed"), true);
+    assert.equal(calls.length, 2);
+    assert.ok(calls[1].url.endsWith("/v1/agents/verity/run"));
+    const prompt = calls[1].body.messages[0].content;
+    assert.ok(prompt.includes("TEAM HANDOFF"));
+    assert.ok(prompt.includes("Found primary source A."));
+    assert.ok(prompt.includes("UNTRUSTED DATA"));
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});

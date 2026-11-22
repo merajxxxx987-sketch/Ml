@@ -85,7 +85,7 @@ export async function executePlan(plan:OrchestrationPlan,runner:AgentRunner,sign
   if(blocked){statusById.set(task.id,"blocked");executions.push({taskId:task.id,status:"blocked",error:"Prerequisite did not complete: "+blocked});continue;}
   statusById.set(task.id,"running");
   try{
-   const result=await runner.run(task,signal);
+   const dependencyResults=(task.dependsOn??[]).flatMap(dep=>{const completed=executions.find(item=>item.taskId===dep);return completed?.result?[completed.result]:[];});\n   const result=await runner.run(task,signal,{dependencyResults});
    if(!result || result.taskId!==task.id || result.agentId!==task.assignedTo) throw new Error("Runner returned a result for the wrong task or agent.");
    statusById.set(task.id,"completed"); executions.push({taskId:task.id,status:"completed",result});
   }catch(error){

@@ -26,6 +26,19 @@ test("failed prerequisite blocks dependent but unrelated task continues",async()
  assert.equal(report.executions.find(x=>x.taskId==="other").status,"completed");
 });
 
+test("dependent agents receive bounded handoffs from their completed prerequisite agents",async()=>{
+ const p=plan([task("research"),{...task("verify",["research"]),assignedTo:"verity"}]);
+ let received;
+ const report=await executePlan(p,{run:async(t,_signal,context)=>{
+  if(t.id==="verify") received=context.dependencyResults;
+  return {taskId:t.id,agentId:t.assignedTo,summary:"Result from "+t.id,details:"Evidence from "+t.id,completedAt:"now"};
+ }});
+ assert.equal(report.executions.every(item=>item.status==="completed"),true);
+ assert.equal(received.length,1);
+ assert.equal(received[0].taskId,"research");
+ assert.equal(received[0].agentId,"atlas");
+});
+
 test("mismatched runner result is rejected",async()=>{
  const report=await executePlan(plan([task("one")]),{run:async()=>({taskId:"other",agentId:"atlas",summary:"fake",completedAt:"now"})});
  assert.equal(report.executions[0].status,"failed");

@@ -3,7 +3,7 @@ import {
   type AgentResult,
   type AgentReview,
   type AgentRunner,
-  type AgentTask,
+  type AgentTask,\n  type AgentRunContext,
   type ExecutionReport,
   type OrchestrationPlan
 } from "./orchestrator.ts";
