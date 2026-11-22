@@ -1,3 +1,4 @@
+import hashlib
 import io
 import json
 import unittest
@@ -33,13 +34,12 @@ class MobSFClientTests(unittest.TestCase):
 
     def test_upload_scan_report_is_sequential_and_authenticated(self):
         transport = FakeMobSFTransport()
-        client = self.client(transport)
-        result = client.scan_apk(
-            io.BytesIO(b"PK\\x03\\x04test-apk"), file_name="sample.apk"
+        payload = b"APK sample bytes"
+        result = self.client(transport).scan_apk(
+            io.BytesIO(payload), file_name="sample.apk"
         )
         self.assertEqual(result.scan_hash, "a" * 32)
-        self.assertEqual(result.sha256, __import__("hashlib").sha256(
-            b"PK\\x03\\x04test-apk").hexdigest())
+        self.assertEqual(result.sha256, hashlib.sha256(payload).hexdigest())
         self.assertEqual([call[1] for call in transport.calls], [
             "/api/v1/upload", "/api/v1/scan", "/api/v1/report_json"
         ])
@@ -69,7 +69,9 @@ class MobSFClientTests(unittest.TestCase):
             def __call__(self, method, path, headers, body, content_length, timeout):
                 body.read()
                 if path == "/api/v1/upload":
-                    return 200, b'{"hash":"' + b"a" * 32 + b'","file_name":"other.apk","scan_type":"apk"}'
+                    return 200, json.dumps({
+                        "hash": "a" * 32, "file_name": "other.apk", "scan_type": "apk"
+                    }).encode()
                 raise AssertionError("scan must not start after invalid upload response")
         with self.assertRaises(MobSFError):
             self.client(WrongUpload()).scan_apk(
@@ -81,7 +83,9 @@ class MobSFClientTests(unittest.TestCase):
             def __call__(self, method, path, headers, body, content_length, timeout):
                 body.read()
                 if path == "/api/v1/upload":
-                    return 200, b'{"hash":"' + b"a" * 32 + b'","file_name":"sample.apk","scan_type":"apk"}'
+                    return 200, json.dumps({
+                        "hash": "a" * 32, "file_name": "sample.apk", "scan_type": "apk"
+                    }).encode()
                 if path == "/api/v1/scan":
                     return 200, b'{"status":"completed"}'
                 return 200, b'{"error":"analysis failed"}'
