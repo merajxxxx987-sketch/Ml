@@ -117,6 +117,27 @@ class AgentGatewayTests(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.json()["provider"], "qwen")
 
+    def test_free_only_default_blocks_paid_providers_and_non_free_models(self):
+        with patch.dict(os.environ, {
+            "GEMINI_API_KEY": "key", "GEMINI_MODEL": "gemini-3.8-flash",
+            "QWEN_API_KEY": "key", "QWEN_MODEL": "qwen-plus",
+            "QWEN_BASE_URL": "https://workspace.ap-southeast-1.maas.aliyuncs.com/compatible-mode/v1",
+            "GROQ_API_KEY": "key", "GROQ_MODEL": "llama-model",
+            "OPENROUTER_API_KEY": "key", "OPENROUTER_MODEL": "vendor/model",
+        }, clear=True):
+            self.assertIsNotNone(app._provider_config("gemini"))
+            self.assertIsNone(app._provider_config("qwen"))
+            self.assertIsNone(app._provider_config("groq"))
+            self.assertIsNone(app._provider_config("openrouter"))
+            with patch.dict(os.environ, {"GEMINI_MODEL": "gemini-paid-model"}):
+                self.assertIsNone(app._provider_config("gemini"))
+
+    def test_paid_provider_requires_explicit_free_only_opt_out(self):
+        with patch.dict(os.environ, {
+            "UAA_FREE_ONLY": "false", "GROQ_API_KEY": "key", "GROQ_MODEL": "llama-model"
+        }, clear=True):
+            self.assertIsNotNone(app._provider_config("groq"))
+
     def test_qwen_endpoint_rejects_untrusted_hosts(self):
         with patch.dict(os.environ, {
             "QWEN_API_KEY": "key", "QWEN_MODEL": "qwen-model",
