@@ -434,3 +434,9 @@ This section is the authoritative handoff point. If the user opens a new chat/ta
 - Worker tests were adapted to the cancellable runner. Current Tool Worker CI run 44994486020 for head 3fbc6783ddebaa8793e1be9e28aaa3aeaf780c79 was pending when this checkpoint was written; wait for all jobs and fix failures before treating the new limits/cancellation as verified.
 - Android debug APK CI completed successfully on Agent Core run 44993676872; artifact universal-ai-assistant-debug-apk, 38,214,359 bytes, SHA-256 82489068584a636224657175c3eff04ea4280495758b261613f00c3429795e77, created 2026-11-22 and expires 2026-11-29. This is a CI debug artifact, not a signed release APK.
 - PR #1 remains Draft and unmerged. Do not merge, deploy, publish a release APK or enable any public gateway without separate explicit approval.
+
+## APK archive hardening — 2026-11-22
+- APK container validation now rejects unsafe ZIP paths (including traversal/backslash paths), symlink entries, encrypted entries, individual entries over 512 MiB, total expanded content over 2 GiB, and compression ratios over 200:1. It still requires a root AndroidManifest.xml and the 100,000-entry ceiling.
+- Added regression tests for ZIP-slip and high-compression-ratio APK payloads. Current PR head: d6d0d0da8ec376ec0d9a6ba58bad22a3a3ac538d.
+- Latest current-head Tool Worker CI run: 44994729401; Agent Core run: 44994729475. Both were queued/pending at checkpoint update. Do not claim the latest worker changes pass until these exact runs complete.
+- The previous Tool Worker run 44994486020 and several intermediate runs were cancelled by same-branch concurrency after newer commits; they are not test failures, but they do not verify the latest code.
