@@ -522,6 +522,20 @@ export async function fetchBrokerArtifactJob(
   return result;
 }
 
+export async function fetchOwnedArtifacts(
+  session: AgentGatewaySession, limit = 50
+): Promise<{artifacts: OwnedArtifact[]}> {
+  if (!Number.isInteger(limit) || limit < 1 || limit > 100) throw new Error("Artifact history limit is invalid.");
+  return requestJson<{artifacts: OwnedArtifact[]}>(session, "/v1/admin/artifacts?limit=" + limit, {method:"GET"});
+}
+
+export async function fetchBrokerJobs(
+  session: AgentGatewaySession, limit = 50
+): Promise<{jobs: BrokerArtifactJob[]}> {
+  if (!Number.isInteger(limit) || limit < 1 || limit > 100) throw new Error("Job history limit is invalid.");
+  return requestJson<{jobs: BrokerArtifactJob[]}>(session, "/v1/admin/jobs?limit=" + limit, {method:"GET"});
+}
+
 export async function cancelBrokerArtifactJob(
   session: AgentGatewaySession, jobId: string
 ): Promise<BrokerArtifactJob> {
