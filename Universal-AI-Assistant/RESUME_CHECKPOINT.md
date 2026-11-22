@@ -59,3 +59,14 @@ The user explicitly asked to continue by preparing the app so its AI can use dev
 - Updated README and roadmap.
 - These additions are catalog/UI/docs only. No backend worker, real installation management, real tool execution, tool probing or APK upload pipeline exists yet.
 - Next: provision an isolated Linux worker; install pinned tools; implement authenticated typed tool-job API and live availability probes; connect app UI to backend; run CI and verify APK build.
+
+
+## Backend tool-worker foundation — 2026-11-22
+- Added `backend/worker/app.py`: internal FastAPI service with bearer-token protection, executable probes and typed `apk.inspect` operation.
+- Added `backend/worker/Dockerfile`: Python 3.12, Git, Node.js/npm, JDK 17, ADB and ZIP tools; runs as UID 10001.
+- Added `backend/worker/requirements.txt`, operator/security README and unit tests.
+- Hardened UUID workspace path validation; rejects traversal and symlink inputs; APK SHA-256 uses streaming reads.
+- Added root `.github/workflows/tool-worker.yml` to run unit tests and build the Docker image on relevant PR/push changes.
+- Commits are on `work/universal-ai-assistant-foundation`; main remains untouched.
+- Not deployed or connected to mobile. The first image does NOT yet include JADX, APKTool, Android SDK command-line tools, Gradle, MobSF, Semgrep, Gitleaks, Trivy or Maestro. No user-facing upload/gateway/job broker exists.
+- Next: verify new CI run; add checksum-pinned specialist tool images (MobSF separately), then authenticated gateway + job broker + ephemeral sandbox and only then connect the mobile app without exposing worker tokens.
