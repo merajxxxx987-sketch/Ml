@@ -7,6 +7,7 @@ This is an internal, typed worker service—not a public API and not a productio
 - Git, Node.js/npm, JDK 17, ADB, ZIP utilities
 - Authenticated tool probe endpoint
 - APK operations: `apk.inspect` (ZIP structure, manifest presence, SHA-256), `apk.decompile` (JADX), and `apk.decode_resources` (APKTool)
+- Source security scans: `source.semgrep`, `secrets.gitleaks`, and `filesystem.trivy`
 
 Specialist images are now provided separately:
 - `AndroidBuild.Dockerfile`: Android command-line tools, API 35 platform/build-tools, platform-tools/ADB, JDK 17 and Gradle 9.9.2. The command-line-tools archive and Gradle distribution are SHA-256 verified.
@@ -42,11 +43,11 @@ The images use pinned versions and verify downloaded release files. The APKTool/
 ## API
 - `GET /health`: liveness only.
 - `GET /v1/tools/probe`: requires `Authorization: Bearer <WORKER_TOKEN>`.
-- `POST /v1/jobs`: requires the same token. Supported operations are `apk.inspect`, `apk.decompile`, and `apk.decode_resources`; each accepts a job UUID and a workspace-relative APK path. JADX/APKTool operations require their respective specialist image.
+- `POST /v1/jobs`: requires the same token. APK operations accept a workspace-relative APK file. Security scan operations accept a workspace-relative source directory and are limited to 5,000 files / 1 GiB per scan. `source.semgrep` returns rule/path/line/severity metadata; `secrets.gitleaks` runs with full redaction and never returns secret values; `filesystem.trivy` returns vulnerability/misconfiguration/secret/license counts and bounded finding metadata. All scans have a 300-second timeout and a 32 MiB report cap.
 
 The trusted gateway must create `/workspaces/<job UUID>/` and place the uploaded file there before submitting the typed request. The worker rejects path traversal and symlink escapes. No shell string or arbitrary command is accepted.
 
 ## Current limitations
 - No upload, account authentication, job broker, cancellation, event streaming, artifact store or mobile app connection yet.
-- The worker process is not itself a complete per-job isolation boundary. Never run untrusted APKs through a publicly reachable persistent worker.
+- The worker process is not itself a complete per-job isolation boundary. Never run untrusted APKs or source trees through a publicly reachable persistent worker. The gateway must launch disposable, resource-limited workers with network egress restrictions.
 - APK inspection reads archive metadata only; it does not decompile, execute or install an APK.
