@@ -149,3 +149,13 @@
 - Every user-facing progress update must include a rough overall completion percentage and clearly distinguish implemented, tested, deployed and physically verified work.
 - Keep free-first/no-paid-resource constraints, never request or expose secrets, keep PR #1 Draft/unmerged, and withhold APK download links until all planned features and release/device checks are complete.
 - Work is performed during active conversations; do not imply background execution after the chat is closed.
+
+
+## Durable broker job API integration — 2026-11-22
+- Connected the owner gateway to the existing SQLite/PostgreSQL JobStore.
+- Added owner-session-protected durable job creation for owned artifacts, requiring scanner-approved status and matching artifact/operation type. Quarantined or rejected artifacts fail closed; actor/workspace identity comes only from the signed session.
+- Added idempotency-key enforcement, owner/workspace-scoped job status retrieval, and cancellation that revokes active broker leases and writes broker audit events.
+- Added gateway Docker packaging for the broker JobStore and regression tests for quarantine denial, approved-artifact idempotent submission, status lookup, cancellation and artifact-kind mismatch.
+- Boundary: this connects durable queue creation and owner lifecycle APIs, but not a live scanner service or worker polling/dispatch loop. Scanner approval must come from the trusted ArtifactStore attestation path; the gateway never fabricates approval. No job has been deployed or executed by a live worker.
+- CI runner allocation must be checked; this code is not marked tested until workflow steps actually run.
+- Estimated overall project progress: approximately 47%.
