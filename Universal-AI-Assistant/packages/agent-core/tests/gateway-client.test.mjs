@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { fetchAgentDirectory, fetchProviderRateLimits, runRemoteAgent, unlockOwner } from "../src/gateway-client.ts";
+import { fetchAgentDirectory, fetchProviderRateLimits, runRemoteAgent, unlockOwner, createGitHubChangeProposal, listGitHubChangeProposals, approveGitHubChangeProposal } from "../src/gateway-client.ts";
 
 const session = { baseUrl: "https://gateway.example.test", accessToken: "signed-user-session-token-123456" };
 
@@ -98,3 +98,44 @@ test("owner unlock rejects non-HTTPS gateways and malformed sessions", async () 
     globalThis.fetch = originalFetch;
   }
 });
+
+test("GitHub source writes create proposals and require a separate owner approval action", async () => {
+  const originalFetch = globalThis.fetch;
+  const calls = [];
+  const proposalId = "a".repeat(32);
+  globalThis.fetch = async (url, init) => {
+    calls.push({url: String(url), init});
+    if (String(url).endsWith("/v1/github/file")) {
+      return new Response(JSON.stringify({
+        proposalId, path: "Universal-AI-Assistant/example.ts", status: "pending",
+        contentSha256: "b".repeat(64), baseSha: null, createdAt: "2026-11-22T00:00:00Z",
+        expiresAt: "2026-11-23T00:00:00Z", preview: "export default 1;"
+      }), {status: 200, headers: {"Content-Type": "application/json"}});
+    }
+    if (String(url).endsWith("/v1/github/proposals")) {
+      return new Response(JSON.stringify({proposals: [{
+        proposalId, path: "Universal-AI-Assistant/example.ts", contentSha256: "b".repeat(64),
+        message: "test: propose", status: "pending", createdAt: "2026-11-22T00:00:00Z",
+        expiresAt: "2026-11-23T00:00:00Z"
+      }]}), {status: 200, headers: {"Content-Type": "application/json"}});
+    }
+    return new Response(JSON.stringify({
+      proposalId, status: "approved", commitSha: "commit-sha",
+      path: "Universal-AI-Assistant/example.ts", branch: "work/universal-ai-assistant-foundation"
+    }), {status: 200, headers: {"Content-Type": "application/json"}});
+  };
+  try {
+    const created = await createGitHubChangeProposal(session, "Universal-AI-Assistant/example.ts", "export default 1;", "test: propose");
+    assert.equal(created.status, "pending");
+    assert.equal(JSON.parse(calls[0].init.body).content, "export default 1;");
+    const listed = await listGitHubChangeProposals(session);
+    assert.equal(listed.proposals[0].proposalId, proposalId);
+    const approved = await approveGitHubChangeProposal(session, proposalId);
+    assert.equal(approved.commitSha, "commit-sha");
+    assert.equal(calls[2].url, "https://gateway.example.test/v1/github/proposals/" + proposalId + "/approve");
+    assert.ok(calls.every(call => call.init.headers.Authorization === "Bearer " + session.accessToken));
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
