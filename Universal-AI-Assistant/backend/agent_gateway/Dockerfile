@@ -8,6 +8,7 @@ RUN pip install --no-cache-dir -r requirements.txt \
     && useradd --system --uid 10001 --create-home gateway
 COPY backend/agent_gateway/app.py ./app.py
 COPY backend/agent_gateway/session_auth.py ./session_auth.py
+COPY backend/agent_gateway/github_bridge.py ./github_bridge.py
 COPY packages/agent-core/agent-playbooks.json ./agent-playbooks.json
 RUN sed -i 's|Path(__file__).resolve().parents\[2\] / "packages" / "agent-core" / "agent-playbooks.json"|Path(__file__).resolve().parent / "agent-playbooks.json"|' app.py \
     && chown -R gateway:gateway /app
