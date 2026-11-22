@@ -141,3 +141,11 @@
 - Gateway image copies the private artifact store and audit module and installs boto3 for optional managed private S3 storage. PostgreSQL mode remains fail-closed unless private object-storage settings are configured.
 - Added tests for owner-only upload, quarantine metadata, digest lookup, deletion, invalid archive and oversize rejection. Tests have not run: latest available Actions jobs still complete without runner steps (`steps=null`).
 - Rough project progress updated to approximately 45%. Mobile file-picker wiring, broker queue integration, scanner orchestration, live deployment and device verification remain pending.
+
+
+## Standing continuation instructions — confirmed 2026-11-22
+- When the user says only “পরবর্তী কাজ করো”, continue the next safe UAA implementation tasks without asking them to repeat the project rules.
+- Immediately investigate and fix bugs or blockers discovered during implementation; batch independent safe work where practical; add regression tests; retry verification when the infrastructure permits; never label unexecuted tests as passing.
+- Every user-facing progress update must include a rough overall completion percentage and clearly distinguish implemented, tested, deployed and physically verified work.
+- Keep free-first/no-paid-resource constraints, never request or expose secrets, keep PR #1 Draft/unmerged, and withhold APK download links until all planned features and release/device checks are complete.
+- Work is performed during active conversations; do not imply background execution after the chat is closed.
