@@ -79,6 +79,22 @@ class WorkerConsumerTests(unittest.TestCase):
             status="queued", attempt=0, created_at="now", updated_at="now",
         )
 
+    def test_persisted_worker_result_never_contains_raw_stdout_or_stderr(self):
+        payload = {
+            "status": "completed", "job_id": "job",
+            "operation": "apk.decompile", "tool": "jadx",
+            "output_directory": "jadx-output", "output_file_count": 12,
+            "stdout": "possibly sensitive source text",
+            "stderr": "possibly sensitive diagnostic",
+        }
+        result = DurableWorkerConsumer._safe_result("apk.decompile", payload)
+        self.assertEqual(result, {
+            "operation": "apk.decompile", "tool": "jadx",
+            "output_directory": "jadx-output", "output_file_count": 12,
+        })
+        self.assertNotIn("stdout", result)
+        self.assertNotIn("stderr", result)
+
     def test_worker_endpoint_requires_private_https_or_local_http(self):
         self.assertEqual(
             _validate_worker_endpoint("https://worker.internal", "x" * 32),
@@ -123,7 +139,7 @@ class WorkerConsumerTests(unittest.TestCase):
                 staged = Path(temp) / job_id / input_path
                 observed["bytes"] = staged.read_bytes()
                 observed["operation"] = operation
-                return {"status": "completed", "job_id": job_id, "apk": {"summary": "inspected"}}
+                return {"status": "completed", "job_id": job_id, "apk": {"summary": "inspected"}, "stderr": "raw-secret-log"}
 
             consumer._invoke_worker = fake_invoke
             self.assertTrue(consumer.run_once())
