@@ -88,3 +88,10 @@ This project is intentionally delivered as two coordinated tracks, not as a tool
 - Artifact ingestion now assigns a configurable expiry timestamp (default 30 days), with an additive SQLite migration for existing artifact databases.
 - Owner deletion is actor/workspace scoped, revokes worker access immediately, invalidates outstanding scan leases, and retains a metadata tombstone. Filesystem unlink is retried by the bounded expiry cleanup routine if an earlier cleanup was interrupted.
 - `purge_expired` is a trusted-backend primitive only. A production scheduler, audit integration and operational alerting are still required. Filesystem unlink does not guarantee erasure from SSD wear-leveling, snapshots or backups; use encrypted volume/key lifecycle and backup expiry for stronger erasure guarantees.
+
+
+## Provider execution contract — source only, not live
+- Added `packages/agent-core/src/provider-contract.ts`: typed provider IDs (Gemini, Qwen, Groq, OpenRouter), bounded conversation/task validation, normalized result/usage types and transient-only fallback policy.
+- The client contract contains no API credentials, bearer tokens, provider URLs or arbitrary headers. Trusted backend adapters must load credentials from server-side secret storage and derive actor/workspace identity from a verified signed session.
+- Authentication, policy, invalid-request failures never silently fall back to another provider; only rate-limit, unavailable and timeout failures may advance through configured providers.
+- This is a shared type/validation boundary and test coverage, not a live provider adapter, gateway, credential store or AI execution. The mobile task queue remains local until server-side identity and gateway are implemented.
