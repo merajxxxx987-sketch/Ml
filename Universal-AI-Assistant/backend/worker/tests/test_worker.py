@@ -66,6 +66,20 @@ class WorkerSafetyTests(unittest.TestCase):
             require_worker_token("Bearer wrong-token")
         self.assertEqual(error.exception.status_code, 401)
 
+    def test_decompile_requires_jadx_in_worker_image(self):
+        with tempfile.TemporaryDirectory() as temp:
+            job_id = uuid.uuid4()
+            root = Path(temp) / str(job_id)
+            root.mkdir()
+            apk = root / "sample.apk"
+            with zipfile.ZipFile(apk, "w") as archive:
+                archive.writestr("AndroidManifest.xml", b"manifest")
+            request = JobRequest(job_id=job_id, operation="apk.decompile", input_path="sample.apk")
+            with patch("app.WORKSPACE_ROOT", Path(temp)), patch("app.shutil.which", return_value=None):
+                with self.assertRaises(HTTPException) as error:
+                    run_job(request)
+            self.assertEqual(error.exception.status_code, 503)
+
     def test_probe_is_a_real_executable_lookup(self):
         with patch("app.shutil.which", return_value=None):
             result = probe_tools()
