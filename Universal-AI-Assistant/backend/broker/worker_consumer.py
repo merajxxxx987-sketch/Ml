@@ -213,13 +213,14 @@ class DurableWorkerConsumer:
             raise ArtifactAccessDenied("job input digest does not match approved source archive")
         if artifact.size_bytes <= 0 or artifact.size_bytes > self.artifacts.max_archive_bytes:
             raise ConsumerError("source_archive_size_out_of_bounds")
+        source_worker_url, source_worker_token = self._worker_endpoint_for_operation(job.operation)
         job_dir = _prepare_workspace(self.workspace_root, job.job_id)
         try:
             from source_archive_scanner import SourceArchiveScannerBackend
             extractor = SourceArchiveScannerBackend(
                 workspace_root=self.workspace_root,
-                worker_url=self.source_worker_url,
-                worker_token=self.source_worker_token,
+                worker_url=source_worker_url,
+                worker_token=source_worker_token,
                 verdict_policy=lambda _summary: "rejected",
                 max_entries=self.artifacts.max_archive_entries,
                 max_expanded_bytes=self.artifacts.max_expanded_bytes,
