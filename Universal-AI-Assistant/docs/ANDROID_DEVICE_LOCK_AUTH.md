@@ -50,6 +50,16 @@ Protocol requirements:
 - Do not accept a client-supplied role, owner ID, expiry or workspace. The server issues the fixed owner session only after successful verification.
 - Keep the existing recovery command available until device-lock enrollment and recovery have been tested end-to-end.
 
-## Current status
+## Implementation status — 2026-11-22
 
-**Design only — not implemented or enabled yet.** The current branch still contains the old WebAuthn passkey module, dependency and UI. Do not configure passkey RP IDs, Asset Links or signing fingerprints. Do not claim device-lock login is ready until the native module, backend challenge verification, persistent storage, regression tests and physical-device tests all pass.
+**Source implementation is now present; runtime verification is pending.**
+
+- Backend: persistent SQLite device registry, P-256 public-key validation, owner-only enrollment, 120-second single-use registration/authentication challenges, ECDSA/SHA-256 verification, per-client persistent attempt throttling, device listing and revocation routes.
+- Native Android: local Expo module uses Android Keystore P-256 key generation and a CryptoObject-backed BiometricPrompt allowing `BIOMETRIC_STRONG | DEVICE_CREDENTIAL` (fingerprint or phone PIN/pattern/password). The private key never leaves Android.
+- Mobile: typed gateway calls and Admin UI now use device-lock registration/unlock instead of the WebAuthn UI. The original owner command remains the recovery/enrollment path.
+- Regression tests cover registration, invalid signatures, challenge replay, device revocation, rate limiting and typed mobile client requests.
+- Dockerfile and environment example include the new device-lock module/database.
+
+**Not yet verified:** latest GitHub Actions run must pass; the Android debug APK must build; native prompt and fallback must be tested on the Redmi 13C / Android 15. Until then, keep the recovery command available and do not claim production-ready login.
+
+Legacy WebAuthn backend source/dependency remains temporarily for rollback, but its mobile UI is removed and setup guide is deprecated. Do not configure passkey RP IDs, Asset Links or signing fingerprints. Remove the legacy implementation only after successful physical-device end-to-end verification.
