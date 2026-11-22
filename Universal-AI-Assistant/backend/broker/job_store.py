@@ -17,6 +17,8 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Iterator, Literal
 
+from audit_log import AuditLog
+
 Operation = Literal[
     "apk.inspect", "apk.decompile", "apk.decode_resources",
     "source.semgrep", "secrets.gitleaks", "filesystem.trivy",
@@ -114,6 +116,7 @@ class JobStore:
                 )
             """)
             db.execute("CREATE INDEX IF NOT EXISTS jobs_queue_idx ON jobs(status, created_at)")
+            AuditLog.ensure_schema(db)
 
     @contextmanager
     def _connect(self) -> Iterator[sqlite3.Connection]:
@@ -180,6 +183,10 @@ class JobStore:
             """, (job_id, actor_id, workspace_id, operation, artifact_id,
                   input_sha256.lower(), idempotency_key, now, now))
             row = db.execute("SELECT * FROM jobs WHERE job_id=?", (job_id,)).fetchone()
+            AuditLog.append_in_transaction(
+                db, event_type="job.created", actor_id=actor_id, workspace_id=workspace_id,
+                resource_id=job_id, details={"operation": operation, "artifact_id": artifact_id,
+                                             "input_sha256": input_sha256})
             return self._job(row)
 
     def claim_next(self, *, worker_id: str, lease_seconds: int = 90) -> Lease | None:
@@ -194,7 +201,7 @@ class JobStore:
         with self._connect() as db:
             # Expired leases are re-queued; max attempts prevents endless poison jobs.
             expired = db.execute(
-                "SELECT job_id, attempt FROM jobs WHERE status IN ('leased','running') AND lease_expires_at < ?",
+                "SELECT job_id, actor_id, workspace_id, attempt FROM jobs WHERE status IN ('leased','running') AND lease_expires_at < ?",
                 (now_s,),
             ).fetchall()
             for row in expired:
@@ -204,6 +211,10 @@ class JobStore:
                         lease_expires_at=NULL, error_code=?, updated_at=? WHERE job_id=?
                 """, (next_status, "lease_expired" if next_status == "failed" else None,
                       now_s, row["job_id"]))
+                AuditLog.append_in_transaction(
+                    db, event_type="job.lease_expired", actor_id=row["actor_id"],
+                    workspace_id=row["workspace_id"], resource_id=row["job_id"],
+                    details={"attempt": row["attempt"], "next_status": next_status})
             row = db.execute(
                 "SELECT * FROM jobs WHERE status='queued' ORDER BY created_at, job_id LIMIT 1"
             ).fetchone()
@@ -216,6 +227,10 @@ class JobStore:
                 WHERE job_id=? AND status='queued'
             """, (attempt, worker_id, _token_hash(token), expiry, now_s, row["job_id"]))
             claimed = db.execute("SELECT * FROM jobs WHERE job_id=?", (row["job_id"],)).fetchone()
+            AuditLog.append_in_transaction(
+                db, event_type="job.leased", actor_id=claimed["actor_id"],
+                workspace_id=claimed["workspace_id"], resource_id=claimed["job_id"],
+                details={"worker_id": worker_id, "attempt": attempt, "expires_at": expiry})
             return Lease(self._job(claimed), worker_id, token, expiry)
 
     def mark_running(self, *, job_id: str, worker_id: str, lease_token: str) -> Job:
@@ -262,7 +277,12 @@ class JobStore:
             now = _iso(_now())
             db.execute("UPDATE jobs SET status=?, updated_at=? WHERE job_id=?",
                        (status, now, job_id))
-            return self._job(db.execute("SELECT * FROM jobs WHERE job_id=?", (job_id,)).fetchone())
+            updated = db.execute("SELECT * FROM jobs WHERE job_id=?", (job_id,)).fetchone()
+            AuditLog.append_in_transaction(
+                db, event_type="job.started", actor_id=updated["actor_id"],
+                workspace_id=updated["workspace_id"], resource_id=job_id,
+                details={"worker_id": worker_id})
+            return self._job(updated)
 
     def _finish_worker(self, job_id: str, worker_id: str, lease_token: str,
                        status: str, result_json: str | None, error_code: str | None) -> Job:
@@ -274,7 +294,12 @@ class JobStore:
                     worker_id=NULL, lease_token_hash=NULL, lease_expires_at=NULL, updated_at=?
                 WHERE job_id=?
             """, (status, result_json, error_code, now, job_id))
-            return self._job(db.execute("SELECT * FROM jobs WHERE job_id=?", (job_id,)).fetchone())
+            updated = db.execute("SELECT * FROM jobs WHERE job_id=?", (job_id,)).fetchone()
+            AuditLog.append_in_transaction(
+                db, event_type="job.succeeded" if status == "succeeded" else "job.failed",
+                actor_id=updated["actor_id"], workspace_id=updated["workspace_id"],
+                resource_id=job_id, details={"error_code": error_code})
+            return self._job(updated)
 
     def cancel(self, *, job_id: str, actor_id: str) -> Job:
         # The gateway must first authorize actor_id against the workspace ACL.
@@ -292,7 +317,11 @@ class JobStore:
                     lease_token_hash=NULL, lease_expires_at=NULL, updated_at=?
                 WHERE job_id=?
             """, (now, job_id))
-            return self._job(db.execute("SELECT * FROM jobs WHERE job_id=?", (job_id,)).fetchone())
+            updated = db.execute("SELECT * FROM jobs WHERE job_id=?", (job_id,)).fetchone()
+            AuditLog.append_in_transaction(
+                db, event_type="job.cancelled", actor_id=updated["actor_id"],
+                workspace_id=updated["workspace_id"], resource_id=job_id, details={})
+            return self._job(updated)
 
     def get_job(self, *, job_id: str, actor_id: str) -> Job:
         # The gateway must enforce workspace membership before exposing job details.
