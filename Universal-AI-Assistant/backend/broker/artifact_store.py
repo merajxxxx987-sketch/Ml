@@ -626,6 +626,20 @@ class ArtifactStore:
             deleted.append(row["artifact_id"])
         return deleted
 
+
+    def list_owned(self, *, actor_id: str, workspace_id: str, limit: int = 50) -> list[Artifact]:
+        """List bounded artifact metadata for the exact owner/workspace pair."""
+        self._identity(actor_id, workspace_id)
+        if not 1 <= limit <= 100:
+            raise ValueError("artifact list limit must be between 1 and 100")
+        with self._connect() as db:
+            rows = db.execute("""
+                SELECT * FROM artifacts
+                WHERE actor_id=? AND workspace_id=? AND status != 'deleted'
+                ORDER BY created_at DESC, artifact_id DESC LIMIT ?
+            """, (actor_id, workspace_id, limit)).fetchall()
+        return [self._artifact(row) for row in rows]
+
     def open_for_worker(self, *, artifact_id: str, actor_id: str,
                         workspace_id: str) -> BinaryIO:
         artifact = self.get_metadata(artifact_id=artifact_id, actor_id=actor_id,
