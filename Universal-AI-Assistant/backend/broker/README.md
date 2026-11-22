@@ -130,3 +130,11 @@ The trusted backend composition factory is `mobsf_config.py`:
 - Approved source archive jobs are now staged by the durable consumer using the same safe extractor and re-hashed against the approved artifact/job digest before a typed scan is dispatched. The consumer never extracts untrusted archives before approval.
 - Trivy is configured with `--offline-scan`. Its vulnerability database must be securely preloaded/mounted by the operator; if the DB is missing or stale enough to block scanning, the job fails closed rather than downloading from the worker at scan time.
 - Tests cover clean/rejected policy decisions, traversal and symlink rejection, digest mismatch, all three scanner calls, source archive staging and owner-only history APIs. They are committed but must be run by CI before this integration is verified.
+
+
+### Specialist worker routing
+- `apk.inspect` uses `UAA_WORKER_URL` / `UAA_WORKER_TOKEN` (general worker).
+- `apk.decompile` and `apk.decode_resources` use `UAA_REVERSE_WORKER_URL` / `UAA_REVERSE_WORKER_TOKEN` (ReverseEngineering image).
+- `source.semgrep`, `secrets.gitleaks`, and `filesystem.trivy` use `UAA_SOURCE_WORKER_URL` / `UAA_SOURCE_WORKER_TOKEN` (SecurityScan image).
+- Gateway source-archive quarantine scanning uses the same dedicated source scanner endpoint and a trusted `SOURCE_VERDICT_POLICY`.
+- Missing specialist endpoints fail closed; there is no fallback to an image that may not contain the required tool. All three services must mount the same private `/workspaces` volume for broker staging and scanner pre-approval.
