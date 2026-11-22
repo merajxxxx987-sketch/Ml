@@ -68,7 +68,7 @@ export default function App() {
 
   const urgent = useMemo(() => tasks.filter(t => t.priority === "urgent" && t.status === "queued").length,[tasks]);
   async function handleOwnerUnlock() {
-    const match = unlockInput.trim().match(/^Admin\/\s+(.+)$/i);
+    const match = unlockInput.trim().match(/^Admin\/\s*(.+)$/i);
     if (!match) {
       setUnlockStatus("Format: Admin/ followed by your private unlock command.");
       return;
