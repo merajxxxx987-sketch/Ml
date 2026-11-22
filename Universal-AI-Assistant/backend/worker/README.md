@@ -60,3 +60,7 @@ The trusted gateway must create `/workspaces/<job UUID>/` and place the uploaded
 - The proxy drops all Linux capabilities except SETUID/SETGID needed by the Nginx master to start workers under its unprivileged account. Its cache and runtime paths use tmpfs; the cache tmpfs is owned by Nginx UID/GID 101.
 - The checked-in Nginx config uses `mobsf.internal` as its example server name; replace it and the certificate SAN together if another internal DNS name is used. Configure `MOBSF_BASE_URL=https://mobsf.internal:8443` and the exact matching host allowlist in the broker.
 - This is a hardened deployment template, not a deployed endpoint. The Docker network remains isolated; an operator must attach the broker to the same private network and provision certificates/secrets. Do not publish 8443 or the MobSF UI to the internet.
+
+
+## Source scan offline database requirement
+The worker invokes Trivy with `--offline-scan`; no vulnerability database update is attempted from a job. Before enabling source archive scans, an operator must preload a current Trivy DB into the scanner image or mount a verified read-only cache. If the DB is absent, Trivy fails and the artifact remains quarantined / the broker job fails. Do not relax offline mode merely to make a scan pass; use a separate controlled database update process with reviewed provenance.
