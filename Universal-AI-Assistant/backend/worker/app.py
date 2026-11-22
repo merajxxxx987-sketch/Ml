@@ -370,7 +370,7 @@ def run_security_scan(source: Path, request: JobRequest) -> dict:
         "source.semgrep": ("semgrep", ["scan", "--json", "--metrics=off", "--quiet"]),
         "secrets.gitleaks": ("gitleaks", ["detect", "--no-banner", "--no-color",
             "--redact=100", "--report-format", "json"]),
-        "filesystem.trivy": ("trivy", ["fs", "--quiet", "--format", "json",
+        "filesystem.trivy": ("trivy", ["fs", "--quiet", "--offline-scan", "--format", "json",
             "--scanners", "vuln,misconfig,secret,license"]),
     }[request.operation]
     binary = shutil.which(tool_id)
