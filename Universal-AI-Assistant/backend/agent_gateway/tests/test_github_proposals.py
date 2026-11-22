@@ -39,6 +39,7 @@ class GitHubProposalTests(unittest.IsolatedAsyncioTestCase):
             result = await github_proposals.approve(proposal["proposalId"])
         self.assertEqual(result["status"], "approved")
         self.assertEqual(result["commitSha"], "new-commit")
+        self.assertEqual(github_proposals.get(proposal["proposalId"])["status"], "approved")
         self.assertEqual(write.await_args.kwargs["expected_sha"], "base-blob")
         self.assertTrue(write.await_args.kwargs["enforce_expected"])
 
