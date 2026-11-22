@@ -80,7 +80,11 @@ class ArtifactScannerAdapter:
             return ScanExecution(artifact, verdict.engine_id, verdict.engine_version)
         except Exception as exc:
             reason = "invalid_attestation" if isinstance(exc, InvalidScanAttestation) else "scanner_error"
-            self.store.abort_scan(
-                artifact_id=artifact_id, scan_job_id=scan_job_id,
-                token=lease.token, reason=reason)
+            # Cleanup/audit failure must never replace the original scanner failure.
+            try:
+                self.store.abort_scan(
+                    artifact_id=artifact_id, scan_job_id=scan_job_id,
+                    token=lease.token, reason=reason)
+            except Exception:
+                pass
             raise
