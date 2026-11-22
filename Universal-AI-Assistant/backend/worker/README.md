@@ -64,3 +64,7 @@ The trusted gateway must create `/workspaces/<job UUID>/` and place the uploaded
 
 ## Source scan offline database requirement
 The worker invokes Trivy with `--offline-scan`; no vulnerability database update is attempted from a job. Before enabling source archive scans, an operator must mount a verified read-only Trivy cache at `TRIVY_CACHE_DIR` (default `/opt/trivy-cache`) containing the current vulnerability database and metadata. The worker passes this explicit cache path to Trivy while keeping its per-job HOME isolated. If the DB is absent or stale enough to block scanning, Trivy fails and the artifact remains quarantined / the broker job fails. Do not relax offline mode merely to make a scan pass; use a separate controlled database update process with reviewed provenance.
+
+
+## Offline Semgrep rule pack
+The security scanner image bundles a small reviewed Semgrep rule pack at /opt/uaa-rules/semgrep.yml and validates it during image build. Source scans use this local configuration and --no-git-ignore; they do not fetch Semgrep rules from a remote registry at job time. The included rules are baseline checks for dynamic eval/exec, shell=True, os.system, disabled TLS verification and JavaScript child_process.exec. They are not a replacement for a larger organization-specific ruleset; add reviewed rules to the image and keep CI validation enabled.
