@@ -49,6 +49,21 @@ class WorkerSafetyTests(unittest.TestCase):
             self.assertTrue(result["apk"]["has_android_manifest"])
             self.assertEqual(result["apk"]["entry_count"], 2)
 
+    def test_rejects_zip_named_apk_without_android_manifest(self):
+        for operation in ("apk.inspect", "apk.decompile", "apk.decode_resources"):
+            with self.subTest(operation=operation), tempfile.TemporaryDirectory() as temp:
+                job_id = uuid.uuid4()
+                root = Path(temp) / str(job_id)
+                root.mkdir()
+                apk = root / "not-an-apk.apk"
+                with zipfile.ZipFile(apk, "w") as archive:
+                    archive.writestr("readme.txt", "not an Android package")
+                request = JobRequest(job_id=job_id, operation=operation, input_path=apk.name)
+                with patch("app.WORKSPACE_ROOT", Path(temp)), patch("app.shutil.which", return_value="/usr/bin/fake-tool"):
+                    with self.assertRaises(HTTPException) as error:
+                        run_job(request)
+                self.assertEqual(error.exception.status_code, 422)
+
     def test_rejects_symlink_input(self):
         with tempfile.TemporaryDirectory() as temp:
             job_id = uuid.uuid4()
