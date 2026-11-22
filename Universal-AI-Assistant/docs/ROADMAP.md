@@ -37,6 +37,11 @@
 - [ ] Pending approval/draft system, audit history and realtime updates.
 
 ## Phase 3 — coding workspace
+- [x] Define curated developer / reverse-engineering tool catalog and typed availability contract.
+- [x] Add mobile Developer Tool Library screen with honest not-connected state.
+- [x] Document isolated worker, installation plan, typed adapters and security boundaries.
+- [ ] Provision isolated backend worker and install pinned JADX, APKTool, Android SDK/Platform Tools, Gradle, MobSF and development/security tools.
+- [ ] Implement authenticated typed tool-job API, tool probes, logs, artifacts, cancellation and approval enforcement.
 - [ ] Project templates and isolated file workspace.
 - [ ] Authorized GitHub integration and repository-scoped permissions.
 - [ ] Isolated build/test jobs for Android, Expo, Kotlin, Flutter, Web and Python.
