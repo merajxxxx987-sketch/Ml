@@ -9,9 +9,9 @@ This package is a trusted-backend Python library only: **there are no HTTP route
 
 ## Private artifact ingestion and scanning
 - Streams APK/ZIP uploads in 1 MiB chunks, computes SHA-256, enforces limits, uses server UUID storage keys and restrictive file permissions.
-- APKs must contain `AndroidManifest.xml`. ZIP metadata is checked without extraction for unsafe paths, symlinks, encrypted/duplicate entries, entry count, expanded size, compression ratio and path depth.
+- APKs must contain `AndroidManifest.xml`. ZIP metadata is checked without extraction for unsafe paths, symlinks and other special files, encrypted/duplicate entries, entry count, expanded size, compression ratio and path depth.
 - Every upload starts quarantined. A one-use scan lease binds artifact ID, trusted scan-job ID, SHA-256, random token and expiry. Wrong job/token/digest or expired leases cannot approve.
-- Worker reads require approval and re-hash stored bytes before opening. Original filenames are display metadata only.
+- Worker reads require approval, reject expired artifacts even before the cleanup scheduler runs, and re-hash stored bytes before opening. Expired artifacts cannot start or complete a scan. Original filenames are display metadata only.
 - Scanner lease methods are trusted-internal primitives, not client-facing APIs. A future scanner adapter must obtain the lease server-side, scan exact bytes in an isolated scanner, then return the measured digest.
 
 ## Append-only audit foundation
