@@ -14,6 +14,9 @@ from urllib.parse import urlparse
 
 import httpx
 from fastapi import Depends, FastAPI, Header, HTTPException, Request
+from starlette.concurrency import run_in_threadpool
+import tempfile
+
 from pydantic import BaseModel, ConfigDict, Field
 from argon2 import PasswordHasher
 from argon2.exceptions import InvalidHashError, VerificationError, VerifyMismatchError
@@ -27,6 +30,7 @@ import session_store
 import worker_bridge
 import tool_dispatcher
 import tool_audit
+from artifact_store import ArtifactStore, ArtifactError, ArtifactNotFound
 from agent_tool_loop import run_tool_loop
 
 PLAYBOOK_FILE = Path(__file__).resolve().parent.parent.parent / "packages" / "agent-core" / "agent-playbooks.json"
@@ -638,6 +642,111 @@ async def owner_passkey_authentication_verify(request: Request, payload: Passkey
     passkey_auth.verify_authentication(payload.challenge_id, payload.credential)
     _PASSKEY_LOGIN_ATTEMPTS.pop(host, None)
     return {"accessToken": issue_owner_session(), "tokenType": "Bearer", "expiresIn": 3600, "role": "owner"}
+
+
+def _artifact_store() -> ArtifactStore:
+    return ArtifactStore(
+        os.getenv("UAA_ARTIFACT_ROOT", "/data/uaa-artifacts"),
+        os.getenv("UAA_ARTIFACT_DB_PATH", "/data/uaa-artifacts.sqlite3"),
+    )
+
+
+def _artifact_payload(artifact) -> dict:
+    return {
+        "artifactId": artifact.artifact_id,
+        "kind": artifact.kind,
+        "originalName": artifact.original_name,
+        "sizeBytes": artifact.size_bytes,
+        "sha256": artifact.sha256,
+        "status": artifact.status,
+        "createdAt": artifact.created_at,
+        "expiresAt": artifact.expires_at,
+    }
+
+
+@app.post("/v1/admin/artifacts")
+async def upload_quarantined_artifact(
+    request: Request,
+    kind: Literal["apk", "source_archive"] = "apk",
+    filename: str = "upload.apk",
+    principal: SessionPrincipal = Depends(require_owner_session),
+) -> dict:
+    """Stream an owner upload into private quarantine; never exposes bytes to a worker."""
+    store = _artifact_store()
+    limit = store.max_apk_bytes if kind == "apk" else store.max_archive_bytes
+    content_type = request.headers.get("content-type", "").split(";", 1)[0].strip().lower()
+    allowed_types = {"application/octet-stream", "application/zip",
+                     "application/x-zip-compressed", "application/vnd.android.package-archive"}
+    if content_type not in allowed_types:
+        raise HTTPException(status_code=415, detail="Use a supported binary APK or ZIP upload content type.")
+    content_length = request.headers.get("content-length")
+    if content_length:
+        try:
+            declared_size = int(content_length)
+        except ValueError as error:
+            raise HTTPException(status_code=400, detail="Upload content length is invalid.") from error
+        if declared_size < 0 or declared_size > limit:
+            raise HTTPException(status_code=413, detail="Upload exceeds the configured artifact size limit.")
+    spool = tempfile.SpooledTemporaryFile(max_size=8 * 1024 * 1024, mode="w+b")
+    total = 0
+    try:
+        async for chunk in request.stream():
+            total += len(chunk)
+            if total > limit:
+                raise HTTPException(status_code=413, detail="Upload exceeds the configured artifact size limit.")
+            spool.write(chunk)
+        if total == 0:
+            raise HTTPException(status_code=422, detail="Upload body is empty.")
+        spool.seek(0)
+        try:
+            artifact = await run_in_threadpool(
+                store.ingest,
+                actor_id=principal.subject,
+                workspace_id=principal.workspace_id,
+                kind=kind,
+                original_name=filename,
+                stream=spool,
+            )
+        except ValueError as error:
+            message = str(error)
+            status = 413 if "exceeds configured size limit" in message else 422
+            raise HTTPException(status_code=status, detail="Artifact is invalid or exceeds the configured limits.") from error
+        except ArtifactError as error:
+            raise HTTPException(status_code=422, detail="Artifact could not be accepted into quarantine.") from error
+        return _artifact_payload(artifact)
+    finally:
+        spool.close()
+
+
+@app.get("/v1/admin/artifacts/{artifact_id}")
+def get_quarantined_artifact(
+    artifact_id: uuid.UUID,
+    principal: SessionPrincipal = Depends(require_owner_session),
+) -> dict:
+    try:
+        artifact = _artifact_store().get_metadata(
+            artifact_id=str(artifact_id), actor_id=principal.subject,
+            workspace_id=principal.workspace_id,
+        )
+    except ArtifactNotFound as error:
+        raise HTTPException(status_code=404, detail="Artifact not found.") from error
+    return _artifact_payload(artifact)
+
+
+@app.delete("/v1/admin/artifacts/{artifact_id}")
+def delete_owned_artifact(
+    artifact_id: uuid.UUID,
+    principal: SessionPrincipal = Depends(require_owner_session),
+) -> dict:
+    try:
+        deleted = _artifact_store().delete_owned(
+            artifact_id=str(artifact_id), actor_id=principal.subject,
+            workspace_id=principal.workspace_id,
+        )
+    except ArtifactNotFound as error:
+        raise HTTPException(status_code=404, detail="Artifact not found.") from error
+    return {"artifactId": str(artifact_id), "deleted": deleted}
+
 
 
 @app.get("/health")

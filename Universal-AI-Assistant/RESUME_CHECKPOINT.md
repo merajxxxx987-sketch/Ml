@@ -820,3 +820,11 @@ This section is the authoritative handoff point. If the user opens a new chat/ta
 - Added unit and gateway tests for single-use cancellation claims, retry after failure, terminal-state denial, duplicate cancellation denial and event ordering.
 - Latest Actions runs 45033880995 (Agent core) and 45033880990 (Tool worker) both failed before any runner steps were assigned (`steps=null` for every job). This is still a GitHub runner allocation/infrastructure problem; the changed code has not yet been CI-verified.
 - Branch remains feature-only; PR #1 remains open, Draft and unmerged. Estimated project progress approximately 44%.
+
+
+## Owner-authenticated artifact quarantine API — 2026-11-22
+- Added raw binary streaming upload endpoint for APK and source ZIP artifacts. It validates content type and declared/observed byte limits, spools large uploads to disk, computes SHA-256 through the private ArtifactStore, validates ZIP/APK structure, and stores all accepted files in quarantine.
+- Added owner/workspace-scoped artifact metadata lookup and owner deletion endpoints. API responses expose only safe metadata (artifact ID, type, display name, size, digest, status and expiry); no storage key, filesystem path, public URL or raw bytes are returned.
+- Quarantined artifacts are not exposed to worker reads; scanner approval is still required by ArtifactStore.open_for_worker. This upload API does not yet automatically enqueue or run a scanner job and must not be described as malware scanning complete.
+- Gateway image now includes the trusted artifact store/audit modules and boto3 for optional private S3-compatible managed storage; PostgreSQL mode still fails closed without private object-storage configuration.
+- Added gateway tests for owner-only upload, quarantine status, metadata lookup, deletion, malformed archive rejection and declared-size rejection. CI remains unverified because Actions runners have not been assigned in recent runs.

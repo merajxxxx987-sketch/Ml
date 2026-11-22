@@ -41,6 +41,72 @@ class AgentGatewayTests(unittest.TestCase):
     def headers(self):
         return {"Authorization": f"Bearer {TOKEN}"}
 
+    def test_quarantine_upload_requires_owner_and_never_exposes_storage_path(self):
+        import zipfile
+        from io import BytesIO
+        secret = "owner-session-signing-secret-at-least-32-bytes"
+        token = self.make_session(secret)
+        archive = BytesIO()
+        with zipfile.ZipFile(archive, "w") as output:
+            output.writestr("AndroidManifest.xml", b"manifest")
+            output.writestr("classes.dex", b"dex")
+        payload = archive.getvalue()
+        with patch.dict(os.environ, {
+            "UAA_SESSION_SIGNING_SECRET": secret,
+            "UAA_ARTIFACT_ROOT": self.temp.name + "/artifacts",
+            "UAA_ARTIFACT_DB_PATH": self.temp.name + "/artifacts.sqlite3",
+        }, clear=False):
+            denied = self.client.post(
+                "/v1/admin/artifacts?kind=apk&filename=sample.apk",
+                content=payload, headers={"Content-Type":"application/octet-stream"},
+            )
+            accepted = self.client.post(
+                "/v1/admin/artifacts?kind=apk&filename=sample.apk",
+                content=payload, headers={"Authorization":"Bearer "+token,
+                                          "Content-Type":"application/octet-stream"},
+            )
+            self.assertEqual(denied.status_code, 401)
+            self.assertEqual(accepted.status_code, 200, accepted.text)
+            result = accepted.json()
+            self.assertEqual(result["status"], "quarantined")
+            self.assertEqual(result["kind"], "apk")
+            self.assertEqual(result["sizeBytes"], len(payload))
+            self.assertNotIn("storage", accepted.text.lower())
+            fetched = self.client.get(
+                "/v1/admin/artifacts/" + result["artifactId"],
+                headers={"Authorization":"Bearer "+token},
+            )
+            self.assertEqual(fetched.status_code, 200)
+            self.assertEqual(fetched.json()["sha256"], result["sha256"])
+            deleted = self.client.delete(
+                "/v1/admin/artifacts/" + result["artifactId"],
+                headers={"Authorization":"Bearer "+token},
+            )
+            self.assertEqual(deleted.status_code, 200)
+            self.assertTrue(deleted.json()["deleted"])
+
+    def test_quarantine_upload_rejects_invalid_container_and_oversize(self):
+        secret = "owner-session-signing-secret-at-least-32-bytes"
+        token = self.make_session(secret)
+        with patch.dict(os.environ, {
+            "UAA_SESSION_SIGNING_SECRET": secret,
+            "UAA_ARTIFACT_ROOT": self.temp.name + "/artifacts-invalid",
+            "UAA_ARTIFACT_DB_PATH": self.temp.name + "/artifacts-invalid.sqlite3",
+        }, clear=False):
+            invalid = self.client.post(
+                "/v1/admin/artifacts?kind=apk&filename=broken.apk",
+                content=b"not a zip", headers={"Authorization":"Bearer "+token,
+                                               "Content-Type":"application/octet-stream"},
+            )
+            oversized = self.client.post(
+                "/v1/admin/artifacts?kind=apk&filename=huge.apk",
+                content=b"12345", headers={"Authorization":"Bearer "+token,
+                                           "Content-Type":"application/octet-stream",
+                                           "Content-Length":str(512*1024*1024+1)},
+            )
+        self.assertEqual(invalid.status_code, 422)
+        self.assertEqual(oversized.status_code, 413)
+
     def test_health_does_not_expose_provider_configuration(self):
         response = self.client.get("/health")
         self.assertEqual(response.status_code, 200)
