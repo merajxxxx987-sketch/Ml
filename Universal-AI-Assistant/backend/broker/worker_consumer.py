@@ -262,6 +262,22 @@ class DurableWorkerConsumer:
                 or type(payload.get("cancelled")) is not bool:
             raise ConsumerError("worker_cancel_response_invalid")
 
+    @staticmethod
+    def _safe_result(operation: str, payload: dict) -> dict:
+        """Persist bounded structured metadata only; never store raw tool stdout/stderr."""
+        if operation == "apk.inspect":
+            allowed = ("operation", "artifact", "apk")
+        elif operation in {"apk.decompile", "apk.decode_resources"}:
+            allowed = ("operation", "tool", "output_directory", "output_file_count")
+        elif operation in SOURCE_OPERATIONS:
+            allowed = ("operation", "tool", "scanned_file_count", "scanned_bytes", "summary")
+        else:
+            raise ConsumerError("unsupported_result_operation")
+        result = {key: payload[key] for key in allowed if key in payload}
+        if operation in SOURCE_OPERATIONS and not isinstance(result.get("summary"), dict):
+            raise ConsumerError("worker_scan_summary_invalid")
+        return result or {"operation": operation, "workerStatus": "completed"}
+
     def _job_is_cancelled(self, lease: Lease) -> bool:
         current = self.jobs.get_job(job_id=lease.job.job_id, actor_id=lease.job.actor_id)
         return current.status == "cancelled"
@@ -312,12 +328,7 @@ class DurableWorkerConsumer:
                 return True
             status = payload["status"]
             if status == "completed":
-                result = {
-                    key: value for key, value in payload.items()
-                    if key not in {"status", "job_id"}
-                }
-                if not result:
-                    result = {"workerStatus": "completed"}
+                result = self._safe_result(lease.job.operation, payload)
                 self.jobs.complete(
                     job_id=lease.job.job_id, worker_id=lease.worker_id,
                     lease_token=lease.lease_token, result=result,
