@@ -18,11 +18,11 @@ import tempfile
 from pathlib import Path
 
 try:
-    from .audit_log import AuditLog, GENESIS, _PostgresConnection, _postgres_url, psycopg, dict_row
+    from .audit_log import GENESIS, _PostgresConnection, _postgres_url, psycopg, dict_row
     from .artifact_store import ArtifactStore
     from .job_store import JobStore
 except ImportError:
-    from audit_log import AuditLog, GENESIS, _PostgresConnection, _postgres_url, psycopg, dict_row
+    from audit_log import GENESIS, _PostgresConnection, _postgres_url, psycopg, dict_row
     from artifact_store import ArtifactStore
     from job_store import JobStore
 
@@ -79,7 +79,7 @@ def _safe_object_copy(store: ArtifactStore, source_root: Path, row: sqlite3.Row)
         scratch.flush()
         scratch.close()
         actual = digest.hexdigest()
-        if size != row["size_bytes"] or not hashlib.compare_digest(actual, row["sha256"]):
+        if size != row["size_bytes"] or not hmac.compare_digest(actual, row["sha256"]):
             raise RuntimeError(f"artifact digest/size mismatch: {row['artifact_id']}")
         store._s3.upload_file(scratch.name, store._bucket, key,
                               ExtraArgs={"Metadata": {"sha256": actual}})
@@ -111,13 +111,24 @@ def _migrate_artifacts(source: sqlite3.Connection, store: ArtifactStore,
                                            (row["artifact_id"],)).fetchone()
                 if existing and (existing["sha256"] != row["sha256"] or existing["storage_key"] != row["storage_key"]):
                     raise RuntimeError(f"target artifact conflicts with source: {row['artifact_id']}")
-                target.execute("""
+                if "expires_at" in columns:
+                expires_at = row["expires_at"]
+            else:
+                from datetime import datetime, timedelta, timezone
+                try:
+                    created = datetime.fromisoformat(row["created_at"])
+                    if created.tzinfo is None:
+                        created = created.replace(tzinfo=timezone.utc)
+                except (TypeError, ValueError):
+                    created = datetime.now(timezone.utc)
+                expires_at = (created + timedelta(days=30)).astimezone(timezone.utc).isoformat()
+            target.execute("""
                     INSERT INTO artifacts(artifact_id, actor_id, workspace_id, kind, original_name,
                         storage_key, size_bytes, sha256, status, created_at, expires_at)
                     VALUES(?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(artifact_id) DO NOTHING
-                """, tuple(row[name] for name in (
-                    "artifact_id", "actor_id", "workspace_id", "kind", "original_name",
-                    "storage_key", "size_bytes", "sha256", "status", "created_at", "expires_at")))
+                """, (row["artifact_id"], row["actor_id"], row["workspace_id"], row["kind"],
+                      row["original_name"], row["storage_key"], row["size_bytes"], row["sha256"],
+                      row["status"], row["created_at"], expires_at))
     if "artifact_scans" in _tables(source) and apply:
         for row in source.execute("SELECT * FROM artifact_scans").fetchall():
             with store._connect() as target:
@@ -145,7 +156,7 @@ def _verify_local_object(source_root: Path, row: sqlite3.Row) -> None:
             for chunk in iter(lambda: source.read(1024 * 1024), b""):
                 size += len(chunk)
                 digest.update(chunk)
-        if size != row["size_bytes"] or not hashlib.compare_digest(digest.hexdigest(), row["sha256"]):
+        if size != row["size_bytes"] or not hmac.compare_digest(digest.hexdigest(), row["sha256"]):
             raise RuntimeError(f"artifact digest/size mismatch: {row['artifact_id']}")
     finally:
         os.close(descriptor)
