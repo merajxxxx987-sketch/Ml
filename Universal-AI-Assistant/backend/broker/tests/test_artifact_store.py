@@ -4,6 +4,7 @@ import tempfile
 import unittest
 import zipfile
 import sqlite3
+import stat
 from pathlib import Path
 
 from artifact_store import (
@@ -156,11 +157,40 @@ class ArtifactStoreTests(unittest.TestCase):
         with zipfile.ZipFile(buffer, "w") as archive:
             link = zipfile.ZipInfo("linked-file")
             link.create_system = 3
-            link.external_attr = (0o120777 << 16)
+            link.external_attr = (stat.S_IFLNK | 0o777) << 16
             archive.writestr(link, "target")
         with self.assertRaises(ValueError):
             self.store.ingest(actor_id="o", workspace_id="w", kind="source_archive",
                               original_name="link.zip", stream=io.BytesIO(buffer.getvalue()))
+
+    def test_rejects_zip_special_file_entry(self):
+        buffer = io.BytesIO()
+        with zipfile.ZipFile(buffer, "w") as archive:
+            fifo = zipfile.ZipInfo("named-pipe")
+            fifo.create_system = 3
+            fifo.external_attr = (stat.S_IFIFO | 0o600) << 16
+            archive.writestr(fifo, "not a regular file")
+        with self.assertRaises(ValueError):
+            self.store.ingest(actor_id="o", workspace_id="w", kind="source_archive",
+                              original_name="special.zip", stream=io.BytesIO(buffer.getvalue()))
+
+    def test_expired_approved_artifact_is_denied_before_scheduler_runs(self):
+        item, payload = self.ingest()
+        self.approve(item, payload)
+        with self.store._connect() as db:
+            db.execute("UPDATE artifacts SET expires_at=? WHERE artifact_id=?",
+                       ("2000-01-01T00:00:00+00:00", item.artifact_id))
+        with self.assertRaises(ArtifactAccessDenied):
+            self.store.open_for_worker(
+                artifact_id=item.artifact_id, actor_id="owner", workspace_id="ws")
+
+    def test_expired_quarantined_artifact_cannot_start_a_scan(self):
+        item, _ = self.ingest()
+        with self.store._connect() as db:
+            db.execute("UPDATE artifacts SET expires_at=? WHERE artifact_id=?",
+                       ("2000-01-01T00:00:00+00:00", item.artifact_id))
+        with self.assertRaises(ScanConflict):
+            self.store.begin_scan(artifact_id=item.artifact_id, scan_job_id="too-late")
 
     def test_rejects_extreme_compression_ratio(self):
         strict = ArtifactStore(Path(self.temp.name) / "strict" / "objects",
