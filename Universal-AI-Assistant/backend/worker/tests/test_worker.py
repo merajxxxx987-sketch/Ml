@@ -10,7 +10,7 @@ from unittest.mock import patch
 
 os.environ.setdefault("WORKER_TOKEN", "test-worker-token")
 from fastapi import HTTPException
-from app import JobRequest, probe_tools, require_worker_token, resolve_job_input, run_job, WORKSPACE_ROOT
+from app import JobRequest, probe_tools, require_worker_token, resolve_job_input, run_job, WORKSPACE_ROOT, cancel_running_job
 
 
 class WorkerSafetyTests(unittest.TestCase):
@@ -143,6 +143,25 @@ class WorkerSafetyTests(unittest.TestCase):
         self.assertIn(["/usr/bin/adb", "version"], commands)
         self.assertIn(["/usr/bin/gitleaks", "version"], commands)
 
+
+
+    def test_cancel_endpoint_terminates_registered_process_group(self):
+        from unittest.mock import Mock
+        job_id = uuid.uuid4()
+        process = Mock()
+        with patch("app._ACTIVE_PROCESSES", {str(job_id): process}), \\
+             patch("app._CANCELLED_JOBS", set()), \\
+             patch("app._terminate_process") as terminate:
+            result = cancel_running_job(job_id)
+        self.assertTrue(result["cancelled"])
+        self.assertFalse(result["running"])
+        terminate.assert_called_once_with(process)
+
+    def test_process_limits_are_applied_before_tool_execution(self):
+        from app import _apply_process_limits
+        with patch("app.resource.setrlimit") as setrlimit:
+            _apply_process_limits()
+        self.assertGreaterEqual(setrlimit.call_count, 5)
 
     def test_security_scan_operations_use_fixed_commands_and_redact_secrets(self):
         operations = [
