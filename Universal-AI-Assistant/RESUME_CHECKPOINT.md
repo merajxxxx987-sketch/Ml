@@ -864,3 +864,11 @@ This section is the authoritative handoff point. If the user opens a new chat/ta
 - The gateway integration tests are committed but remain unexecuted. Do not mark this change CI-tested until a runner executes the workflow steps.
 - New UAA_JOB_DB_PATH=/data/uaa-jobs.sqlite3 setting is documented in the gateway .env.example; deployment must mount a persistent private volume or configure managed PostgreSQL.
 - Overall estimate approximately 47%. Scanner engine orchestration, worker dispatch/polling and artifact staging remain the next blocking implementation items; no live execution or deployment is claimed.
+
+
+## Worker lease reliability hardening — 2026-11-22
+- Fixed a static import-time defect found during review: ArtifactJobRequest was referenced by the gateway route but its Pydantic model declaration was missing. Added a strict allowlisted request model with a bounded idempotency key.
+- Added JobStore.renew_lease() so long-running tool tasks can extend their lease while retaining the same opaque worker token. Renewal validates the current worker/token/status/expiry and writes a hash-chained job.heartbeat audit event in the same transaction.
+- Added regression tests for valid renewal, token continuity, audit-chain integrity, and rejection of expired lease renewal.
+- Not yet a live worker loop; the next step is trusted scanner composition plus durable broker worker execution/staging. CI and runtime execution remain unverified until runners execute actual steps.
+- Estimated overall progress approximately 49%.
