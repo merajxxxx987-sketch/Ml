@@ -169,6 +169,25 @@ class SourceArchiveScannerTests(unittest.TestCase):
                 )
             self.assertEqual(calls, [])
 
+    def test_oversized_combined_scanner_version_attestation_fails_closed(self):
+        payload = make_zip()
+        with tempfile.TemporaryDirectory() as temp:
+            backend, _ = self.make_backend(Path(temp))
+            def oversized_worker(job_id, operation, input_path):
+                return {
+                    "job_id": job_id, "operation": operation, "status": "completed",
+                    "tool": "scanner", "tool_version": "v" * 60,
+                    "scanned_file_count": 1, "scanned_bytes": 12,
+                    "summary": {"finding_count": 0, "findings": []},
+                }
+            backend._call_worker = oversized_worker
+            with self.assertRaises(SourceArchiveScanError):
+                backend.scan(
+                    io.BytesIO(payload), expected_sha256=hashlib.sha256(payload).hexdigest(),
+                    scan_job_id="owner-scan-version-limit",
+                )
+            self.assertEqual(list(Path(temp).iterdir()), [])
+
     def test_private_worker_failure_never_calls_approval_policy(self):
         payload = make_zip()
         with tempfile.TemporaryDirectory() as temp:
