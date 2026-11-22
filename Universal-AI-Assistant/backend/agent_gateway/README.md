@@ -41,7 +41,7 @@ The Android native Keystore + BiometricPrompt module and mobile integration are 
 - `GET /v1/agents`: authenticated agent directory and boolean provider-configuration status.
 - `POST /v1/agents/{agent_id}/run`: authenticated provider execution.
 
-`POST /v1/admin/unlock` verifies the one-time owner command. Protected `/v1/*` routes then require the gateway-issued short-lived bearer session. The only accepted principal is the fixed owner identity (`owner` / `personal` / `owner`); there are no other user accounts or workspace switching. The unlock phrase and hash are never included in the APK. The app keeps the session token in memory only and requires a new unlock after restart. The endpoint applies a five-attempt/15-minute per-process throttle; production must additionally enforce edge rate limiting.
+`POST /v1/admin/unlock` verifies the one-time owner command. Protected `/v1/*` routes then require the gateway-issued short-lived bearer session. The only accepted principal is the fixed owner identity (`owner` / `personal` / `owner`); there are no other user accounts or workspace switching. The unlock phrase and hash are never included in the APK. The app keeps the session token in memory only and requires a new unlock after restart. The gateway records each issued session in a private persistent SQLite registry at `UAA_SESSION_DB_PATH`; protected requests reject unknown, expired or revoked session IDs, and `POST /v1/admin/session/logout` revokes the current token server-side. The endpoint applies a five-attempt/15-minute per-process throttle; production must additionally enforce edge rate limiting.
 
 ## Local run
 
