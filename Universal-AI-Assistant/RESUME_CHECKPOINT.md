@@ -241,3 +241,11 @@ This section is the authoritative handoff point. If the user opens a new chat/ta
 - Before the final CI run, reviewed the existing `storage_key UNIQUE NOT NULL` constraint and corrected the completed-object marker: it is now a unique `deleted:<artifact_id>` sentinel, not an empty string. This avoids collisions when multiple artifacts are deleted while keeping completed tombstones out of purge batches.
 - Owner deletion remains idempotent for already-cleared tombstones; failed unlink leaves the original object key for retry.
 - Combined correction is committed separately after the retention scheduler implementation. Recheck the branch head and CI; only the latest head's results count.
+
+
+## Final handoff for this continuation — 2026-11-22
+- Current retention implementation commits: `5e54e8084b12f197e462d0836cd1e4e75d64bec8` (purge queue starvation fix), `19c861c51d8724f9ba2715cee028fcf7fc2157c2` (leased scheduler), `f36fe2b09335adf667c1520b9e8a158449b5115c` (scheduler tests), `397c95e1ec8eb6e5504aa0a4a2afea77b914fea5` (combined retention correction/docs), `75927ff1da19b86005168cb8891c921ac578fd9e` (unique tombstone-key schema compatibility), and `bff8e102db0251a077cc3f0190881cad2ab57c25` (order-independent bounded-batch test).
+- The completed-object marker is the unique `deleted:<artifact_id>` sentinel, not an empty storage key. Existing `storage_key UNIQUE NOT NULL` is preserved.
+- Latest code CI before this checkpoint-only handoff: Tool worker run `44988800617`, Agent core run `44988800618`; both were queued and no passing result had been confirmed. A checkpoint-only commit may create a newer Agent core run; always check the newest branch-head run before claiming CI success.
+- The editing runtime cannot reach GitHub from its shell, so local clone-based test execution was unavailable. GitHub Actions is the verification source; do not infer success from committed tests.
+- Continue from the branch head and inspect newest Actions runs. Do not merge, publish APK, expose gateway, or claim deployed scanner/scheduler/provider integrations.
