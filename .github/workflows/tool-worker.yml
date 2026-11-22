@@ -32,5 +32,14 @@ jobs:
         run: python -m pip install -r requirements.txt
       - name: Run worker safety tests
         run: python -m unittest discover -s tests -v
-      - name: Build worker image
-        run: docker build -t uaa-tool-worker:test .
+      - name: Build base worker image
+        run: docker build -f Dockerfile -t uaa-tool-worker:test .
+      - name: Validate specialist image Dockerfiles
+        run: |
+          docker buildx build --check -f AndroidBuild.Dockerfile .
+          docker buildx build --check -f ReverseEngineering.Dockerfile .
+          docker buildx build --check -f SecurityScan.Dockerfile .
+      - name: Validate MobSF compose template
+        env:
+          MOBSF_IMAGE: opensecurity/mobile-security-framework-mobsf@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+        run: docker compose -f compose.mobsf.yml config --quiet
