@@ -108,6 +108,13 @@ def list_events(*, limit: int = 50, task_id: str | None = None) -> list[dict]:
         from psycopg.rows import dict_row
         dsn = os.getenv("UAA_DATABASE_URL", "").strip()
         with psycopg.connect(dsn, connect_timeout=5, row_factory=dict_row) as db:
+            db.execute("""CREATE TABLE IF NOT EXISTS uaa_tool_audit (
+                event_id TEXT PRIMARY KEY, task_id TEXT NOT NULL, agent_id TEXT NOT NULL,
+                event_type TEXT NOT NULL, operation TEXT, job_id TEXT, status TEXT NOT NULL,
+                created_at BIGINT NOT NULL, metadata_json JSONB NOT NULL
+            )""")
+            db.execute("CREATE INDEX IF NOT EXISTS uaa_tool_audit_task_time ON uaa_tool_audit(task_id,created_at)")
+            db.execute("CREATE INDEX IF NOT EXISTS uaa_tool_audit_time ON uaa_tool_audit(created_at)")
             where = " WHERE task_id=%s" if task_id else ""
             rows = db.execute("SELECT * FROM uaa_tool_audit" + where + " ORDER BY created_at DESC LIMIT %s",
                               (task_id, limit) if task_id else (limit,)).fetchall()
