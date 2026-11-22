@@ -124,7 +124,7 @@ class ArtifactStore:
             raise ValueError("artifact limits must be positive")
         self.root.mkdir(mode=0o700, parents=True, exist_ok=True)
         os.chmod(self.root, 0o700)
-        if self.database != ":memory:":
+        if not self._postgres and self.database != ":memory:":
             Path(self.database).parent.mkdir(mode=0o700, parents=True, exist_ok=True)
         with self._connect() as db:
             db.execute("""
@@ -167,7 +167,7 @@ class ArtifactStore:
                     FOREIGN KEY(artifact_id) REFERENCES artifacts(artifact_id)
                 )
             """)
-        if self.database != ":memory:":
+        if not self._postgres and self.database != ":memory:":
             os.chmod(self.database, 0o600)
 
     @contextmanager
