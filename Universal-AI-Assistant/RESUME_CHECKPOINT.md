@@ -281,3 +281,13 @@ This section is the authoritative handoff point. If the user opens a new chat/ta
 ## Mobile provider readiness surface — 2026-11-22
 - Home now shows the supported provider family (Gemini/Qwen/Groq/OpenRouter) and clearly separates the implemented typed contract from unavailable live execution. It explicitly states that credentials stay server-side and tasks remain local.
 - No provider keys, login, gateway routes or provider execution were added to the mobile app.
+
+
+## Worker image root-cause corrections from latest CI — 2026-11-22
+- Latest CI run `44989921077` confirmed broker-tests passed, but specialist image logs exposed two concrete Dockerfile issues:
+  - Android SDK image did install Debian `passwd`, but its custom PATH omitted `/usr/sbin` and `/sbin`; `useradd` therefore remained unresolvable. Added both system sbin directories to the Android image PATH.
+  - Security scanner image downloaded Trivy as `/tmp/trivy.tar.gz` but checked a checksum manifest entry naming `trivy_0.76.2_Linux-64bit.tar.gz`; changed the download/extract/remove path to the exact manifest basename. Also added `passwd` so the final non-root user creation step is available.
+  - Base worker image now explicitly installs `passwd` too, preventing the same final `useradd` failure on slim Debian.
+- Security scanner build had already verified Semgrep/Gitleaks setup and the Trivy checksum manifest itself; failure was at the archive filename lookup, not a checksum mismatch.
+- Android image failed at the final user creation step; package was present but PATH hid `/usr/sbin/useradd`.
+- These are source-level fixes based on exact CI logs; fresh image builds are still required before calling them resolved.

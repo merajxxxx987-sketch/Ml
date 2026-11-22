@@ -7,7 +7,7 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     WORKSPACE_ROOT=/workspaces
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
-    ca-certificates git openjdk-17-jdk-headless nodejs npm adb zip unzip \
+    ca-certificates git openjdk-17-jdk-headless nodejs npm adb zip unzip passwd \
     && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /opt/worker

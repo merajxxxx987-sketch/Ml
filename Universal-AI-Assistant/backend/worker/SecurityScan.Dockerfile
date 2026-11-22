@@ -13,7 +13,7 @@ ENV WORKSPACE_ROOT=/workspaces \
     PIP_NO_CACHE_DIR=1
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
-    ca-certificates curl tar gzip git \
+    ca-certificates curl tar gzip git passwd \
     && rm -rf /var/lib/apt/lists/*
 
 RUN set -eux; \
@@ -24,10 +24,10 @@ RUN set -eux; \
     rm /tmp/gitleaks.tar.gz; \
     curl --fail --location --retry 3 "https://github.com/aquasecurity/trivy/releases/download/v${TRIVY_VERSION}/trivy_${TRIVY_VERSION}_checksums.txt" -o /tmp/trivy_checksums.txt; \
     echo "${TRIVY_CHECKSUMS_SHA256}  /tmp/trivy_checksums.txt" | sha256sum --check --strict; \
-    curl --fail --location --retry 3 "https://github.com/aquasecurity/trivy/releases/download/v${TRIVY_VERSION}/trivy_${TRIVY_VERSION}_Linux-64bit.tar.gz" -o /tmp/trivy.tar.gz; \
+    curl --fail --location --retry 3 "https://github.com/aquasecurity/trivy/releases/download/v${TRIVY_VERSION}/trivy_${TRIVY_VERSION}_Linux-64bit.tar.gz" -o "/tmp/trivy_${TRIVY_VERSION}_Linux-64bit.tar.gz"; \
     cd /tmp; grep "  trivy_${TRIVY_VERSION}_Linux-64bit.tar.gz$" trivy_checksums.txt | sha256sum --check --strict; \
-    tar -xzf /tmp/trivy.tar.gz -C /usr/local/bin trivy; \
-    rm /tmp/trivy.tar.gz /tmp/trivy_checksums.txt
+    tar -xzf "/tmp/trivy_${TRIVY_VERSION}_Linux-64bit.tar.gz" -C /usr/local/bin trivy; \
+    rm "/tmp/trivy_${TRIVY_VERSION}_Linux-64bit.tar.gz" /tmp/trivy_checksums.txt
 
 WORKDIR /opt/worker
 COPY requirements.txt .

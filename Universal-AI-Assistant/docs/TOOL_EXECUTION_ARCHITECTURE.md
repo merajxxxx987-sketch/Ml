@@ -95,3 +95,9 @@ This project is intentionally delivered as two coordinated tracks, not as a tool
 - The client contract contains no API credentials, bearer tokens, provider URLs or arbitrary headers. Trusted backend adapters must load credentials from server-side secret storage and derive actor/workspace identity from a verified signed session.
 - Authentication, policy, invalid-request failures never silently fall back to another provider; only rate-limit, unavailable and timeout failures may advance through configured providers.
 - This is a shared type/validation boundary and test coverage, not a live provider adapter, gateway, credential store or AI execution. The mobile task queue remains local until server-side identity and gateway are implemented.
+
+
+### Latest image-build fixes (2026-11-22; awaiting CI)
+- AndroidBuild PATH now includes `/usr/sbin:/sbin`, because the image's custom Android PATH had hidden the installed `useradd` binary.
+- Base and security-scanner slim images explicitly install Debian `passwd` for non-root worker creation.
+- Trivy archive is downloaded under the exact checksum-manifest filename before `sha256sum --check`, avoiding a false missing-file failure.
