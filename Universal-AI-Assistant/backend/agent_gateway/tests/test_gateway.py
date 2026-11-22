@@ -146,6 +146,42 @@ class AgentGatewayTests(unittest.TestCase):
             self.assertEqual(cancelled.status_code, 200)
             self.assertEqual(cancelled.json()["status"], "cancelled")
 
+    def test_legacy_direct_worker_dispatch_is_retired(self):
+        secret = "owner-session-signing-secret-at-least-32-bytes"
+        token = self.make_session(secret)
+        response = self.client.post(
+            "/v1/tools/dispatch",
+            headers={"Authorization":"Bearer " + token},
+            json={
+                "agentId":"atlas", "operation":"apk.inspect",
+                "jobId":"12345678-1234-4234-8234-123456789012",
+                "inputPath":"uploads/sample.apk",
+            },
+        )
+        self.assertEqual(response.status_code, 410)
+
+    def test_agent_tool_cancel_uses_durable_broker_state(self):
+        from job_store import JobStore
+        secret = "owner-session-signing-secret-at-least-32-bytes"
+        token = self.make_session(secret)
+        jobs = JobStore(self.temp.name + "/agent-cancel-jobs.sqlite3")
+        job = jobs.create_job(
+            actor_id="owner", workspace_id="personal", operation="apk.inspect",
+            artifact_id="12345678-1234-4234-8234-123456789012",
+            input_sha256="b" * 64, idempotency_key="agent-cancel-test",
+        )
+        with patch.dict(os.environ, {
+            "UAA_SESSION_SIGNING_SECRET": secret,
+            "UAA_JOB_DB_PATH": self.temp.name + "/agent-cancel-jobs.sqlite3",
+        }, clear=False):
+            response = self.client.post(
+                "/v1/admin/tools/jobs/" + job.job_id + "/cancel",
+                headers={"Authorization":"Bearer " + token},
+            )
+        self.assertEqual(response.status_code, 200, response.text)
+        self.assertEqual(response.json()["status"], "cancelled")
+        self.assertEqual(jobs.get_job(job_id=job.job_id, actor_id="owner").status, "cancelled")
+
     def test_agent_tool_call_creates_owner_scoped_durable_job_for_approved_artifact(self):
         import json
         from job_store import JobStore
