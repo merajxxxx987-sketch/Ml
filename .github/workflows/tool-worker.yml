@@ -6,6 +6,7 @@ on:
     paths:
       - "Universal-AI-Assistant/backend/worker/**"
       - "Universal-AI-Assistant/backend/broker/**"
+      - "Universal-AI-Assistant/docs/**"
       - ".github/workflows/tool-worker.yml"
   push:
     branches:
@@ -13,6 +14,7 @@ on:
     paths:
       - "Universal-AI-Assistant/backend/worker/**"
       - "Universal-AI-Assistant/backend/broker/**"
+      - "Universal-AI-Assistant/docs/**"
       - ".github/workflows/tool-worker.yml"
 
 permissions:
@@ -21,7 +23,7 @@ permissions:
 jobs:
   worker-tests:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 60
     defaults:
       run:
         working-directory: Universal-AI-Assistant/backend/worker
@@ -37,21 +39,21 @@ jobs:
       - name: Run worker safety tests
         run: python -m unittest discover -s tests -v
       - name: Build base worker image
-        run: docker build -f Dockerfile -t uaa-tool-worker:test .
+        run: docker build --progress=plain -f Dockerfile -t uaa-tool-worker:test .
       - name: Build reverse-engineering image
         run: |
-          docker build -f ReverseEngineering.Dockerfile -t uaa-reverse:test .
+          docker build --progress=plain -f ReverseEngineering.Dockerfile -t uaa-reverse:test .
           docker run --rm uaa-reverse:test jadx --version
           docker run --rm uaa-reverse:test apktool --version
       - name: Build Android SDK image
         run: |
-          docker build -f AndroidBuild.Dockerfile -t uaa-android-build:test .
-          docker run --rm uaa-android-build:test sdkmanager --version
+          docker build --progress=plain -f AndroidBuild.Dockerfile -t uaa-android-build:test .
+          docker run --rm uaa-android-build:test sdkmanager --sdk_root=/opt/android-sdk --version
           docker run --rm uaa-android-build:test gradle --version
           docker run --rm uaa-android-build:test adb version
       - name: Build security scanner image
         run: |
-          docker build -f SecurityScan.Dockerfile -t uaa-security-scan:test .
+          docker build --progress=plain -f SecurityScan.Dockerfile -t uaa-security-scan:test .
           docker run --rm uaa-security-scan:test semgrep --version
           docker run --rm uaa-security-scan:test gitleaks version
           docker run --rm uaa-security-scan:test trivy --version
