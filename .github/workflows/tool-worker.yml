@@ -17,6 +17,11 @@ on:
       - "Universal-AI-Assistant/docs/**"
       - ".github/workflows/tool-worker.yml"
 
+# Avoid spending runners on superseded commits from the same PR/branch.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.head.ref || github.ref }}
+  cancel-in-progress: true
+
 permissions:
   contents: read
 
