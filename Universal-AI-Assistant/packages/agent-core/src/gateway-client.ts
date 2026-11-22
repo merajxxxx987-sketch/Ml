@@ -28,7 +28,7 @@ export interface AgentGatewayAgent {
   recommendedTools: string[];
   allowedOperations: string[];
   providerPreference: ProviderId[];
-  runnerConfigured: boolean;
+  providerConfigured: boolean;
 }
 
 export interface AgentGatewayDirectory {
