@@ -69,6 +69,22 @@ class GitHubBridgeTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(result["operation"], "updated")
 
 
+    async def test_approved_write_rejects_a_stale_base_sha_before_commit(self):
+        async def fake_request(method, endpoint, **kwargs):
+            self.assertEqual(method, "GET")
+            return {"sha": "newer-blob"}
+        with patch.object(github_bridge, "_request", new=AsyncMock(side_effect=fake_request)) as request:
+            with self.assertRaises(HTTPException) as raised:
+                await github_bridge.write_file(
+                    "Universal-AI-Assistant/apps/mobile/App.tsx",
+                    "export default 2;",
+                    "test: stale update",
+                    expected_sha="older-blob",
+                    enforce_expected=True,
+                )
+        self.assertEqual(raised.exception.status_code, 409)
+        request.assert_awaited_once()
+
     async def test_write_file_blocks_obvious_credentials(self):
         with self.assertRaises(HTTPException) as raised:
             await github_bridge.write_file(
