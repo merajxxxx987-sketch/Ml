@@ -3,6 +3,7 @@ import io
 import tempfile
 import unittest
 import zipfile
+import sqlite3
 from pathlib import Path
 
 from artifact_store import (
@@ -204,6 +205,29 @@ class ArtifactStoreTests(unittest.TestCase):
     def test_retention_policy_must_be_positive(self):
         with self.assertRaises(ValueError):
             ArtifactStore(Path(self.temp.name) / "other", ":memory:", retention_days=0)
+
+
+    def test_existing_database_gets_retention_deadlines_on_upgrade(self):
+        legacy_db = Path(self.temp.name) / "legacy.sqlite3"
+        with sqlite3.connect(legacy_db) as db:
+            db.execute("""
+                CREATE TABLE artifacts (
+                    artifact_id TEXT PRIMARY KEY, actor_id TEXT NOT NULL,
+                    workspace_id TEXT NOT NULL, kind TEXT NOT NULL,
+                    original_name TEXT NOT NULL, storage_key TEXT NOT NULL UNIQUE,
+                    size_bytes INTEGER NOT NULL, sha256 TEXT NOT NULL,
+                    status TEXT NOT NULL, created_at TEXT NOT NULL
+                )
+            """)
+            db.execute("""
+                INSERT INTO artifacts VALUES(?,?,?,?,?,?,?,?,?,?)
+            """, ("legacy-id", "owner", "ws", "source_archive", "old.zip",
+                  "legacy-id.zip", 1, "a" * 64, "quarantined", "2026-01-01T00:00:00+00:00"))
+        upgraded = ArtifactStore(Path(self.temp.name) / "legacy-objects", legacy_db,
+                                 retention_days=10)
+        item = upgraded.get_metadata(
+            artifact_id="legacy-id", actor_id="owner", workspace_id="ws")
+        self.assertEqual(item.expires_at, "2026-01-11T00:00:00+00:00")
 
 
 if __name__ == "__main__":
