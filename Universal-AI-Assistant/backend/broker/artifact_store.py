@@ -110,6 +110,20 @@ class ArtifactStore:
             columns = {row["name"] for row in db.execute("PRAGMA table_info(artifacts)")}
             if "expires_at" not in columns:
                 db.execute("ALTER TABLE artifacts ADD COLUMN expires_at TEXT NOT NULL DEFAULT ''")
+            # Backfill legacy rows so upgrading does not silently exempt old objects from retention.
+            legacy = db.execute(
+                "SELECT artifact_id, created_at FROM artifacts WHERE expires_at=''"
+            ).fetchall()
+            for row in legacy:
+                try:
+                    created_at = datetime.fromisoformat(row["created_at"])
+                    if created_at.tzinfo is None:
+                        created_at = created_at.replace(tzinfo=timezone.utc)
+                except (TypeError, ValueError):
+                    created_at = datetime.now(timezone.utc)
+                expires_at = (created_at + timedelta(days=self.retention_days)).astimezone(timezone.utc).isoformat()
+                db.execute("UPDATE artifacts SET expires_at=? WHERE artifact_id=?",
+                           (expires_at, row["artifact_id"]))
             db.execute("CREATE INDEX IF NOT EXISTS artifacts_owner_idx ON artifacts(actor_id, workspace_id)")
             db.execute("CREATE INDEX IF NOT EXISTS artifacts_expiry_idx ON artifacts(status, expires_at)")
             db.execute("""
