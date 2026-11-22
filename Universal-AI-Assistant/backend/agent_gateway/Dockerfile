@@ -14,6 +14,7 @@ COPY backend/agent_gateway/device_lock_auth.py ./device_lock_auth.py
 COPY backend/agent_gateway/github_bridge.py ./github_bridge.py
 COPY backend/agent_gateway/github_proposals.py ./github_proposals.py
 COPY backend/agent_gateway/worker_bridge.py ./worker_bridge.py
+COPY backend/agent_gateway/tool_dispatcher.py ./tool_dispatcher.py
 COPY packages/agent-core/agent-playbooks.json ./agent-playbooks.json
 RUN sed -i 's|Path(__file__).resolve().parents\[2\] / "packages" / "agent-core" / "agent-playbooks.json"|Path(__file__).resolve().parent / "agent-playbooks.json"|' app.py \
     && mkdir -p /data \
