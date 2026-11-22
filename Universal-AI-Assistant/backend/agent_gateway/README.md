@@ -9,11 +9,13 @@ This is the server-side provider adapter for all nine agents. It reads the same 
 - Groq OpenAI-compatible Chat Completions with `GROQ_API_KEY` and `GROQ_MODEL`.
 - OpenRouter Chat Completions with `OPENROUTER_API_KEY` and `OPENROUTER_MODEL`.
 
-Cost protection: `UAA_FREE_ONLY` defaults to `true`. In this mode the gateway only permits `gemini-3.8-flash`, which is listed on Google's current free tier; Qwen, Groq, OpenRouter and other Gemini models are refused even if keys are configured. If the free quota is exhausted, the gateway returns an error instead of silently switching to a potentially billable provider. Keep Google Cloud billing disabled for a strict zero-spend setup. This policy is based on provider-published free-tier terms, which can change. Do not set `UAA_FREE_ONLY=false` unless the owner explicitly accepts possible charges.\n\nProvider/model identifiers and endpoints are server-controlled. The mobile request cannot submit an API key, arbitrary URL, custom system prompt, provider model, tool command or system message. Only temporary capacity failures (429, 5xx, network timeout) advance to the next configured provider; authentication and invalid-request failures do not.
+Cost protection: `UAA_FREE_ONLY` defaults to `true`. In this mode the gateway only permits `gemini-3.8-flash`, which is listed on Google's current free tier; Qwen, Groq, OpenRouter and other Gemini models are refused even if keys are configured. If the free quota is exhausted, the gateway returns an error instead of silently switching to a potentially billable provider. Keep Google Cloud billing disabled for a strict zero-spend setup. This policy is based on provider-published free-tier terms, which can change. Do not set `UAA_FREE_ONLY=false` unless the owner explicitly accepts possible charges.
+
+Provider/model identifiers and endpoints are server-controlled. The mobile request cannot submit an API key, arbitrary URL, custom system prompt, provider model, tool command or system message. Only temporary capacity failures (429, 5xx, network timeout) advance to the next configured provider; authentication and invalid-request failures do not.
 
 ## Required server environment
 
-Copy `.env.example` into the hosting provider's secret/environment settings. Configure `UAA_SESSION_SIGNING_SECRET` with at least 32 random characters, plus the exact issuer and audience shared with the trusted identity service. The issuer must create short-lived HS256 JWTs containing `sub`, `workspace_id`, `jti`, `iat`, and `exp`; maximum lifetime is one hour. The gateway validates signature, issuer, audience, time claims, subject, workspace and role before accepting requests. Keep `UAA_ALLOW_LEGACY_GATEWAY_TOKEN=false`; the old shared token is supported only when explicitly enabled for isolated local development. Add one or more provider keys and matching model names. For Qwen, use a workspace-specific HTTPS endpoint and an API key from the same region.
+Copy `.env.example` into the hosting provider's secret/environment settings. Configure `UAA_SESSION_SIGNING_SECRET` with at least 32 random characters and set `UAA_ADMIN_UNLOCK_HASH` to an Argon2id hash generated on a trusted operator machine. No external identity provider, user account, registration or email login is required. The gateway itself verifies the single owner's unlock phrase and issues a short-lived owner session. Keep `UAA_ALLOW_LEGACY_GATEWAY_TOKEN=false`; the old shared token is supported only when explicitly enabled for isolated local development. Add provider keys only when needed and keep the free-only policy enabled.
 
 Never commit actual keys, place them in `app.json`, Expo public variables, Android resources, or send them through chat.
 
@@ -23,7 +25,7 @@ Never commit actual keys, place them in `app.json`, Expo public variables, Andro
 - `GET /v1/agents`: authenticated agent directory and boolean provider-configuration status.
 - `POST /v1/agents/{agent_id}/run`: authenticated provider execution.
 
-All `/v1/*` endpoints require `Authorization: Bearer <signed-session-JWT>`. Production defaults to short-lived signed user sessions; no login/issuer is included yet, so an external trusted identity issuer must mint these tokens. The verified principal contains a user subject, workspace ID, role and session ID. This validates identity claims but does not yet implement workspace data ACLs, owner-only administration, rate limits, usage budgets or request audit middleware. Do not embed signing secrets or shared gateway tokens in the APK.
+`POST /v1/admin/unlock` verifies the one-time owner command. Protected `/v1/*` routes then require the gateway-issued short-lived bearer session. The only accepted principal is the fixed owner identity (`owner` / `personal` / `owner`); there are no other user accounts or workspace switching. The unlock phrase and hash are never included in the APK. The app keeps the session token in memory only and requires a new unlock after restart. The endpoint applies a five-attempt/15-minute per-process throttle; production must additionally enforce edge rate limiting.
 
 ## Local run
 
@@ -31,7 +33,8 @@ All `/v1/*` endpoints require `Authorization: Bearer <signed-session-JWT>`. Prod
 python -m venv .venv
 . .venv/bin/activate
 pip install -r requirements.txt
-export UAA_GATEWAY_TOKEN="$(python -c 'import secrets; print(secrets.token_urlsafe(48))')"
+export UAA_SESSION_SIGNING_SECRET="$(python -c 'import secrets; print(secrets.token_urlsafe(48))')"
+export UAA_ADMIN_UNLOCK_HASH="$(python -c 'from argon2 import PasswordHasher; import getpass; print(PasswordHasher().hash(getpass.getpass()))')"
 uvicorn app:app --host 127.0.0.1 --port 8080
 ```
 
