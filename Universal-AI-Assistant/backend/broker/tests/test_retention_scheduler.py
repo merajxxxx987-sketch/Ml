@@ -38,6 +38,20 @@ class RetentionSchedulerTests(unittest.TestCase):
                        ("2000-01-01T00:00:00+00:00", item.artifact_id))
         return item
 
+    def test_initializes_singleton_lease_row(self):
+        scheduler = RetentionScheduler(self.store, batch_size=1, lease_seconds=30)
+        with self.store._connect() as db:
+            rows = db.execute(
+                "SELECT singleton, owner_token, lease_until FROM artifact_retention_lock"
+            ).fetchall()
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0]["singleton"], 1)
+        self.assertIsNone(rows[0]["owner_token"])
+        self.assertTrue(rows[0]["lease_until"])
+        self.assertTrue(scheduler._acquire("test-owner"))
+        self.assertFalse(scheduler._acquire("competing-owner"))
+        scheduler._release("test-owner")
+
     def test_scheduler_processes_bounded_batches_and_releases_lock(self):
         items = [self.add_expired(f"source-{i}.zip") for i in range(3)]
         scheduler = RetentionScheduler(self.store, batch_size=1, lease_seconds=30)
