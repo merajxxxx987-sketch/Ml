@@ -3,6 +3,7 @@ import hashlib
 import hmac
 import json
 import os
+import sqlite3
 import time
 import unittest
 from unittest.mock import AsyncMock, patch
@@ -385,6 +386,28 @@ class AgentGatewayTests(unittest.TestCase):
                 self.assertEqual(passkey_auth._consume_challenge(challenge_id, "authentication"), b"test-challenge")
                 with self.assertRaises(Exception):
                     passkey_auth._consume_challenge(challenge_id, "authentication")
+
+    def test_passkey_database_enforces_five_credential_limit_atomically(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as directory:
+            with patch.dict(os.environ, {"UAA_AUTH_DB_PATH": directory + "/auth.sqlite3"}, clear=True):
+                with passkey_auth._database() as db:
+                    for index in range(5):
+                        db.execute(
+                            "INSERT INTO owner_passkeys(credential_id, public_key, created_at) VALUES(?,?,?)",
+                            (f"credential-{index}", "public-key", int(time.time())),
+                        )
+                    with self.assertRaises(sqlite3.IntegrityError):
+                        db.execute(
+                            "INSERT INTO owner_passkeys(credential_id, public_key, created_at) VALUES(?,?,?)",
+                            ("credential-six", "public-key", int(time.time())),
+                        )
+
+    def test_passkey_base64url_decoder_rejects_malformed_input(self):
+        self.assertEqual(passkey_auth._b64decode("dGVzdA"), b"test")
+        for malformed in ("a", "bad$value", "not+base64"):
+            with self.assertRaises(ValueError):
+                passkey_auth._b64decode(malformed)
 
     def test_owner_unlock_returns_short_lived_session_without_persisting_phrase(self):
         phrase = "owner-only-test-command"
