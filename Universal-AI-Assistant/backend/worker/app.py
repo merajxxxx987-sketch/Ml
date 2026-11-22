@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import hashlib
+import json
 import hmac
 import os
 import shutil
@@ -23,11 +24,15 @@ MAX_APK_BYTES = int(os.getenv("MAX_APK_BYTES", str(512 * 1024 * 1024)))
 MAX_ENTRIES = 100_000
 MAX_TOOL_SECONDS = 300
 MAX_TOOL_OUTPUT = 16_000
+MAX_SCAN_FILES = 5_000
+MAX_SCAN_BYTES = 1024 * 1024 * 1024
+MAX_SCAN_REPORT_BYTES = 32 * 1024 * 1024
+MAX_SCAN_FINDINGS = 200
 
 
 class JobRequest(BaseModel):
     job_id: uuid.UUID
-    operation: Literal["apk.inspect", "apk.decompile", "apk.decode_resources"]
+    operation: Literal["apk.inspect", "apk.decompile", "apk.decode_resources", "source.semgrep", "secrets.gitleaks", "filesystem.trivy"]
     input_path: str = Field(min_length=1, max_length=512)
 
 
@@ -39,7 +44,7 @@ def require_worker_token(authorization: str | None = Header(default=None)) -> No
         raise HTTPException(status_code=401, detail="Unauthorized worker request")
 
 
-def resolve_job_input(job_id: uuid.UUID, raw_path: str) -> Path:
+def resolve_job_input(job_id: uuid.UUID, raw_path: str, allow_directory: bool = False) -> Path:
     job_root_unresolved = WORKSPACE_ROOT / str(job_id)
     if job_root_unresolved.is_symlink():
         raise HTTPException(status_code=400, detail="Job workspace cannot be a symlink")
@@ -62,7 +67,7 @@ def resolve_job_input(job_id: uuid.UUID, raw_path: str) -> Path:
         candidate.relative_to(job_root)
     except ValueError:
         raise HTTPException(status_code=400, detail="Input path escapes job workspace")
-    if not candidate.is_file():
+    if not candidate.exists() or (not candidate.is_file() and not (allow_directory and candidate.is_dir())):
         raise HTTPException(status_code=404, detail="Input artifact not found")
     return candidate
 
@@ -107,9 +112,14 @@ def probe_tools() -> dict:
 
 @app.post("/v1/jobs", dependencies=[Depends(require_worker_token)])
 def run_job(request: JobRequest) -> dict:
-    source = resolve_job_input(request.job_id, request.input_path)
+    is_scan = request.operation in {"source.semgrep", "secrets.gitleaks", "filesystem.trivy"}
+    source = resolve_job_input(request.job_id, request.input_path, allow_directory=is_scan)
+    if is_scan:
+        if not source.is_dir():
+            raise HTTPException(status_code=415, detail="Security scan operations require a source directory")
+        return run_security_scan(source, request)
     if source.suffix.lower() != ".apk":
-        raise HTTPException(status_code=415, detail="apk.inspect accepts APK files only")
+        raise HTTPException(status_code=415, detail="APK operations accept APK files only")
     if source.stat().st_size > MAX_APK_BYTES:
         raise HTTPException(status_code=413, detail="APK exceeds configured size limit")
     if request.operation == "apk.inspect":
@@ -146,6 +156,122 @@ def inspect_apk(source: Path, job_id: uuid.UUID, operation: str) -> dict:
             }
     except zipfile.BadZipFile:
         raise HTTPException(status_code=422, detail="Input is not a valid APK/ZIP archive")
+
+
+
+def _scan_tree_limits(source: Path) -> tuple[int, int]:
+    file_count = 0
+    total_bytes = 0
+    for item in source.rglob("*"):
+        if item.is_symlink():
+            raise HTTPException(status_code=400, detail="Symlinks are not allowed in source scan inputs")
+        if item.is_file():
+            file_count += 1
+            total_bytes += item.stat().st_size
+            if file_count > MAX_SCAN_FILES or total_bytes > MAX_SCAN_BYTES:
+                raise HTTPException(status_code=413, detail="Source tree exceeds security scan limits")
+    return file_count, total_bytes
+
+
+def _scan_summary(operation: str, report_path: Path) -> dict:
+    if not report_path.exists():
+        raise HTTPException(status_code=422, detail="Scanner did not produce a report")
+    if report_path.stat().st_size > MAX_SCAN_REPORT_BYTES:
+        raise HTTPException(status_code=413, detail="Security scan report exceeds size limit")
+    try:
+        payload = json.loads(report_path.read_text(encoding="utf-8"))
+    except (json.JSONDecodeError, UnicodeDecodeError):
+        raise HTTPException(status_code=422, detail="Scanner returned an invalid JSON report")
+
+    findings = []
+    if operation == "source.semgrep":
+        for item in payload.get("results", []):
+            extra = item.get("extra") or {}
+            findings.append({
+                "rule_id": item.get("check_id"),
+                "path": item.get("path"),
+                "line": (item.get("start") or {}).get("line"),
+                "severity": extra.get("severity"),
+            })
+        return {"finding_count": len(payload.get("results", [])),
+                "error_count": len(payload.get("errors", [])), "findings": findings[:MAX_SCAN_FINDINGS]}
+    if operation == "secrets.gitleaks":
+        items = payload if isinstance(payload, list) else []
+        for item in items:
+            findings.append({
+                "rule_id": item.get("RuleID"),
+                "path": item.get("File"),
+                "line": item.get("StartLine"),
+                "severity": "secret",
+                "redacted": True,
+            })
+        return {"finding_count": len(items), "findings": findings[:MAX_SCAN_FINDINGS],
+                "secret_values_returned": False}
+    results = payload.get("Results") or []
+    counts = {"vulnerabilities": 0, "misconfigurations": 0, "secrets": 0, "licenses": 0}
+    for target in results:
+        target_name = target.get("Target")
+        for field, key in (("Vulnerabilities", "vulnerabilities"),
+                           ("Misconfigurations", "misconfigurations"),
+                           ("Secrets", "secrets"), ("Licenses", "licenses")):
+            items = target.get(field) or []
+            counts[key] += len(items)
+            for item in items:
+                findings.append({
+                    "target": target_name,
+                    "id": item.get("VulnerabilityID") or item.get("ID") or item.get("RuleID"),
+                    "severity": item.get("Severity"),
+                    "category": key,
+                })
+    return {"counts": counts, "finding_count": len(findings),
+            "findings": findings[:MAX_SCAN_FINDINGS], "secret_values_returned": False}
+
+
+def run_security_scan(source: Path, request: JobRequest) -> dict:
+    tool_id, args = {
+        "source.semgrep": ("semgrep", ["scan", "--json", "--metrics=off", "--quiet"]),
+        "secrets.gitleaks": ("gitleaks", ["detect", "--no-banner", "--no-color",
+            "--redact=100", "--report-format", "json"]),
+        "filesystem.trivy": ("trivy", ["fs", "--quiet", "--format", "json",
+            "--scanners", "vuln,misconfig,secret,license"]),
+    }[request.operation]
+    binary = shutil.which(tool_id)
+    if not binary:
+        raise HTTPException(status_code=503, detail=f"{tool_id} is not installed in this worker image")
+    file_count, total_bytes = _scan_tree_limits(source)
+    with tempfile.TemporaryDirectory(prefix="uaa-scan-") as temp_dir:
+        report_path = Path(temp_dir) / "report.json"
+        if request.operation == "secrets.gitleaks":
+            command = [binary, *args, "--report-path", str(report_path), "--source", str(source)]
+        else:
+            command = [binary, *args, str(source)]
+        try:
+            with tempfile.TemporaryFile() as stdout_file, tempfile.TemporaryFile() as stderr_file:
+                result = subprocess.run(command, cwd=str(source), stdout=stdout_file, stderr=stderr_file,
+                    timeout=MAX_TOOL_SECONDS, check=False,
+                    env={"PATH": os.environ.get("PATH", ""), "HOME": str(source), "LANG": "C.UTF-8"})
+                if request.operation != "secrets.gitleaks":
+                    stdout_file.seek(0, os.SEEK_END)
+                    if stdout_file.tell() > MAX_SCAN_REPORT_BYTES:
+                        raise HTTPException(status_code=413, detail="Security scan report exceeds size limit")
+                    stdout_file.seek(0)
+                    report_path.write_bytes(stdout_file.read(MAX_SCAN_REPORT_BYTES + 1))
+                stderr_file.seek(0, os.SEEK_END)
+                stderr_size = stderr_file.tell()
+                stderr_file.seek(max(0, stderr_size - MAX_TOOL_OUTPUT))
+                stderr = stderr_file.read(MAX_TOOL_OUTPUT).decode("utf-8", errors="replace")
+        except subprocess.TimeoutExpired:
+            raise HTTPException(status_code=408, detail=f"{tool_id} scan timed out")
+        except OSError:
+            raise HTTPException(status_code=500, detail=f"{tool_id} could not be started")
+        if result.returncode not in (0, 1):
+            raise HTTPException(status_code=422, detail={"tool": tool_id, "exit_code": result.returncode,
+                "stderr": stderr})
+        summary = _scan_summary(request.operation, report_path)
+    return {"job_id": str(request.job_id), "operation": request.operation, "status": "completed",
+        "tool": tool_id, "scanned_file_count": file_count, "scanned_bytes": total_bytes,
+        "summary": summary, "stderr": stderr}
+
 
 
 def run_apk_tool(source: Path, request: JobRequest) -> dict:
