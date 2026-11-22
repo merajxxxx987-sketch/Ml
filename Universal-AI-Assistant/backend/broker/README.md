@@ -138,3 +138,17 @@ The trusted backend composition factory is `mobsf_config.py`:
 - `source.semgrep`, `secrets.gitleaks`, and `filesystem.trivy` use `UAA_SOURCE_WORKER_URL` / `UAA_SOURCE_WORKER_TOKEN` (SecurityScan image).
 - Gateway source-archive quarantine scanning uses the same dedicated source scanner endpoint and a trusted `SOURCE_VERDICT_POLICY`.
 - Missing specialist endpoints fail closed; there is no fallback to an image that may not contain the required tool. All three services must mount the same private `/workspaces` volume for broker staging and scanner pre-approval.
+
+
+### Consumer runtime hardening (operator deployment gate)
+The consumer image runs as UID 10002, but image defaults alone are not a sandbox. A local operator deployment should use a read-only root filesystem, drop every Linux capability, disallow privilege escalation, bound PIDs/memory/CPU, and mount only the required private writable volumes. Example flags (adapt paths and limits to the host):
+```sh
+docker run --rm --read-only --cap-drop=ALL --security-opt=no-new-privileges \
+  --pids-limit=64 --memory=512m --cpus=0.5 \
+  --tmpfs /tmp:rw,noexec,nosuid,size=64m \
+  -v /private/uaa-data:/data:rw \
+  -v /private/uaa-workspaces:/workspaces:rw \
+  --env-file /private/uaa-consumer.env \
+  uaa-broker-consumer:dev
+```
+The gateway, general worker, reverse-engineering worker and security scanner should each run as separate services on private networks with distinct tokens and least-privilege volumes. Do not publish worker ports. Use an operator-managed HTTPS service endpoint and trusted CA for each specialist. Per-job disposable container isolation, outbound network policy, disk quotas, and production orchestration remain release gates; this consumer process is not a substitute for them.
