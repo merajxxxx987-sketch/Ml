@@ -246,7 +246,7 @@ class AgentGatewayTests(unittest.TestCase):
         now = int(time.time())
         claims = {
             "iss": "uaa-session-issuer", "aud": "uaa-agent-gateway",
-            "sub": "user-123", "workspace_id": "workspace-456",
+            "sub": "owner", "workspace_id": "personal",
             "role": "owner", "jti": "session-789", "iat": now, "exp": now + 900,
         }
         claims.update(overrides)
@@ -291,6 +291,49 @@ class AgentGatewayTests(unittest.TestCase):
             )
         self.assertEqual(wrong_audience.status_code, 401)
         self.assertEqual(expired.status_code, 401)
+
+
+
+    def test_owner_unlock_returns_short_lived_session_without_persisting_phrase(self):
+        phrase = "owner-only-test-command"
+        encoded = app._PASSWORD_HASHER.hash(phrase)
+        signing_secret = "owner-session-signing-secret-at-least-32-bytes"
+        with patch.dict(os.environ, {
+            "UAA_ADMIN_UNLOCK_HASH": encoded,
+            "UAA_SESSION_SIGNING_SECRET": signing_secret,
+        }, clear=True):
+            response = self.client.post("/v1/admin/unlock", json={"command": phrase})
+            self.assertEqual(response.status_code, 200)
+            payload = response.json()
+            self.assertEqual(payload["role"], "owner")
+            self.assertEqual(payload["expiresIn"], 3600)
+            self.assertNotIn(phrase, response.text)
+            protected = self.client.get(
+                "/v1/agents",
+                headers={"Authorization": "Bearer " + payload["accessToken"]},
+            )
+            self.assertEqual(protected.status_code, 200)
+
+    def test_owner_unlock_rejects_wrong_phrase_and_missing_server_hash(self):
+        phrase = "owner-only-test-command"
+        encoded = app._PASSWORD_HASHER.hash(phrase)
+        with patch.dict(os.environ, {"UAA_ADMIN_UNLOCK_HASH": encoded}, clear=True):
+            denied = self.client.post("/v1/admin/unlock", json={"command": "wrong"})
+        self.assertEqual(denied.status_code, 401)
+        with patch.dict(os.environ, {}, clear=True):
+            unavailable = self.client.post("/v1/admin/unlock", json={"command": phrase})
+        self.assertEqual(unavailable.status_code, 503)
+
+    def test_owner_unlock_rate_limit_is_enforced(self):
+        phrase = "owner-only-test-command"
+        encoded = app._PASSWORD_HASHER.hash(phrase)
+        with patch.dict(os.environ, {"UAA_ADMIN_UNLOCK_HASH": encoded}, clear=True):
+            app._UNLOCK_ATTEMPTS.clear()
+            for _ in range(app._UNLOCK_MAX_ATTEMPTS):
+                self.client.post("/v1/admin/unlock", json={"command": "wrong"})
+            limited = self.client.post("/v1/admin/unlock", json={"command": phrase})
+        self.assertEqual(limited.status_code, 429)
+        app._UNLOCK_ATTEMPTS.clear()
 
 
 
