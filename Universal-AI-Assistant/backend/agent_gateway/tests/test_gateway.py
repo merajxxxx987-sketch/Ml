@@ -331,6 +331,7 @@ class AgentGatewayTests(unittest.TestCase):
             "UAA_SESSION_SIGNING_SECRET": secret,
             "UAA_ALLOW_LEGACY_GATEWAY_TOKEN": "false",
             "UAA_GATEWAY_TOKEN": TOKEN,
+            "UAA_SESSION_DB_PATH": self.temp.name + "/sessions.sqlite3",
         }, clear=True):
             response = self.client.get("/v1/agents", headers={"Authorization": f"Bearer {token}"})
         self.assertEqual(response.status_code, 200)
