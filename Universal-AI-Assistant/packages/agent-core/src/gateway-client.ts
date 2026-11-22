@@ -55,6 +55,42 @@ export async function unlockOwner(baseUrl: string, command: string): Promise<Own
   return result as OwnerUnlockResult;
 }
 
+
+export interface GitHubBridgeStatus {
+  configured: boolean;
+  repository: string;
+  private: boolean;
+  defaultBranch: string;
+  workingBranch: string;
+  writeTarget: "feature-branch-only";
+}
+export interface GitHubBuildDispatch {
+  accepted: boolean;
+  repository: string;
+  branch: string;
+  workflow: string;
+}
+export interface GitHubBuildStatus {
+  id: number;
+  status: string;
+  conclusion: string | null;
+  branch: string;
+  commit: string;
+  jobs: Array<{name: string; status: string; conclusion: string | null}>;
+  artifacts: Array<{id: number; name: string; size: number; expired: boolean; expiresAt: string}>;
+}
+
+export function fetchGitHubBridgeStatus(session: AgentGatewaySession): Promise<GitHubBridgeStatus> {
+  return requestJson<GitHubBridgeStatus>(session, "/v1/github/status", { method: "GET" });
+}
+export function dispatchGitHubBuild(session: AgentGatewaySession): Promise<GitHubBuildDispatch> {
+  return requestJson<GitHubBuildDispatch>(session, "/v1/github/build", { method: "POST", body: "{}" });
+}
+export function fetchGitHubBuildStatus(session: AgentGatewaySession, runId: number): Promise<GitHubBuildStatus> {
+  if (!Number.isSafeInteger(runId) || runId <= 0) throw new Error("GitHub workflow run ID is invalid.");
+  return requestJson<GitHubBuildStatus>(session, "/v1/github/builds/" + String(runId), { method: "GET" });
+}
+
 export interface AgentGatewayMessage {
   role: "user" | "assistant";
   content: string;
