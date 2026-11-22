@@ -815,7 +815,7 @@ async def scan_owned_artifact(
     artifact_id: uuid.UUID,
     principal: SessionPrincipal = Depends(require_owner_session),
 ) -> dict:
-    """Run the configured trusted MobSF scanner; approval requires an operator policy."""
+    """Run the configured trusted APK or source scanner; approval requires an operator policy."""
     try:
         artifact = _artifact_store().get_metadata(
             artifact_id=str(artifact_id), actor_id=principal.subject,
