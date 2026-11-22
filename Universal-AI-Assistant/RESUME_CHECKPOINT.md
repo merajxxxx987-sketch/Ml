@@ -127,3 +127,11 @@ The user explicitly asked to continue by preparing the app so its AI can use dev
 - Existing Android SDK image failure remains unresolved at root-cause level: GitHub Actions run 44984168976 confirms worker tests, base image and reverse-engineering image succeeded, while the Android SDK image build failed and security scanner/MobSF steps were skipped. The exact failed step log fetch timed out; no speculative Dockerfile change is recorded as a confirmed fix.
 - Latest run references 44985265391 (tool worker checks) and 44985265361 (agent core checks) were still queued at last status query. No green result is claimed for the new shared-contract tests. A workflow run lookup for the latest documentation commit returned no run.
 - Both tracks remain on `work/universal-ai-assistant-foundation` under Draft PR #1. Do not merge to main, publish an APK, or claim live providers/worker deployment until the required checks and explicit release approval.
+
+
+## Root-cause fix and parallel CI — 2026-11-22
+- Retrieved the failed Android SDK image job log from Actions run 44984168976. Exact failure: `/bin/sh: 1: useradd: not found` at the final worker-user creation step; apt did not install Debian `passwd` package.
+- Fixed `backend/worker/AndroidBuild.Dockerfile` by adding `passwd` to apt packages. Commit: `9610ff2e73ee10c42528458b3b8af0cf28daa4f2`. This is the evidence-based source fix; a fresh successful image build is still pending.
+- Reworked `.github/workflows/tool-worker.yml` so worker tests/base image, reverse-engineering image, Android SDK image, security scanner image, MobSF compose validation and broker tests are independent jobs. A failure in one specialist image no longer skips all later image validations, and the jobs can run in parallel. Commit: `0e1f3ff1e106bf67c7e1a4fd4d4640a22b154e6e`.
+- App Tools tab now renders the typed agent-to-tool capability mapping and explicitly labels worker execution as not connected. Commit: `70d1d567400bf85cf5a072d15896a1f2baf974b2`.
+- PR #1 description updated with both workstreams, root-cause evidence, and remaining gates. Draft state retained; no merge.
