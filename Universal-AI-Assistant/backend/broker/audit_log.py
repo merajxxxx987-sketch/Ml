@@ -107,7 +107,7 @@ class AuditLog:
 
     def __init__(self, database: str | Path):
         self.database = str(database)
-        if self.database != ":memory:":
+        if not _postgres_url() and self.database != ":memory:":
             Path(self.database).parent.mkdir(parents=True, exist_ok=True)
         with self._connect() as db:
             self.ensure_schema(db)
