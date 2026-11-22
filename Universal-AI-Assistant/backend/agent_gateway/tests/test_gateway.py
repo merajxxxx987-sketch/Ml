@@ -37,7 +37,7 @@ class AgentGatewayTests(unittest.TestCase):
         self.assertEqual({item["id"] for item in payload["agents"]}, {
             "mira", "scout", "echo", "verity", "atlas", "pixel", "forge", "sentinel", "skeptic"
         })
-        self.assertTrue(all(item["runnerConfigured"] is False for item in payload["agents"]))
+        self.assertTrue(all(item["providerConfigured"] is False for item in payload["agents"]))
         self.assertNotIn("apiKey", response.text)
         self.assertNotIn("secret", response.text.lower())
 
