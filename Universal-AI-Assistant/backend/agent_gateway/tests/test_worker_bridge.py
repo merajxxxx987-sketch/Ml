@@ -1,0 +1,88 @@
+from __future__ import annotations
+
+import asyncio
+import os
+import unittest
+from unittest.mock import patch
+
+import httpx
+from fastapi import HTTPException
+
+import worker_bridge
+
+
+class WorkerBridgeTests(unittest.TestCase):
+    def test_missing_worker_secret_fails_closed(self):
+        with patch.dict(os.environ, {}, clear=True):
+            with self.assertRaises(HTTPException) as raised:
+                worker_bridge._config()
+        self.assertEqual(raised.exception.status_code, 503)
+
+    def test_worker_url_must_be_https_and_cannot_contain_userinfo_or_paths(self):
+        for url in ("http://worker.example", "https://user:pass@worker.example", "https://worker.example/private"):
+            with patch.dict(os.environ, {"UAA_WORKER_URL": url, "UAA_WORKER_TOKEN": "x" * 40}, clear=True):
+                with self.assertRaises(HTTPException):
+                    worker_bridge._config()
+
+    def test_probe_uses_only_private_server_token_and_filters_unknown_tools(self):
+        captured = {}
+
+        class FakeResponse:
+            content = b'{"tools":{}}'
+            def raise_for_status(self): return None
+            def json(self):
+                return {
+                    "tools": {
+                        "jadx": {"toolId":"jadx","availability":"available","version":"1.5.2","checkedAt":"2026-11-22T00:00:00Z"},
+                        "adb": {"toolId":"adb","availability":"missing","version":None,"checkedAt":"2026-11-22T00:00:00Z"},
+                        "evil-shell": {"toolId":"evil-shell","availability":"available","version":"x","checkedAt":"now"},
+                    },
+                    "checkedAt":"2026-11-22T00:00:00Z",
+                }
+
+        class FakeClient:
+            def __init__(self, **kwargs): captured["client"] = kwargs
+            async def __aenter__(self): return self
+            async def __aexit__(self, *args): return False
+            async def get(self, url, *, headers):
+                captured.update(url=url,headers=headers)
+                return FakeResponse()
+
+        with patch.dict(os.environ, {
+            "UAA_WORKER_URL":"https://worker.example",
+            "UAA_WORKER_TOKEN":"private-worker-token-that-is-long-enough-123",
+        }, clear=True):
+            with patch.object(worker_bridge.httpx, "AsyncClient", FakeClient):
+                result = asyncio.run(worker_bridge.probe_tools())
+        self.assertTrue(result["configured"])
+        self.assertEqual(set(result["tools"]), {"jadx","adb"})
+        self.assertEqual(result["tools"]["jadx"]["availability"],"available")
+        self.assertEqual(captured["url"],"https://worker.example/v1/tools/probe")
+        self.assertEqual(captured["headers"]["Authorization"],"Bearer private-worker-token-that-is-long-enough-123")
+        self.assertNotIn("private-worker-token",str(result))
+
+    def test_worker_auth_failure_is_sanitized(self):
+        class FakeResponse:
+            content = b"unauthorized"
+            def raise_for_status(self):
+                request = httpx.Request("GET","https://worker.example/v1/tools/probe")
+                response = httpx.Response(401,request=request)
+                raise httpx.HTTPStatusError("private details",request=request,response=response)
+        class FakeClient:
+            def __init__(self, **kwargs): pass
+            async def __aenter__(self): return self
+            async def __aexit__(self,*args): return False
+            async def get(self,*args,**kwargs): return FakeResponse()
+        with patch.dict(os.environ, {
+            "UAA_WORKER_URL":"https://worker.example",
+            "UAA_WORKER_TOKEN":"private-worker-token-that-is-long-enough-123",
+        }, clear=True):
+            with patch.object(worker_bridge.httpx,"AsyncClient",FakeClient):
+                with self.assertRaises(HTTPException) as raised:
+                    asyncio.run(worker_bridge.probe_tools())
+        self.assertEqual(raised.exception.status_code,502)
+        self.assertNotIn("private details",raised.exception.detail)
+
+
+if __name__ == "__main__":
+    unittest.main()
