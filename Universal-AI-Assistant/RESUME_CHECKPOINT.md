@@ -1,7 +1,7 @@
 # Resume Checkpoint — 2026-11-22
 
-## Pause point
-Work is paused here at the user's request. Do not continue implementation until the user has discussed the next points and explicitly asks to resume.
+## Latest progress — developer toolkit scope resumed
+The user explicitly asked to continue by preparing the app so its AI can use development and reverse-engineering tools. Work below is committed on this same feature branch; main remains unchanged.
 
 ## Repository
 - Repository: https://github.com/merajxxxx987-sketch/Ml
@@ -50,3 +50,12 @@ Work is paused here at the user's request. Do not continue implementation until 
 4. Run all regression tests and update CI.
 5. Build secure backend and real provider/agent execution only after explicit architecture review.
 6. Do not merge to main or publish APK until user approves and release checks pass.
+
+## Developer / reverse-engineering toolkit additions (2026-11-22)
+- Added `packages/agent-core/src/toolkit.ts`: curated metadata catalog for JADX, APKTool, Android SDK, Gradle, ADB/Logcat, MobSF, Semgrep, Gitleaks, Trivy, Git, Python, Node.js, JDK and Maestro; typed availability result contract.
+- Added `packages/agent-core/tests/toolkit.test.mjs`.
+- Added `docs/TOOL_EXECUTION_ARCHITECTURE.md`: isolated worker design, install plan, typed operations, approval and security boundaries.
+- Added a Developer Tool Library screen to the mobile app. It explicitly displays tools as NOT CONNECTED until a real backend probe exists.
+- Updated README and roadmap.
+- These additions are catalog/UI/docs only. No backend worker, real installation management, real tool execution, tool probing or APK upload pipeline exists yet.
+- Next: provision an isolated Linux worker; install pinned tools; implement authenticated typed tool-job API and live availability probes; connect app UI to backend; run CI and verify APK build.
