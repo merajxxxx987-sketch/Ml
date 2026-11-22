@@ -282,7 +282,10 @@ class _PostgresDeviceLockConnection:
         self._connection = connection
 
     def execute(self, sql, parameters=()):
-        normalized = sql.replace("BEGIN IMMEDIATE", "BEGIN").replace("?", "%s")
+        if sql.strip() == "BEGIN IMMEDIATE":
+            self._connection.execute("BEGIN")
+            return self._connection.execute("SELECT pg_advisory_xact_lock(hashtext('uaa-device-lock'))")
+        normalized = sql.replace("?", "%s")
         return self._connection.execute(normalized, parameters)
 
     def close(self):
