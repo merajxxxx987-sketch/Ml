@@ -218,3 +218,10 @@ This section is the authoritative handoff point. If the user opens a new chat/ta
 - No live provider integrations, authenticated mobile gateway, production worker deployment, public upload API, scheduled retention service, end-to-end user flow or final APK/device verification is complete.
 - Keep the two workstreams explicit: (A) assistant/app/agents, (B) developer/reverse-engineering tools/backend.
 - The earlier overall progress estimate was roughly 35% and 3–6 months remaining for one developer working steadily; it is a rough estimate, not measured telemetry. Reassess only when substantial milestones change.
+
+
+### CI retry update — 2026-11-22
+- Workflow runs for the artifact-integrity commit: Tool worker run `44988211866`; Agent core run `44988211993`.
+- The initial attempts were cancelled by rapid same-branch updates. A retry attempt has queued the reverse-engineering image job (`137103491991`) and Agent core mobile typecheck (`137103528061`).
+- Other jobs in those runs still show cancelled; the retry API returned a 403 for additional jobs because the containing run was already active. Recheck statuses before claiming tests pass. Broker-tests job from that run was cancelled and still needs a successful run.
+- Latest checkpoint commit is newer than the code-triggered run because checkpoint/docs commits do not match all workflow path filters. The tested source commit is `816d72fd88a6c7cf192c1ab827f2b9b918d38a84`.
