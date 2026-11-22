@@ -1,0 +1,291 @@
+"""Durable broker consumer for approved APK jobs.
+
+Run as a private sidecar with the artifact database/storage and worker workspace
+mounted read/write. The worker API itself must remain on a private network.
+Source archives deliberately fail closed until a trusted source-scanner policy
+and safe extraction path are configured.
+"""
+from __future__ import annotations
+
+import hashlib
+import hmac
+import os
+import shutil
+import time
+import uuid
+from concurrent.futures import ThreadPoolExecutor, TimeoutError as FutureTimeout
+from pathlib import Path
+from urllib.parse import urlparse
+
+import httpx
+
+try:
+    from .artifact_store import ArtifactAccessDenied, ArtifactError, ArtifactNotFound, ArtifactStore
+    from .job_store import BrokerError, JobStore, Lease
+except ImportError:  # pragma: no cover - standalone broker execution
+    from artifact_store import ArtifactAccessDenied, ArtifactError, ArtifactNotFound, ArtifactStore
+    from job_store import BrokerError, JobStore, Lease
+
+
+APK_OPERATIONS = frozenset({"apk.inspect", "apk.decompile", "apk.decode_resources"})
+WORKER_RESULT_LIMIT = 1_000_000
+
+
+class ConsumerError(Exception):
+    """A bounded, non-sensitive worker-consumer failure."""
+
+
+def _validate_worker_endpoint(base_url: str, token: str) -> str:
+    if not isinstance(token, str) or len(token) < 32:
+        raise ConsumerError("worker_auth_not_configured")
+    try:
+        parsed = urlparse(base_url)
+        local = parsed.hostname in {"localhost", "127.0.0.1"}
+        valid = (
+            parsed.scheme == "https" or (local and parsed.scheme == "http")
+        ) and bool(parsed.hostname) and not parsed.username and not parsed.password \
+            and not parsed.query and not parsed.fragment and parsed.path in ("", "/") \
+            and ((local and parsed.port in (None, 80, 8080)) or
+                 (not local and parsed.port in (None, 443)))
+    except ValueError:
+        valid = False
+    if not valid:
+        raise ConsumerError("worker_endpoint_invalid")
+    return base_url.rstrip("/")
+
+
+def _prepare_workspace(root: Path, job_id: str) -> Path:
+    try:
+        normalized = str(uuid.UUID(job_id))
+    except (ValueError, TypeError, AttributeError) as exc:
+        raise ConsumerError("invalid_job_id") from exc
+    if root.is_symlink():
+        raise ConsumerError("workspace_root_symlink")
+    root.mkdir(parents=True, exist_ok=True)
+    resolved_root = root.resolve()
+    if not resolved_root.is_dir():
+        raise ConsumerError("workspace_root_invalid")
+    target = resolved_root / normalized
+    if target.is_symlink():
+        raise ConsumerError("job_workspace_symlink")
+    if target.exists():
+        # The job ID is broker-generated. Never follow a symlink while cleaning a retry.
+        shutil.rmtree(target)
+    target.mkdir(mode=0o700)
+    return target
+
+
+class DurableWorkerConsumer:
+    def __init__(
+        self,
+        *,
+        jobs: JobStore,
+        artifacts: ArtifactStore,
+        worker_url: str,
+        worker_token: str,
+        workspace_root: str | Path,
+        worker_id: str,
+        lease_seconds: int = 90,
+        heartbeat_interval: float = 20.0,
+        request_timeout: float = 310.0,
+    ) -> None:
+        self.jobs = jobs
+        self.artifacts = artifacts
+        self.worker_url = _validate_worker_endpoint(worker_url, worker_token)
+        self.worker_token = worker_token
+        self.workspace_root = Path(workspace_root)
+        if not worker_id or len(worker_id) > 128:
+            raise ValueError("worker_id is required")
+        if not 5 <= lease_seconds <= 600:
+            raise ValueError("lease_seconds must be between 5 and 600")
+        if heartbeat_interval <= 0 or heartbeat_interval >= lease_seconds:
+            raise ValueError("heartbeat_interval must be positive and shorter than the lease")
+        self.worker_id = worker_id
+        self.lease_seconds = lease_seconds
+        self.heartbeat_interval = heartbeat_interval
+        self.request_timeout = request_timeout
+
+    def _stage_approved_apk(self, lease: Lease) -> str:
+        job = lease.job
+        if job.operation not in APK_OPERATIONS:
+            raise ConsumerError("source_archive_worker_path_not_enabled")
+        artifact = self.artifacts.get_metadata(
+            artifact_id=job.artifact_id,
+            actor_id=job.actor_id,
+            workspace_id=job.workspace_id,
+        )
+        if artifact.kind != "apk" or artifact.status != "approved":
+            raise ArtifactAccessDenied("artifact is not an approved APK")
+        if not hmac.compare_digest(artifact.sha256.lower(), job.input_sha256.lower()):
+            raise ArtifactAccessDenied("job input digest does not match approved artifact")
+        if artifact.size_bytes <= 0 or artifact.size_bytes > self.artifacts.max_apk_bytes:
+            raise ConsumerError("artifact_size_out_of_bounds")
+
+        job_dir = _prepare_workspace(self.workspace_root, job.job_id)
+        destination = job_dir / "input.apk"
+        digest = hashlib.sha256()
+        total = 0
+        try:
+            with self.artifacts.open_for_worker(
+                artifact_id=job.artifact_id,
+                actor_id=job.actor_id,
+                workspace_id=job.workspace_id,
+            ) as source, destination.open("xb") as target:
+                while True:
+                    chunk = source.read(1024 * 1024)
+                    if not chunk:
+                        break
+                    total += len(chunk)
+                    if total > artifact.size_bytes or total > self.artifacts.max_apk_bytes:
+                        raise ConsumerError("artifact_size_changed_during_staging")
+                    digest.update(chunk)
+                    target.write(chunk)
+                target.flush()
+                os.fsync(target.fileno())
+            if total != artifact.size_bytes or not hmac.compare_digest(
+                digest.hexdigest(), job.input_sha256.lower()
+            ):
+                raise ArtifactAccessDenied("staged artifact digest mismatch")
+        except Exception:
+            shutil.rmtree(job_dir, ignore_errors=True)
+            raise
+        return "input.apk"
+
+    def _invoke_worker(self, job_id: str, operation: str, input_path: str) -> dict:
+        body = {"job_id": job_id, "operation": operation, "input_path": input_path}
+        with httpx.Client(
+            timeout=httpx.Timeout(self.request_timeout, connect=5.0),
+            follow_redirects=False,
+            trust_env=False,
+        ) as client:
+            response = client.post(
+                self.worker_url + "/v1/jobs",
+                headers={"Authorization": "Bearer " + self.worker_token, "Accept": "application/json"},
+                json=body,
+            )
+        if len(response.content) > WORKER_RESULT_LIMIT:
+            raise ConsumerError("worker_result_too_large")
+        response.raise_for_status()
+        payload = response.json()
+        if not isinstance(payload, dict) or payload.get("status") not in {
+            "completed", "failed", "cancelled"
+        }:
+            raise ConsumerError("worker_result_invalid")
+        return payload
+
+    def _relay_cancel(self, job_id: str) -> None:
+        with httpx.Client(
+            timeout=httpx.Timeout(10.0, connect=4.0),
+            follow_redirects=False,
+            trust_env=False,
+        ) as client:
+            response = client.post(
+                self.worker_url + "/v1/jobs/" + job_id + "/cancel",
+                headers={"Authorization": "Bearer " + self.worker_token, "Accept": "application/json"},
+            )
+        response.raise_for_status()
+        payload = response.json()
+        if not isinstance(payload, dict) or payload.get("job_id") != job_id \
+                or type(payload.get("cancelled")) is not bool:
+            raise ConsumerError("worker_cancel_response_invalid")
+
+    def _job_is_cancelled(self, lease: Lease) -> bool:
+        current = self.jobs.get_job(job_id=lease.job.job_id, actor_id=lease.job.actor_id)
+        return current.status == "cancelled"
+
+    def _finish_failure(self, lease: Lease, code: str) -> None:
+        try:
+            current = self.jobs.get_job(job_id=lease.job.job_id, actor_id=lease.job.actor_id)
+            if current.status not in {"succeeded", "failed", "cancelled"}:
+                self.jobs.fail(
+                    job_id=lease.job.job_id, worker_id=lease.worker_id,
+                    lease_token=lease.lease_token, error_code=code[:100],
+                )
+        except BrokerError:
+            # Cancellation or lease expiry may have won the race. Preserve the terminal state.
+            return
+
+    def run_once(self) -> bool:
+        lease = self.jobs.claim_next(worker_id=self.worker_id, lease_seconds=self.lease_seconds)
+        if lease is None:
+            return False
+        try:
+            self.jobs.mark_running(
+                job_id=lease.job.job_id, worker_id=lease.worker_id, lease_token=lease.lease_token
+            )
+            input_path = self._stage_approved_apk(lease)
+            with ThreadPoolExecutor(max_workers=1) as pool:
+                future = pool.submit(
+                    self._invoke_worker, lease.job.job_id, lease.job.operation, input_path
+                )
+                while True:
+                    try:
+                        payload = future.result(timeout=self.heartbeat_interval)
+                        break
+                    except FutureTimeout:
+                        if self._job_is_cancelled(lease):
+                            try:
+                                self._relay_cancel(lease.job.job_id)
+                            except (httpx.HTTPError, ValueError, ConsumerError):
+                                pass
+                            return True
+                        self.jobs.renew_lease(
+                            job_id=lease.job.job_id, worker_id=lease.worker_id,
+                            lease_token=lease.lease_token, lease_seconds=self.lease_seconds,
+                        )
+            if self._job_is_cancelled(lease):
+                return True
+            status = payload["status"]
+            if status == "completed":
+                result = payload.get("result")
+                if not isinstance(result, dict):
+                    result = {"workerStatus": "completed"}
+                self.jobs.complete(
+                    job_id=lease.job.job_id, worker_id=lease.worker_id,
+                    lease_token=lease.lease_token, result=result,
+                )
+            else:
+                self._finish_failure(
+                    lease, "worker_cancelled" if status == "cancelled" else "worker_failed"
+                )
+        except (ArtifactError, ArtifactNotFound, BrokerError, ConsumerError, OSError,
+                httpx.HTTPError, ValueError):
+            self._finish_failure(lease, "worker_execution_failed")
+        finally:
+            job_dir = self.workspace_root / lease.job.job_id
+            if job_dir.is_symlink():
+                pass
+            elif job_dir.exists():
+                shutil.rmtree(job_dir, ignore_errors=True)
+        return True
+
+    def serve_forever(self, poll_interval: float = 2.0) -> None:
+        while True:
+            try:
+                if not self.run_once():
+                    time.sleep(poll_interval)
+            except (BrokerError, OSError, httpx.HTTPError):
+                time.sleep(poll_interval)
+
+
+def main() -> None:
+    jobs = JobStore(os.getenv("UAA_JOB_DB_PATH", "/data/uaa-jobs.sqlite3"))
+    artifacts = ArtifactStore(
+        os.getenv("UAA_ARTIFACT_ROOT", "/data/uaa-artifacts"),
+        os.getenv("UAA_ARTIFACT_DB_PATH", "/data/uaa-artifacts.sqlite3"),
+    )
+    consumer = DurableWorkerConsumer(
+        jobs=jobs,
+        artifacts=artifacts,
+        worker_url=os.getenv("UAA_WORKER_URL", ""),
+        worker_token=os.getenv("UAA_WORKER_TOKEN", ""),
+        workspace_root=os.getenv("UAA_WORKER_WORKSPACE_ROOT", "/workspaces"),
+        worker_id=os.getenv("UAA_BROKER_WORKER_ID", "uaa-worker-consumer-1"),
+        lease_seconds=int(os.getenv("UAA_JOB_LEASE_SECONDS", "90")),
+        heartbeat_interval=float(os.getenv("UAA_JOB_HEARTBEAT_SECONDS", "20")),
+    )
+    consumer.serve_forever()
+
+
+if __name__ == "__main__":
+    main()
