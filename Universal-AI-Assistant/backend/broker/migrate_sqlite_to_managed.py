@@ -251,10 +251,10 @@ def _migrate_audit(source: sqlite3.Connection, source_name: str, apply: bool) ->
 
 
 def migrate(source_db: Path, source_root: Path, source_name: str, apply: bool) -> dict:
-    if not _postgres_url():
-        raise RuntimeError("UAA_DATABASE_URL is required")
-    if psycopg is None:
-        raise RuntimeError("psycopg is required")
+    if apply and not _postgres_url():
+        raise RuntimeError("UAA_DATABASE_URL is required for --apply")
+    if apply and psycopg is None:
+        raise RuntimeError("psycopg is required for --apply")
     source = sqlite3.connect(f"file:{source_db.resolve()}?mode=ro", uri=True)
     source.row_factory = sqlite3.Row
     source.execute("PRAGMA query_only=ON")
