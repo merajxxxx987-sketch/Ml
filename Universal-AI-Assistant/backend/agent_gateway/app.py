@@ -26,6 +26,7 @@ import device_lock_auth
 import session_store
 import worker_bridge
 import tool_dispatcher
+import tool_audit
 from agent_tool_loop import run_tool_loop
 
 PLAYBOOK_FILE = Path(__file__).resolve().parent.parent.parent / "packages" / "agent-core" / "agent-playbooks.json"
@@ -415,6 +416,7 @@ async def _run_agent(agent_id: str, request: AgentRunRequest) -> dict:
     if item is None:
         raise HTTPException(status_code=404, detail="Unknown agent.")
     prompt = _system_prompt(item)
+    tool_audit.record_event(request.task_id, agent_id, "task.started", status="running")
     last_error: Exception | None = None
     rate_limits: list[dict] = []
     for provider in item["providerPreference"]:
@@ -430,19 +432,30 @@ async def _run_agent(agent_id: str, request: AgentRunRequest) -> dict:
 
             async def execute_tool(operation: str, input_path: str) -> dict:
                 job_id = str(uuid.uuid4())
+                tool_audit.record_event(request.task_id, agent_id, "tool.requested",
+                                        operation=operation, job_id=job_id, status="requested",
+                                        metadata={"provider": provider})
                 try:
                     result = await tool_dispatcher.dispatch(
                         PLAYBOOK_BY_ID, agent_id, operation, job_id, input_path
                     )
+                    status = str(result.get("status", "unknown"))[:32]
+                    tool_audit.record_event(request.task_id, agent_id, "tool.completed",
+                                            operation=operation, job_id=job_id, status=status,
+                                            metadata={"provider": provider})
                     return {
                         "job_id": job_id,
-                        "status": result.get("status", "unknown"),
+                        "status": status,
                         "summary": (result.get("result") or {}).get("summary", (result.get("result") or {}).get("message", "Typed worker job finished.")),
                     }
                 except tool_dispatcher.ToolDispatchError as error:
+                    failure_status = "unavailable" if error.status_code >= 500 else "rejected"
+                    tool_audit.record_event(request.task_id, agent_id, "tool.failed",
+                                            operation=operation, job_id=job_id, status=failure_status,
+                                            metadata={"provider": provider, "errorCode": str(error.status_code)})
                     return {
                         "job_id": job_id,
-                        "status": "unavailable" if error.status_code >= 500 else "rejected",
+                        "status": failure_status,
                         "message": error.public_message,
                     }
 
@@ -454,6 +467,9 @@ async def _run_agent(agent_id: str, request: AgentRunRequest) -> dict:
                 max_tool_calls=min(3, len(item.get("allowedOperations", []))),
             )
             _PROVIDER_RATE_LIMITS.pop(provider, None)
+            tool_audit.record_event(request.task_id, agent_id, "task.completed", status=result["finishReason"],
+                                    metadata={"provider": config["id"], "model": config["model"],
+                                              "finishReason": result["finishReason"]})
             return {
                 "taskId": request.task_id,
                 "agentId": agent_id,
@@ -472,6 +488,7 @@ async def _run_agent(agent_id: str, request: AgentRunRequest) -> dict:
             if not _is_retryable(error):
                 break
     if last_error is None:
+        tool_audit.record_event(request.task_id, agent_id, "task.failed", status="no_provider")
         raise HTTPException(status_code=503, detail="No configured AI provider is available for this agent.")
     if isinstance(last_error, httpx.HTTPStatusError) and last_error.response.status_code in (401, 403):
         raise HTTPException(status_code=502, detail="Configured AI provider rejected its server credential.")
@@ -482,6 +499,8 @@ async def _run_agent(agent_id: str, request: AgentRunRequest) -> dict:
             "rateLimits": rate_limits,
             "note": "A reset time is shown only when the provider supplied reliable reset metadata.",
         })
+    tool_audit.record_event(request.task_id, agent_id, "task.failed", status="provider_error",
+                            metadata={"errorCode": type(last_error).__name__})
     raise HTTPException(status_code=502, detail="AI provider request failed; check server-side provider configuration and logs.")
 
 
@@ -710,6 +729,15 @@ async def dispatch_agent_tool(payload: ToolDispatchRequest) -> dict:
         )
     except tool_dispatcher.ToolDispatchError as error:
         raise HTTPException(status_code=error.status_code, detail=error.public_message) from error
+
+
+@app.get("/v1/admin/tool-audit", dependencies=[Depends(require_owner_session)])
+async def get_tool_audit(limit: int = 50, task_id: str | None = None) -> dict:
+    try:
+        events = tool_audit.list_events(limit=limit, task_id=task_id)
+    except ValueError as error:
+        raise HTTPException(status_code=400, detail=str(error)) from error
+    return {"events": events, "retentionDays": 30}
 
 
 @app.get("/v1/agents", dependencies=[Depends(require_gateway_auth)])
