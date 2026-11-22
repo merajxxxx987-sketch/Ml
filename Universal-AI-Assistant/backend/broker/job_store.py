@@ -129,14 +129,15 @@ class JobStore:
                 raise RuntimeError("psycopg is required when UAA_DATABASE_URL is configured")
             raw = psycopg.connect(url, row_factory=dict_row, connect_timeout=5)
             db = _PostgresConnection(raw)
-            # Serialize claim/requeue/idempotency transitions across worker processes.
-            db.execute("SELECT pg_advisory_xact_lock(hashtext('uaa-job-store'))")
         else:
             raw = sqlite3.connect(self.database, timeout=10, isolation_level="IMMEDIATE")
             raw.row_factory = sqlite3.Row
             raw.execute("PRAGMA foreign_keys = ON")
             db = raw
         try:
+            if url:
+                # Serialize claim/requeue/idempotency transitions across worker processes.
+                db.execute("SELECT pg_advisory_xact_lock(hashtext('uaa-job-store'))")
             yield db
             db.commit()
         except Exception:
