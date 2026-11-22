@@ -43,3 +43,10 @@ Keep the app gateway disabled until identity and authorization are configured. R
 - On every worker open, the stored file is opened with `O_NOFOLLOW` where supported, checked as a regular file, and re-hashed against the scanner-approved SHA-256 before bytes are returned. This detects post-approval mutation and blocks symlink replacement; it is defense in depth, not a substitute for private volume permissions and a hardened host.
 - Worker access is denied immediately after revocation. Tombstone metadata remains for audit correlation; this is not a promise of forensic/physical erasure on SSD, snapshots or backups.
 - No scheduler deployment, API endpoint or user-facing deletion screen is enabled yet; deployment must schedule the method from trusted backend code and separately audit the action.
+
+
+## Workspace identity and ACL primitives
+- `workspace_acl.py` adds a server-side membership table and role checks for owner/admin/member. Workspace creation derives the first owner from a verified principal; grant/revoke operations enforce role hierarchy and protect workspace ownership.
+- Admins can add/revoke ordinary members but cannot create/promote admins, grant ownership or revoke another admin. Owners may grant roles; ownership itself cannot be revoked through member removal.
+- The module deliberately does **not** parse or verify bearer tokens. The future gateway must use an operator-configured OIDC/JWT verifier to validate signature, issuer, audience, expiry and revocation, then pass only its verified principal into this ACL. Never build a principal from client-supplied user IDs, roles or workspace headers.
+- This is a tested backend primitive, not a deployed identity provider, login flow or HTTP gateway. No route is enabled by this change.
