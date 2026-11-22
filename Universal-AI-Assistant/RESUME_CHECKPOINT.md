@@ -828,3 +828,13 @@ This section is the authoritative handoff point. If the user opens a new chat/ta
 - Quarantined artifacts are not exposed to worker reads; scanner approval is still required by ArtifactStore.open_for_worker. This upload API does not yet automatically enqueue or run a scanner job and must not be described as malware scanning complete.
 - Gateway image now includes the trusted artifact store/audit modules and boto3 for optional private S3-compatible managed storage; PostgreSQL mode still fails closed without private object-storage configuration.
 - Added gateway tests for owner-only upload, quarantine status, metadata lookup, deletion, malformed archive rejection and declared-size rejection. CI remains unverified because Actions runners have not been assigned in recent runs.
+
+
+## Upload API integration hardening — 2026-11-22
+- Added local source-tree module-path fallback for the broker ArtifactStore import, while keeping the gateway container's flat module copies supported.
+- Upload endpoint uses raw binary streaming rather than multipart parsing. It enforces allowed content types, Content-Length and observed streaming byte limits, spills larger request bodies to a temporary file after 8 MiB, and calls ArtifactStore in a worker thread.
+- Upload, metadata lookup and deletion all require a signed owner session and derive actor/workspace from the authenticated principal; callers cannot supply identity fields. Only safe metadata is returned.
+- API accepts APK or source ZIP and stores it as quarantined. No worker read, scan approval, or public file URL is provided by these routes.
+- Gateway image copies the private artifact store and audit module and installs boto3 for optional managed private S3 storage. PostgreSQL mode remains fail-closed unless private object-storage settings are configured.
+- Added tests for owner-only upload, quarantine metadata, digest lookup, deletion, invalid archive and oversize rejection. Tests have not run: latest available Actions jobs still complete without runner steps (`steps=null`).
+- Rough project progress updated to approximately 45%. Mobile file-picker wiring, broker queue integration, scanner orchestration, live deployment and device verification remain pending.
