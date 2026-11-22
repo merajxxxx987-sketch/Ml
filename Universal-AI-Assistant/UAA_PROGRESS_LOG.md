@@ -1,0 +1,47 @@
+# UAA Progress Log — 2026-11-22
+
+## Repository safety
+- Repository: merajxxxx987-sketch/Ml
+- Active branch: work/universal-ai-assistant-foundation
+- Draft PR: https://github.com/merajxxxx987-sketch/Ml/pull/1
+- Main remains unchanged and unmerged.
+
+## Resume work completed in this pass
+- Inspected the latest CI run 45018431189.
+- Confirmed unit tests passed.
+- Confirmed mobile TypeScript check, Android JS export, Expo native prebuild, Android debug APK assemble, and artifact upload all passed.
+- Downloaded and extracted the APK artifact from that run. Artifact ID: 14752399028. Its source commit was 4bb8bcd9d46b3ee1ad06135ffe643df23433a709.
+- Diagnosed the sole Gateway test failure: generated JWT jti values use URL-safe Base64 and may start with '-' or '_', while session_auth.py rejected those characters in the first position. session_store.py already accepted them.
+- Fixed the verifier's ID regex to accept URL-safe Base64 leading characters.
+- Added regression test test_session_auth_base64url_ids.py that deterministically verifies issued sessions whose jti starts with '-' and '_'.
+
+## Current verification status
+- The older CI run's Gateway job failed before the fix; do not count that job as green.
+- The APK build is green for the Android code at commit 4bb8bcd9d46b3ee1ad06135ffe643df23433a709. The backend-only fix does not change APK contents.
+- A fresh CI run for the latest backend fix and regression test is still required.
+- Physical installation, fingerprint unlock and PIN/pattern fallback on Redmi 13C remain unverified.
+
+## Deployment / production blockers
+- DuckDNS hostname merajuaa.duckdns.org was created by the owner but DNS and HTTPS have not been verified.
+- No free host, Postgres database, object bucket or gateway deployment has been created.
+- Do not deploy the current SQLite-backed gateway unchanged to a host with ephemeral storage.
+- No live worker service or UAA_WORKER_TOKEN exists. Worker probe code is not a live worker.
+- No provider API key is configured; free-only provider policy remains.
+- No real agent tool-calling dispatcher or isolated per-job sandbox is connected.
+- Scanner callbacks, public upload routes and retention scheduler are not deployed.
+- Scout web search, YouTube search/Verity, Remote Agent pairing, persistent chat/memory and live task cancellation/status still require integration and end-to-end tests.
+
+## Next sequence
+1. Confirm fresh CI after the session-ID fix; keep the successful APK artifact available.
+2. Install APK on Redmi 13C and test first-time recovery unlock, enrollment, fingerprint, screen-lock fallback, app restart and server-side logout.
+3. Migrate session/device-lock/proposal/job/audit persistence from SQLite to Postgres before deployment.
+4. Verify DuckDNS DNS records; deploy gateway to a free HTTPS host and use host-managed TLS unless custom-domain setup is verified.
+5. Connect private object storage, artifact quarantine/scanner callbacks/retention scheduler.
+6. Provision a private isolated worker and connect the typed broker, enforce per-job CPU/RAM/disk/time/network limits, then run real JADX/APKTool/MobSF validation.
+7. Connect free-tier AI provider, tool-call dispatcher, proposal approval flow, Scout/YouTube search and Remote Agent/chat features.
+8. Complete Redmi 13C end-to-end validation and release review.
+
+## Boundaries
+- Never place recovery phrase, provider keys, GitHub tokens, worker tokens or signing keys in source, APK, docs, logs or chat.
+- Do not request the user's secrets in chat.
+- Do not merge PR #1 or publish a production release without explicit approval.
