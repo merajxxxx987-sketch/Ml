@@ -248,13 +248,16 @@ class SourceArchiveScannerBackend:
             if any(not isinstance(version, str) or not version.strip() or len(version) > 100
                    for version in versions):
                 raise SourceArchiveScanError("one or more scanner versions could not be attested")
+            engine_version = ";".join(versions)
+            if len(engine_version) > 100:
+                raise SourceArchiveScanError("combined scanner version attestation exceeds limit")
             decision = self.verdict_policy(policy_input)
             if not isinstance(decision, str) or decision not in {"approved", "rejected"}:
                 raise SourceArchiveScanError("trusted source policy returned an invalid decision")
             return ScannerVerdict(
                 result=decision, scanned_sha256=measured,
                 engine_id="semgrep+gitleaks+trivy",
-                engine_version=";".join(versions),
+                engine_version=engine_version,
             )
         finally:
             if job_root is not None:
