@@ -464,6 +464,7 @@ class AgentGatewayTests(unittest.TestCase):
         with patch.dict(os.environ, {
             "UAA_ADMIN_UNLOCK_HASH": encoded,
             "UAA_SESSION_SIGNING_SECRET": signing_secret,
+            "UAA_SESSION_DB_PATH": self.temp.name + "/sessions.sqlite3",
         }, clear=True):
             response = self.client.post("/v1/admin/unlock", json={"command": phrase})
             self.assertEqual(response.status_code, 200)
