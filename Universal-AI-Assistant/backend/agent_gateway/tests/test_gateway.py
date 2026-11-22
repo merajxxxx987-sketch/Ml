@@ -1,4 +1,9 @@
+import base64
+import hashlib
+import hmac
+import json
 import os
+import time
 import unittest
 from unittest.mock import AsyncMock, patch
 
@@ -13,7 +18,7 @@ TOKEN = "test-gateway-token-that-is-at-least-32-characters-long"
 
 class AgentGatewayTests(unittest.TestCase):
     def setUp(self):
-        self.env = patch.dict(os.environ, {"UAA_GATEWAY_TOKEN": TOKEN}, clear=True)
+        self.env = patch.dict(os.environ, {"UAA_GATEWAY_TOKEN": TOKEN, "UAA_ALLOW_LEGACY_GATEWAY_TOKEN": "true"}, clear=True)
         self.env.start()
         self.client = TestClient(app.app)
 
@@ -235,6 +240,58 @@ class AgentGatewayTests(unittest.TestCase):
         }, clear=True):
             self.assertEqual(app._provider_config("groq")["url"], "https://api.groq.com/openai/v1")
             self.assertEqual(app._provider_config("openrouter")["url"], "https://openrouter.ai/api/v1")
+
+
+    def make_session(self, secret, **overrides):
+        now = int(time.time())
+        claims = {
+            "iss": "uaa-session-issuer", "aud": "uaa-agent-gateway",
+            "sub": "user-123", "workspace_id": "workspace-456",
+            "role": "owner", "jti": "session-789", "iat": now, "exp": now + 900,
+        }
+        claims.update(overrides)
+        encode = lambda value: base64.urlsafe_b64encode(
+            json.dumps(value, separators=(",", ":")).encode()
+        ).decode().rstrip("=")
+        header = encode({"alg": "HS256", "typ": "JWT"})
+        payload = encode(claims)
+        signing = f"{header}.{payload}"
+        signature = base64.urlsafe_b64encode(
+            hmac.new(secret.encode(), signing.encode(), hashlib.sha256).digest()
+        ).decode().rstrip("=")
+        return f"{signing}.{signature}"
+
+    def test_signed_workspace_session_is_accepted_without_legacy_token(self):
+        secret = "session-signing-secret-that-is-at-least-32-bytes"
+        token = self.make_session(secret)
+        with patch.dict(os.environ, {
+            "UAA_SESSION_SIGNING_SECRET": secret,
+            "UAA_ALLOW_LEGACY_GATEWAY_TOKEN": "false",
+            "UAA_GATEWAY_TOKEN": TOKEN,
+        }, clear=True):
+            response = self.client.get("/v1/agents", headers={"Authorization": f"Bearer {token}"})
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(len(response.json()["agents"]), 9)
+
+    def test_legacy_shared_token_is_disabled_by_default(self):
+        with patch.dict(os.environ, {"UAA_ALLOW_LEGACY_GATEWAY_TOKEN": "false"}, clear=True):
+            response = self.client.get("/v1/agents", headers=self.headers())
+        self.assertEqual(response.status_code, 503)
+
+    def test_signed_session_rejects_wrong_audience_and_expired_claims(self):
+        secret = "session-signing-secret-that-is-at-least-32-bytes"
+        with patch.dict(os.environ, {"UAA_SESSION_SIGNING_SECRET": secret}, clear=True):
+            wrong_audience = self.client.get(
+                "/v1/agents",
+                headers={"Authorization": f"Bearer {self.make_session(secret, aud='other-service')}"},
+            )
+            expired = self.client.get(
+                "/v1/agents",
+                headers={"Authorization": f"Bearer {self.make_session(secret, exp=int(time.time()) - 1)}"},
+            )
+        self.assertEqual(wrong_audience.status_code, 401)
+        self.assertEqual(expired.status_code, 401)
+
 
 
 if __name__ == "__main__":
