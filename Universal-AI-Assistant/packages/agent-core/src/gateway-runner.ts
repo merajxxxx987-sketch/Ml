@@ -48,7 +48,7 @@ export function createGatewayAgentRunner(session: AgentGatewaySession): AgentRun
       }
       const reviewTaskId = "review-" + plan.tasks[0].id.slice(0, 110);
       const prompt = [
-        "Independently review the plan and every result below. Do not assume the assignees are correct.",
+        "Independent review: examine the plan and every result below. Do not assume the assignees are correct.",
         "Check completeness, factual support, safety, hidden assumptions, and whether claims match the supplied evidence.",
         "Return ONLY valid JSON with this schema: { \"approved\": boolean, \"summary\": string, \"findings\": string[] }.",
         "Set approved=false if important corrections or evidence are required.",
