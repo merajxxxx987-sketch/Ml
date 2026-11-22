@@ -500,7 +500,8 @@ export async function createArtifactJob(
   session: AgentGatewaySession, artifactId: string, operation: ArtifactJobOperation
 ): Promise<BrokerArtifactJob> {
   if (!/^[0-9a-f-]{36}$/i.test(artifactId)) throw new Error("Artifact identifier is invalid.");
-  const idempotencyKey = "mobile-" + artifactId.replace(/-/g, "") + "-" + operation.replace(/[^a-z.]/g, "");
+  const idempotencyKey = "mobile-" + artifactId.replace(/-/g, "") + "-" +
+    operation.replace(/[^a-z.]/g, "") + "-" + Date.now().toString(36);
   const result = await requestJson<BrokerArtifactJob>(
     session, "/v1/admin/artifacts/" + encodeURIComponent(artifactId) + "/jobs",
     {method:"POST", body:JSON.stringify({operation,idempotencyKey})}
