@@ -57,6 +57,7 @@ class Artifact:
     sha256: str
     status: str
     created_at: str
+    expires_at: str = ""
 
 
 @dataclass(frozen=True)
@@ -76,7 +77,8 @@ class ArtifactStore:
                  max_archive_bytes: int = 1024 * 1024 * 1024,
                  max_expanded_bytes: int = MAX_EXPANDED_BYTES,
                  max_archive_entries: int = MAX_ARCHIVE_ENTRIES,
-                 max_compression_ratio: int = MAX_COMPRESSION_RATIO):
+                 max_compression_ratio: int = MAX_COMPRESSION_RATIO,
+                 retention_days: int = 30):
         raw_root = Path(root).expanduser()
         if raw_root.is_symlink():
             raise ValueError("artifact root must not be a symlink")
@@ -87,8 +89,9 @@ class ArtifactStore:
         self.max_expanded_bytes = max_expanded_bytes
         self.max_archive_entries = max_archive_entries
         self.max_compression_ratio = max_compression_ratio
+        self.retention_days = retention_days
         if min(max_apk_bytes, max_archive_bytes, max_expanded_bytes,
-               max_archive_entries, max_compression_ratio) <= 0:
+               max_archive_entries, max_compression_ratio, retention_days) <= 0:
             raise ValueError("artifact limits must be positive")
         self.root.mkdir(mode=0o700, parents=True, exist_ok=True)
         os.chmod(self.root, 0o700)
@@ -101,10 +104,14 @@ class ArtifactStore:
                     workspace_id TEXT NOT NULL, kind TEXT NOT NULL,
                     original_name TEXT NOT NULL, storage_key TEXT NOT NULL UNIQUE,
                     size_bytes INTEGER NOT NULL, sha256 TEXT NOT NULL,
-                    status TEXT NOT NULL, created_at TEXT NOT NULL
+                    status TEXT NOT NULL, created_at TEXT NOT NULL, expires_at TEXT NOT NULL DEFAULT ''
                 )
             """)
+            columns = {row["name"] for row in db.execute("PRAGMA table_info(artifacts)")}
+            if "expires_at" not in columns:
+                db.execute("ALTER TABLE artifacts ADD COLUMN expires_at TEXT NOT NULL DEFAULT ''")
             db.execute("CREATE INDEX IF NOT EXISTS artifacts_owner_idx ON artifacts(actor_id, workspace_id)")
+            db.execute("CREATE INDEX IF NOT EXISTS artifacts_expiry_idx ON artifacts(status, expires_at)")
             db.execute("""
                 CREATE TABLE IF NOT EXISTS artifact_scans (
                     artifact_id TEXT PRIMARY KEY, scan_job_id TEXT NOT NULL,
@@ -218,17 +225,21 @@ class ArtifactStore:
             if not size or prefix[:4] != b"PK\x03\x04":
                 raise ValueError("empty or invalid ZIP/APK container")
             self._validate_archive(temp_path, kind)
-            created = datetime.now(timezone.utc).isoformat()
+            created_dt = datetime.now(timezone.utc)
+            created = created_dt.isoformat()
+            expires = (created_dt + timedelta(days=self.retention_days)).isoformat()
             with self._connect() as db:
                 db.execute("""
-                    INSERT INTO artifacts VALUES(?,?,?,?,?,?,?,?,?,?)
+                    INSERT INTO artifacts(artifact_id, actor_id, workspace_id, kind,
+                        original_name, storage_key, size_bytes, sha256, status, created_at, expires_at)
+                    VALUES(?,?,?,?,?,?,?,?,?,?,?)
                 """, (artifact_id, actor_id, workspace_id, kind, display_name,
-                      storage_key, size, digest.hexdigest(), "quarantined", created))
+                      storage_key, size, digest.hexdigest(), "quarantined", created, expires))
                 os.replace(temp_path, final_path)
                 temp_path = None
                 stored = True
             return Artifact(artifact_id, actor_id, workspace_id, kind, display_name,
-                            size, digest.hexdigest(), "quarantined", created)
+                            size, digest.hexdigest(), "quarantined", created, expires)
         except (zipfile.BadZipFile, OSError) as exc:
             if stored:
                 final_path.unlink(missing_ok=True)
@@ -256,7 +267,8 @@ class ArtifactStore:
     def _artifact(row: sqlite3.Row, status: str | None = None) -> Artifact:
         return Artifact(row["artifact_id"], row["actor_id"], row["workspace_id"],
                         row["kind"], row["original_name"], row["size_bytes"],
-                        row["sha256"], status or row["status"], row["created_at"])
+                        row["sha256"], status or row["status"], row["created_at"],
+                        row["expires_at"])
 
     def begin_scan(self, *, artifact_id: str, scan_job_id: str,
                    lease_seconds: int = 300) -> ScanLease:
@@ -313,6 +325,54 @@ class ArtifactStore:
                        (result, artifact_id))
             db.execute("DELETE FROM artifact_scans WHERE artifact_id=?", (artifact_id,))
             return self._artifact(artifact, result)
+
+    def delete_owned(self, *, artifact_id: str, actor_id: str,
+                     workspace_id: str) -> bool:
+        """Revoke access immediately, then unlink the private object; metadata remains as a tombstone."""
+        self._identity(actor_id, workspace_id)
+        with self._connect() as db:
+            row = db.execute("""
+                SELECT storage_key, status FROM artifacts
+                WHERE artifact_id=? AND actor_id=? AND workspace_id=?
+            """, (artifact_id, actor_id, workspace_id)).fetchone()
+            if row is None:
+                raise ArtifactNotFound("artifact not found")
+            if row["status"] == "deleted":
+                return False
+            db.execute("UPDATE artifacts SET status='deleted' WHERE artifact_id=?",
+                       (artifact_id,))
+            db.execute("DELETE FROM artifact_scans WHERE artifact_id=?", (artifact_id,))
+        path = self.root / row["storage_key"]
+        if path.parent != self.root or path.is_symlink():
+            raise ArtifactError("artifact storage path is invalid")
+        path.unlink(missing_ok=True)
+        return True
+
+    def purge_expired(self, *, now: datetime | None = None,
+                      limit: int = 100) -> list[str]:
+        """Expire artifacts in bounded batches; callers must run this from a trusted scheduler."""
+        if not 1 <= limit <= 1000:
+            raise ValueError("purge limit must be between 1 and 1000")
+        cutoff = (now or datetime.now(timezone.utc)).astimezone(timezone.utc).isoformat()
+        with self._connect() as db:
+            rows = db.execute("""
+                SELECT artifact_id, storage_key FROM artifacts
+                WHERE status != 'deleted' AND expires_at != '' AND expires_at <= ?
+                ORDER BY expires_at, artifact_id LIMIT ?
+            """, (cutoff, limit)).fetchall()
+            for row in rows:
+                db.execute("UPDATE artifacts SET status='deleted' WHERE artifact_id=?",
+                           (row["artifact_id"],))
+                db.execute("DELETE FROM artifact_scans WHERE artifact_id=?",
+                           (row["artifact_id"],))
+        deleted: list[str] = []
+        for row in rows:
+            path = self.root / row["storage_key"]
+            if path.parent != self.root or path.is_symlink():
+                raise ArtifactError("artifact storage path is invalid")
+            path.unlink(missing_ok=True)
+            deleted.append(row["artifact_id"])
+        return deleted
 
     def open_for_worker(self, *, artifact_id: str, actor_id: str,
                         workspace_id: str) -> BinaryIO:
