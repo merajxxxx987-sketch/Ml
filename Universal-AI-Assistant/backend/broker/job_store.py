@@ -247,6 +247,28 @@ class JobStore:
                 details={"worker_id": worker_id, "attempt": attempt, "expires_at": expiry})
             return Lease(self._job(claimed), worker_id, token, expiry)
 
+    def renew_lease(self, *, job_id: str, worker_id: str,
+                    lease_token: str, lease_seconds: int = 90) -> Lease:
+        """Extend an active worker lease without changing its opaque token."""
+        if not 5 <= lease_seconds <= 600:
+            raise ValueError("lease_seconds must be between 5 and 600")
+        now = _now()
+        now_s = _iso(now)
+        expiry = _iso(now + timedelta(seconds=lease_seconds))
+        with self._connect() as db:
+            row = self._authorized_lease(db, job_id, worker_id, lease_token)
+            db.execute(
+                "UPDATE jobs SET lease_expires_at=?, updated_at=? WHERE job_id=?",
+                (expiry, now_s, job_id),
+            )
+            updated = db.execute("SELECT * FROM jobs WHERE job_id=?", (job_id,)).fetchone()
+            AuditLog.append_in_transaction(
+                db, event_type="job.heartbeat", actor_id=row["actor_id"],
+                workspace_id=row["workspace_id"], resource_id=job_id,
+                details={"worker_id": worker_id, "expires_at": expiry},
+            )
+            return Lease(self._job(updated), worker_id, lease_token, expiry)
+
     def mark_running(self, *, job_id: str, worker_id: str, lease_token: str) -> Job:
         return self._transition_worker(job_id, worker_id, lease_token, "running")
 
