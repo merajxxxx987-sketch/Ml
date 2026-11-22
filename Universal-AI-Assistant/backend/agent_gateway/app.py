@@ -30,8 +30,6 @@ import github_proposals
 import passkey_auth
 import device_lock_auth
 import session_store
-import worker_bridge
-import tool_dispatcher
 import tool_audit
 _BROKER_MODULE_DIR = Path(__file__).resolve().parent.parent / "broker"
 if _BROKER_MODULE_DIR.is_dir() and str(_BROKER_MODULE_DIR) not in sys.path:
@@ -920,26 +918,23 @@ async def dispatch_agent_tool(_payload: ToolDispatchRequest) -> dict:
     )
 
 
-@app.post("/v1/admin/tools/jobs/{job_id}/cancel", dependencies=[Depends(require_owner_session)])
-async def cancel_agent_tool_job(job_id: str) -> dict:
+@app.post("/v1/admin/tools/jobs/{job_id}/cancel")
+async def cancel_agent_tool_job(
+    job_id: uuid.UUID, principal: SessionPrincipal = Depends(require_owner_session)
+) -> dict:
+    """Cancel a durable agent broker job; the private consumer relays cancellation to its worker."""
+    jobs = _job_store()
     try:
-        pending = tool_audit.begin_cancellation(job_id)
-    except ValueError as error:
-        raise HTTPException(status_code=400, detail=str(error)) from error
-    if pending is None:
-        raise HTTPException(status_code=409, detail="Tool job is not pending or has already reached a terminal state.")
-    try:
-        result = await worker_bridge.cancel_job(job_id)
-    except HTTPException as error:
-        tool_audit.record_event(pending["task_id"], pending["agent_id"], "tool.cancel_failed",
-                                operation=pending["operation"], job_id=job_id, status="failed",
-                                metadata={"errorCode": f"worker_http_{error.status_code}"})
-        raise
-    if not result.get("cancelled"):
-        tool_audit.record_event(pending["task_id"], pending["agent_id"], "tool.cancel_failed",
-                                operation=pending["operation"], job_id=job_id, status="not_running")
-        raise HTTPException(status_code=409, detail="Tool worker reports that this job is not currently running.")
-    return {"jobId": job_id, "status": "cancel_requested"}
+        current = await asyncio.to_thread(jobs.get_job, job_id=str(job_id), actor_id=principal.subject)
+        if current.workspace_id != principal.workspace_id:
+            raise HTTPException(status_code=404, detail="Tool job not found.")
+        cancelled = await asyncio.to_thread(jobs.cancel, job_id=str(job_id), actor_id=principal.subject)
+    except BrokerNotFound as error:
+        raise HTTPException(status_code=404, detail="Tool job not found.") from error
+    except BrokerUnauthorized as error:
+        raise HTTPException(status_code=403, detail="Tool job access denied.") from error
+    return {"jobId": cancelled.job_id, "status": cancelled.status, "cancelled": cancelled.status == "cancelled"}
+
 
 
 @app.get("/v1/admin/tool-audit", dependencies=[Depends(require_owner_session)])
