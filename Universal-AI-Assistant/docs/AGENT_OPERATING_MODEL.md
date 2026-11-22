@@ -1,10 +1,10 @@
 # Agent Operating Model
 
-## Current truth: configured roles are not live AI workers yet
+## Current truth: provider adapters are implemented, but agents are not live in the mobile app yet
 
 The project has nine registered agent identities. Each now has an explicit source-controlled playbook, role objective, responsibilities, safety boundaries, provider preference order and least-privilege tool mapping.
 
-The playbooks are inputs for a future trusted server-side runner. They do **not** by themselves connect a provider API, create an independent model session, install a tool, or execute work. The mobile app currently stores tasks locally; no authenticated gateway or live provider adapter is deployed.
+The nine playbooks now live in one canonical JSON registry shared by TypeScript and the Python gateway. A FastAPI server-side gateway implements Gemini, Qwen, Groq and OpenRouter request adapters, injects each agent's system prompt, validates requests and retries only transient provider failures. A mobile-safe client contract is also present. However, the gateway is not deployed, no real API keys are configured, and no signed per-user session issuer or workspace ACL exists. The mobile app still stores tasks locally; no live agent session is connected.
 
 ## Agent directory
 
@@ -41,9 +41,10 @@ The tool catalog includes JADX, APKTool, Android SDK/Gradle, ADB/Logcat, MobSF, 
 ## Provider/API connection model
 
 - Supported provider identifiers in the contract: Gemini, Qwen, Groq and OpenRouter.
-- The playbooks define a preferred provider order; this is a routing preference, not an API connection.
+- The playbooks define a preferred provider order; the gateway can route to the first configured provider and use transient-only fallback.
 - Provider credentials must be stored server-side. Never place API keys, bearer tokens or provider URLs in the Android app or source repository.
-- No live provider adapter, signed-session identity, authenticated gateway, per-agent model session, or server-side conversation/task persistence is currently deployed.
+- Provider adapter source and authenticated private-development gateway are implemented, but no live provider adapter is deployed or configured. The current gateway uses a server-only shared development token; it must be replaced with signed per-user sessions and workspace ACLs before mobile/public use.
+- Provider model names and API keys are server environment variables. Qwen uses a workspace-specific HTTPS URL and a key from the same region.
 - Scout's web/YouTube connectors are also not wired to the app.
 - Do not report an agent as active or a task as running until a real runner returns a result with traceable execution metadata.
 
@@ -68,13 +69,13 @@ The tool catalog includes JADX, APKTool, Android SDK/Gradle, ADB/Logcat, MobSF, 
 
 ## Required integration sequence
 
-1. Implement trusted identity and workspace authorization.
-2. Implement server-side provider adapters and secret storage.
-3. Build a server runner that loads the selected agent playbook and constructs the system prompt.
-4. Enforce agent-to-tool operation permissions again on the server.
-5. Connect gateway → broker → isolated worker → result/audit pipeline.
-6. Add server-backed task status, cancellation and evidence in the mobile app.
-7. Run end-to-end tests for each agent/provider/tool combination before marking it connected.
+1. Replace the private development shared-token check with signed per-user identity and workspace authorization.
+2. Configure real provider keys/models in a private backend host; never in the APK or Git.
+3. Deploy the gateway privately and verify provider calls using controlled test accounts.
+4. Enforce agent-to-tool operation permissions again on the server and connect gateway → broker → isolated worker → result/audit pipeline.
+5. Add server-backed task status, cancellation and evidence in the mobile app using signed sessions.
+6. Connect Scout/Verity web and YouTube sources.
+7. Run end-to-end tests for every agent/provider/tool combination before marking it connected.
 
 
 ## Future owner-only unlock (separate from `Admin/`; not implemented)
