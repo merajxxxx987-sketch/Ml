@@ -23,6 +23,7 @@ import github_proposals
 import passkey_auth
 import device_lock_auth
 import session_store
+import worker_bridge
 
 PLAYBOOK_FILE = Path(__file__).resolve().parent.parent.parent / "packages" / "agent-core" / "agent-playbooks.json"
 if not PLAYBOOK_FILE.is_file():
@@ -555,6 +556,11 @@ async def owner_passkey_authentication_verify(request: Request, payload: Passkey
 async def health() -> dict:
     return {"status": "ok"}
 
+
+
+@app.get("/v1/tools/probe", dependencies=[Depends(require_owner_session)])
+async def private_worker_tool_probe() -> dict:
+    return await worker_bridge.probe_tools()
 
 
 @app.get("/v1/github/status", dependencies=[Depends(require_owner_session)])
