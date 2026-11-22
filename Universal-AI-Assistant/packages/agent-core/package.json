@@ -11,7 +11,8 @@
     "./provider-contract": "./src/provider-contract.ts",
     "./tool-execution": "./src/tool-execution.ts",
     "./toolkit": "./src/toolkit.ts",
-    "./agent-playbooks": "./src/agent-playbooks.ts"
+    "./agent-playbooks": "./src/agent-playbooks.ts",
+    "./gateway-client": "./src/gateway-client.ts"
   },
   "types": "./src/index.ts"
 }
