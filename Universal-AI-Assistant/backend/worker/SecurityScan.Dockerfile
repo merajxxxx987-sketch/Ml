@@ -17,7 +17,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && rm -rf /var/lib/apt/lists/*
 
 RUN set -eux; \
-    pip install --no-cache-dir "semgrep=${SEMGREP_VERSION}"; \
+    pip install --no-cache-dir "semgrep==${SEMGREP_VERSION}"; \
     curl --fail --location --retry 3 "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz" -o /tmp/gitleaks.tar.gz; \
     echo "${GITLEAKS_SHA256}  /tmp/gitleaks.tar.gz" | sha256sum --check --strict; \
     tar -xzf /tmp/gitleaks.tar.gz -C /usr/local/bin gitleaks; \
