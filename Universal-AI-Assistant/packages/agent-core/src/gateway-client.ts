@@ -102,7 +102,7 @@ export function createGitHubChangeProposal(
   });
 }
 export function listGitHubChangeProposals(session: AgentGatewaySession): Promise<{proposals: GitHubChangeProposal[]}> {
-  return requestJson(session, "/v1/github/proposals", {method: "GET"});
+  return requestJson<{proposals: GitHubChangeProposal[]}>(session, "/v1/github/proposals", {method: "GET"});
 }
 export function getGitHubChangeProposal(
   session: AgentGatewaySession, proposalId: string
