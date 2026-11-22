@@ -254,7 +254,7 @@ export default function App() {
     setChatBusy(true);
     setChatMessage("Sending your request to " + byId[chatAgent].name + " through the private gateway…");
     const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 120000);
+    const timeout = setTimeout(() => controller.abort(), 16 * 60 * 1000);
     try {
       const result = await runRemoteAgent(
         {baseUrl:gatewayBaseUrl,accessToken:ownerToken},
