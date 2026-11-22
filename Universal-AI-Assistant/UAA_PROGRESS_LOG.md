@@ -197,3 +197,17 @@
 - Scanner API accepts only APK artifacts and requires an operator-installed trusted Python policy callable plus MobSF HTTPS settings. It does not auto-approve on a numeric score; source archives are not covered by this endpoint.
 - Latest CI runs 45036430573 (Agent Core) and 45036430584 (Tool Worker) again failed with `steps=null` for all jobs; no runner executed the test suites. Changes remain CI-unverified and not deployed.
 - Current approximate overall progress: 50%. Next major implementation: durable worker consumer with safe artifact staging, lease heartbeat integration, cancellation relay and result callback; then scanner path for source archives and mobile Admin controls.
+
+
+## Durable broker consumer implementation — 2026-11-22
+- Added `backend/broker/worker_consumer.py`: claims a durable JobStore lease, marks the job running, opens only an approved owner/workspace-scoped APK through ArtifactStore, verifies the job SHA-256 against scanner-attested metadata, re-hashes bytes while staging, and writes to a UUID-scoped private workspace.
+- Added private typed worker dispatch over HTTPS, bounded response handling, structured result persistence, lease renewal during long worker execution, broker cancellation polling and cancellation relay to the private worker endpoint. The consumer does not pass shell commands or client-supplied filesystem paths.
+- First implementation deliberately executes only APK operations. Source-archive operations fail closed; no ZIP extraction or source approval is attempted before a trusted source scanner/policy exists.
+- Added symlink-aware workspace root/parent checks and safe cleanup to avoid following a replaced or symlinked job directory.
+- Added consumer tests for private HTTPS endpoint validation, symlinked workspace rejection, digest-verified staging, result persistence, lease heartbeat, cancellation relay and source-archive fail-closed behavior.
+- Added `httpx==0.28.1` to broker dependencies, `consumer.Dockerfile` (unprivileged UID 10002), and a CI step to run broker tests and build the consumer image. README documents shared broker/artifact storage, shared worker workspace, private TLS endpoint and required environment variables.
+- Runtime is not deployed: no shared volume, TLS proxy, private network, service host or secrets are configured. The Dockerfile is a build target only; no consumer process has executed a real queued job.
+- CI run 45037668273 (Tool Worker) and 45037668145 (Agent Core) failed with empty step lists; broker-tests job 137254911582 returned `steps=null`. No runner executed tests or Docker build. Treat the code as CI-unverified, not passing.
+- Draft PR #1 remains open, Draft and unmerged. No live gateway/worker, production database/object storage or Redmi 13C physical test is claimed.
+- Current branch head at this checkpoint: `e134bf09b128d5a06f80c44bcc6ce668d7f07f8f` before this checkpoint documentation commit; refresh the branch head before further edits.
+- Approximate overall project progress: 52%. Next work: source archive scan + trusted verdict policy, worker/consumer deployment wiring with private TLS/shared volumes and container hardening, then mobile Admin artifact/job controls and end-to-end verification.
