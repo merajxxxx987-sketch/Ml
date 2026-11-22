@@ -2,9 +2,14 @@ import hashlib
 import io
 import json
 import unittest
+import tempfile
+import zipfile
+from pathlib import Path
 
 from mobsf_backend import MobSFScannerBackend
 from mobsf_client import MobSFClient
+from artifact_store import ArtifactStore
+from scanner_adapter import ArtifactScannerAdapter
 
 
 class FakeTransport:
@@ -53,6 +58,38 @@ class MobSFBackendTests(unittest.TestCase):
         )
         with self.assertRaises(ValueError):
             MobSFScannerBackend(client, engine_version="test", verdict_policy=None)
+
+
+    def test_real_artifact_store_to_mobsf_fake_transport_end_to_end(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            root = Path(temp_dir)
+            apk_path = root / "fixture.apk"
+            with zipfile.ZipFile(apk_path, "w") as apk:
+                apk.writestr("AndroidManifest.xml", b"fixture manifest")
+                apk.writestr("classes.dex", b"fixture dex")
+            payload = apk_path.read_bytes()
+            store = ArtifactStore(root / "objects", root / "artifacts.sqlite3")
+            artifact = store.ingest(
+                actor_id="owner", workspace_id="workspace", kind="apk",
+                original_name="fixture.apk", stream=io.BytesIO(payload),
+            )
+            client = MobSFClient(
+                "https://mobsf.internal", "server-secret",
+                allowed_hosts={"mobsf.internal"}, request=FakeTransport(),
+            )
+            backend = MobSFScannerBackend(
+                client, engine_version="mobsf-test-build",
+                verdict_policy=lambda report: (
+                    "approved" if report["security_score"] >= 80 else "rejected"
+                ),
+            )
+            execution = ArtifactScannerAdapter(store, backend).scan(
+                artifact_id=artifact.artifact_id, scan_job_id="mobsf-e2e-job"
+            )
+            self.assertEqual(execution.artifact.status, "approved")
+            self.assertEqual(execution.engine_id, "mobsf")
+            self.assertEqual(execution.artifact.sha256, hashlib.sha256(payload).hexdigest())
+
 
 
 if __name__ == "__main__":
