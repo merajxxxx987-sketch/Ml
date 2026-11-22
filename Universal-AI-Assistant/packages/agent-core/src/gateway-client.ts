@@ -108,19 +108,19 @@ export function getGitHubChangeProposal(
   session: AgentGatewaySession, proposalId: string
 ): Promise<GitHubChangeProposalDetail> {
   if (!/^[0-9a-f]{32}$/.test(proposalId)) throw new Error("GitHub proposal ID is invalid.");
-  return requestJson(session, "/v1/github/proposals/" + proposalId, {method: "GET"});
+  return requestJson<GitHubChangeProposalDetail>(session, "/v1/github/proposals/" + proposalId, {method: "GET"});
 }
 export function approveGitHubChangeProposal(
   session: AgentGatewaySession, proposalId: string
 ): Promise<{proposalId: string; status: "approved"; commitSha: string | null; path: string; branch: string}> {
   if (!/^[0-9a-f]{32}$/.test(proposalId)) throw new Error("GitHub proposal ID is invalid.");
-  return requestJson(session, "/v1/github/proposals/" + proposalId + "/approve", {method: "POST", body: "{}"});
+  return requestJson<{proposalId: string; status: "approved"; commitSha: string | null; path: string; branch: string}>(session, "/v1/github/proposals/" + proposalId + "/approve", {method: "POST", body: "{}"});
 }
 export function rejectGitHubChangeProposal(
   session: AgentGatewaySession, proposalId: string
 ): Promise<{proposalId: string; status: "rejected"}> {
   if (!/^[0-9a-f]{32}$/.test(proposalId)) throw new Error("GitHub proposal ID is invalid.");
-  return requestJson(session, "/v1/github/proposals/" + proposalId + "/reject", {method: "POST", body: "{}"});
+  return requestJson<{proposalId: string; status: "rejected"}>(session, "/v1/github/proposals/" + proposalId + "/reject", {method: "POST", body: "{}"});
 }
 
 export interface GitHubBuildDispatch {
