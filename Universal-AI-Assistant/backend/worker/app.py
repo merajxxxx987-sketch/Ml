@@ -8,7 +8,6 @@ import os
 import shutil
 import signal
 import stat
-from pathlib import PurePosixPath
 import subprocess
 import tempfile
 import threading
@@ -225,8 +224,9 @@ def _validate_apk_container(source: Path) -> None:
             for entry in entries:
                 name = entry.filename
                 normalized = name.replace("\\\\", "/")
+                path_parts = normalized.rstrip("/").split("/")
                 if (not name or "\\x00" in name or normalized.startswith("/")
-                        or any(part in ("", ".", "..") for part in normalized.split("/"))
+                        or any(part in ("", ".", "..") for part in path_parts)
                         or stat.S_ISLNK((entry.external_attr >> 16) & 0o170000)):
                     raise HTTPException(status_code=422, detail="APK contains an unsafe ZIP entry path or link")
                 if entry.flag_bits & 0x1:
