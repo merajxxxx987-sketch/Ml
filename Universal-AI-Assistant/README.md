@@ -9,7 +9,8 @@ Standalone Android-first assistant with nine coordinated specialist agents. This
 ## Implemented foundation
 - Expo / React Native workspace with Home, Team, Tasks, Admin and a Developer Tool Library screen.
 - Curated tool catalog for JADX, APKTool, Android SDK/Gradle, ADB/Logcat, MobSF, Semgrep, Gitleaks, Trivy, Git, Python, Node.js, JDK and Maestro; catalog entries are not proof of installation or execution.
-- Tool execution architecture documented for isolated backend workers; no arbitrary LLM-generated shell commands are permitted.
+- Internal Python/FastAPI tool-worker foundation with Docker image, authenticated executable probes and a read-only APK metadata inspection operation. It is not deployed or connected to the mobile app yet.
+- Tool execution uses typed operations; no arbitrary LLM-generated shell commands are permitted.
 - Nine-agent directory and the preserved legacy command-name registry.
 - `Admin/` urgent-priority parser with Atlas-first routing; it is not authentication or permission.
 - AsyncStorage-backed local task queue. Urgent Admin tasks are listed ahead of normal tasks.
@@ -25,7 +26,7 @@ Latest GitHub Actions run: **26/26 agent-core tests passed**, mobile dependency 
 The separately extracted legacy Python suite also passed **22/22 offline tests**, and Python syntax compilation passed. Its source remains under review and is not yet migrated or enabled.
 
 ## Not connected yet
-AI providers, web/YouTube search, remote-agent execution, persistent server history, widget sessions, file uploads, owner verification and real-time task updates still require a trusted backend and end-to-end tests. The orchestration runner is injected; no provider or AI execution is faked.
+The worker is a source-level foundation only. JADX, APKTool, Android SDK/Gradle, MobSF and other specialist tools are not yet installed in its image; no backend host, public API gateway, job broker, upload pipeline or mobile connection exists. Do not place worker credentials in the app. AI providers, web/YouTube search, remote-agent execution, persistent server history, widget sessions, file uploads, owner verification and real-time task updates still require a trusted backend and end-to-end tests. The orchestration runner is injected; no provider or AI execution is faked.
 
 ## Security
 - Provider secrets must remain server-side.
