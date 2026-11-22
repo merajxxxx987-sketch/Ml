@@ -40,6 +40,7 @@ jobs:
       - name: Generate Android native project
         run: npx expo prebuild --platform android --no-install
       - name: Inspect generated Expo autolinking configuration
+        working-directory: Universal-AI-Assistant/apps/mobile/android
         run: |
           echo '--- settings.gradle ---'
           sed -n '1,240p' settings.gradle
