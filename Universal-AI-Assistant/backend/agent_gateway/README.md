@@ -35,6 +35,12 @@ Passwordless device unlock:
 
 The Android native Keystore + BiometricPrompt module and mobile integration are not implemented yet. Until they are built and tested on the Redmi 13C, keep the existing owner recovery command. Legacy WebAuthn endpoints/dependency remain temporarily but must not be activated; do not configure RP IDs, Digital Asset Links or APK signing fingerprints. See `docs/ANDROID_DEVICE_LOCK_AUTH.md`.
 
+## Private tool worker bridge
+
+The owner-authenticated `GET /v1/tools/probe` endpoint calls only the fixed `UAA_WORKER_URL` from the private server environment and sends `UAA_WORKER_TOKEN` server-to-server. The URL must be HTTPS (local HTTP is allowed only for localhost development); the mobile client cannot supply a worker URL or token. The gateway filters the probe response to the known tool catalog and never returns the worker credential. A successful probe only reports executables present in the worker image; it does not prove that APK processing or a full job pipeline is deployed. The worker must remain private and should not be exposed directly to the public internet.
+
+Configure `UAA_WORKER_URL` and `UAA_WORKER_TOKEN` only after deploying the worker on a private, authenticated network. The current free Render web tier cannot host a background worker; see [Hosting Decision](../../docs/HOSTING_DECISION.md).
+
 ## API
 
 - `GET /health`: liveness only; reveals no provider configuration.
