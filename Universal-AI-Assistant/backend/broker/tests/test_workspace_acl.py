@@ -1,3 +1,5 @@
+import os
+import stat
 import tempfile
 import unittest
 from datetime import datetime, timedelta, timezone
@@ -33,6 +35,10 @@ class WorkspaceACLTests(unittest.TestCase):
 
     def tearDown(self):
         self.temp.cleanup()
+
+    def test_acl_database_is_private_to_owner_process(self):
+        mode = stat.S_IMODE(os.stat(self.acl.database).st_mode)
+        self.assertEqual(mode, 0o600)
 
     def test_workspace_owner_is_derived_from_verified_subject(self):
         self.assertEqual(self.acl.require_access(self.owner, "workspace-1", "owner"), "owner")
