@@ -53,6 +53,13 @@ class MobSFClientTests(unittest.TestCase):
             self.assertEqual(call[2]["Authorization"], "server-secret")
             self.assertEqual(call[4], len(call[3]))
 
+    def test_rejects_authorization_header_control_characters(self):
+        with self.assertRaises(ValueError):
+            MobSFClient(
+                "https://mobsf.internal", "secret\\r\\nInjected: yes",
+                allowed_hosts={"mobsf.internal"},
+            )
+
     def test_rejects_non_https_and_non_allowlisted_hosts(self):
         with self.assertRaises(ValueError):
             MobSFClient("http://mobsf.internal", "secret",
