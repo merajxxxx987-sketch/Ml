@@ -1,13 +1,13 @@
 import React, { useEffect, useMemo, useState } from "react";
-import { ActivityIndicator, SafeAreaView, ScrollView, StatusBar, StyleSheet, Text, TextInput, TouchableOpacity, View } from "react-native";
+import { ActivityIndicator, SafeAreaView, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from "react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { StatusBar as ExpoStatusBar } from "expo-status-bar";
-import { AGENTS, type AgentId } from "../../packages/agent-core/src/team";
-import { getAgentPlaybook } from "../../packages/agent-core/src/agent-playbooks";
-import { ADMIN_COMMANDS, parseAdminCommand } from "../../packages/agent-core/src/commands";
-import type { TaskStatus } from "../../packages/agent-core/src/orchestrator";
-import { TOOL_CATALOG, TOOL_CATEGORIES } from "../../packages/agent-core/src/toolkit";
-import { TOOL_CAPABILITIES } from "../../packages/agent-core/src/tool-execution";
+import { AGENTS, type AgentId } from "@uaa/agent-core/team";
+import { getAgentPlaybook } from "@uaa/agent-core/agent-playbooks";
+import { ADMIN_COMMANDS, parseAdminCommand } from "@uaa/agent-core/commands";
+import type { TaskStatus } from "@uaa/agent-core/orchestrator";
+import { TOOL_CATALOG, TOOL_CATEGORIES } from "@uaa/agent-core/toolkit";
+import { TOOL_CAPABILITIES } from "@uaa/agent-core/tool-execution";
 
 type Tab = "home" | "team" | "tasks" | "admin" | "tools";
 type Task = { id:string; title:string; mode:string; priority:"normal"|"urgent"; assignedTo:AgentId; status:TaskStatus; createdAt:string; requiresApproval:boolean };
@@ -74,7 +74,7 @@ export default function App() {
   }
 
   return <SafeAreaView style={s.safe}>
-    <ExpoStatusBar style="light"/><StatusBar barStyle="light-content"/>
+    <ExpoStatusBar style="light"/>
     <View style={s.header}><View><Text style={s.eyebrow}>YOUR AI WORKSPACE</Text><Text style={s.brand}>Universal <Text style={s.accent}>AI</Text></Text></View><Text style={s.pill}>FOUNDATION</Text></View>
     <View style={s.tabs}>{(["home","team","tasks","admin","tools"] as Tab[]).map(t=><TouchableOpacity key={t} onPress={()=>setTab(t)} style={[s.tab,tab===t&&s.active]}><Text style={[s.tabText,tab===t&&s.tabTextActive]}>{t.toUpperCase()}{t==="tasks"&&tasks.length?" · "+String(tasks.length):""}</Text></TouchableOpacity>)}</View>
     {!loaded ? <View style={s.loading}><ActivityIndicator color="#91aaff"/><Text style={s.muted}>Loading workspace…</Text></View> :
