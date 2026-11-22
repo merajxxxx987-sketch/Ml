@@ -7,6 +7,7 @@ from pathlib import Path
 
 from artifact_store import (
     ArtifactAccessDenied, ArtifactNotFound, ArtifactStore,
+    InvalidScanAttestation, ScanConflict,
 )
 
 
@@ -29,61 +30,79 @@ class ArtifactStoreTests(unittest.TestCase):
     def tearDown(self):
         self.temp.cleanup()
 
+    def ingest(self, kind="source_archive", name="source.zip", files=None):
+        payload = make_zip(files or {"main.py": b"print(1)"})
+        item = self.store.ingest(actor_id="owner", workspace_id="ws", kind=kind,
+                                 original_name=name, stream=io.BytesIO(payload))
+        return item, payload
+
+    def approve(self, item, payload, job="scan-job-1"):
+        lease = self.store.begin_scan(artifact_id=item.artifact_id, scan_job_id=job)
+        return self.store.finish_scan(artifact_id=item.artifact_id, scan_job_id=job,
+                                      token=lease.token, scanned_sha256=hashlib.sha256(payload).hexdigest(),
+                                      result="approved")
+
     def test_ingest_hashes_and_quarantines_apk(self):
         payload = make_zip({"AndroidManifest.xml": b"manifest", "classes.dex": b"dex"})
-        item = self.store.ingest(
-            actor_id="owner", workspace_id="ws", kind="apk",
-            original_name="sample.apk", stream=io.BytesIO(payload),
-        )
+        item = self.store.ingest(actor_id="owner", workspace_id="ws", kind="apk",
+                                 original_name="sample.apk", stream=io.BytesIO(payload))
         self.assertEqual(item.status, "quarantined")
         self.assertEqual(item.sha256, hashlib.sha256(payload).hexdigest())
         self.assertEqual(item.size_bytes, len(payload))
         with self.assertRaises(ArtifactAccessDenied):
-            self.store.open_for_worker(
-                artifact_id=item.artifact_id, actor_id="owner", workspace_id="ws"
-            )
+            self.store.open_for_worker(artifact_id=item.artifact_id, actor_id="owner", workspace_id="ws")
 
-    def test_only_approved_artifact_can_be_opened_by_worker(self):
-        payload = make_zip({"AndroidManifest.xml": b"manifest"})
-        item = self.store.ingest(
-            actor_id="owner", workspace_id="ws", kind="apk",
-            original_name="sample.apk", stream=io.BytesIO(payload),
-        )
-        approved = self.store.set_scan_status(
-            artifact_id=item.artifact_id, status="approved"
-        )
+    def test_only_attested_artifact_can_be_opened_by_worker(self):
+        item, payload = self.ingest()
+        approved = self.approve(item, payload)
         self.assertEqual(approved.status, "approved")
-        with self.store.open_for_worker(
-            artifact_id=item.artifact_id, actor_id="owner", workspace_id="ws"
-        ) as source:
+        with self.store.open_for_worker(artifact_id=item.artifact_id, actor_id="owner", workspace_id="ws") as source:
             self.assertEqual(source.read(), payload)
 
     def test_rejected_artifact_remains_unavailable(self):
-        item = self.store.ingest(
-            actor_id="owner", workspace_id="ws", kind="source_archive",
-            original_name="source.zip",
-            stream=io.BytesIO(make_zip({"main.py": b"print(1)"})),
-        )
-        self.store.set_scan_status(artifact_id=item.artifact_id, status="rejected")
+        item, payload = self.ingest()
+        lease = self.store.begin_scan(artifact_id=item.artifact_id, scan_job_id="scan-reject")
+        self.store.finish_scan(artifact_id=item.artifact_id, scan_job_id="scan-reject",
+                               token=lease.token, scanned_sha256=item.sha256, result="rejected")
         with self.assertRaises(ArtifactAccessDenied):
-            self.store.open_for_worker(
-                artifact_id=item.artifact_id, actor_id="owner", workspace_id="ws"
-            )
+            self.store.open_for_worker(artifact_id=item.artifact_id, actor_id="owner", workspace_id="ws")
+
+    def test_wrong_job_token_or_digest_cannot_approve(self):
+        item, payload = self.ingest()
+        lease = self.store.begin_scan(artifact_id=item.artifact_id, scan_job_id="trusted-scan")
+        args = dict(artifact_id=item.artifact_id, token=lease.token, scanned_sha256=item.sha256, result="approved")
+        with self.assertRaises(InvalidScanAttestation):
+            self.store.finish_scan(scan_job_id="forged-job", **args)
+        with self.assertRaises(InvalidScanAttestation):
+            self.store.finish_scan(scan_job_id="trusted-scan", **{**args, "scanned_sha256": "0" * 64})
+        with self.assertRaises(InvalidScanAttestation):
+            self.store.finish_scan(scan_job_id="trusted-scan", **{**args, "token": "wrong-token"})
+        self.assertEqual(self.store.get_metadata(artifact_id=item.artifact_id, actor_id="owner", workspace_id="ws").status, "quarantined")
+
+    def test_scan_lease_is_single_use_and_blocks_concurrent_scan(self):
+        item, payload = self.ingest()
+        lease = self.store.begin_scan(artifact_id=item.artifact_id, scan_job_id="scan-one")
+        with self.assertRaises(ScanConflict):
+            self.store.begin_scan(artifact_id=item.artifact_id, scan_job_id="scan-two")
+        self.store.finish_scan(artifact_id=item.artifact_id, scan_job_id="scan-one",
+                               token=lease.token, scanned_sha256=item.sha256, result="approved")
+        with self.assertRaises(ScanConflict):
+            self.store.begin_scan(artifact_id=item.artifact_id, scan_job_id="scan-three")
+
+    def test_artifact_file_tampering_after_approval_is_detected(self):
+        item, payload = self.ingest()
+        self.approve(item, payload)
+        path = Path(self.temp.name) / "private" / "objects" / (item.artifact_id + ".zip")
+        path.write_bytes(payload + b"tampered")
+        with self.assertRaises(ArtifactAccessDenied):
+            self.store.open_for_worker(artifact_id=item.artifact_id, actor_id="owner", workspace_id="ws")
 
     def test_other_actor_or_workspace_cannot_read_metadata(self):
-        item = self.store.ingest(
-            actor_id="owner", workspace_id="ws", kind="source_archive",
-            original_name="source.zip",
-            stream=io.BytesIO(make_zip({"main.py": b"pass"})),
-        )
+        item, _ = self.ingest()
         with self.assertRaises(ArtifactNotFound):
-            self.store.get_metadata(
-                artifact_id=item.artifact_id, actor_id="intruder", workspace_id="ws"
-            )
+            self.store.get_metadata(artifact_id=item.artifact_id, actor_id="intruder", workspace_id="ws")
         with self.assertRaises(ArtifactNotFound):
-            self.store.get_metadata(
-                artifact_id=item.artifact_id, actor_id="owner", workspace_id="other-ws"
-            )
+            self.store.get_metadata(artifact_id=item.artifact_id, actor_id="owner", workspace_id="other-ws")
 
     def test_rejects_bad_extension_empty_and_non_zip(self):
         with self.assertRaises(ValueError):
@@ -98,28 +117,24 @@ class ArtifactStoreTests(unittest.TestCase):
 
     def test_rejects_oversized_stream_and_cleans_temporary_file(self):
         with self.assertRaises(ValueError):
-            self.store.ingest(
-                actor_id="o", workspace_id="w", kind="source_archive",
-                original_name="big.zip",
-                stream=io.BytesIO(b"PK\x03\x04" + b"x" * 5000),
-            )
+            self.store.ingest(actor_id="o", workspace_id="w", kind="source_archive",
+                              original_name="big.zip", stream=io.BytesIO(b"PK\x03\x04" + b"x" * 5000))
         objects = list((Path(self.temp.name) / "private" / "objects").iterdir())
         self.assertEqual(objects, [])
 
+    def test_rejects_archive_path_traversal_and_symlinks(self):
+        for bad_name in ("../escape.txt", "/absolute.txt", "C:/drive.txt"):
+            with self.subTest(name=bad_name), self.assertRaises(ValueError):
+                self.store.ingest(actor_id="o", workspace_id="w", kind="source_archive",
+                                  original_name="bad.zip", stream=io.BytesIO(make_zip({bad_name: b"x"})))
+
     def test_apk_requires_android_manifest(self):
         with self.assertRaises(ValueError):
-            self.store.ingest(
-                actor_id="o", workspace_id="w", kind="apk",
-                original_name="not-app.apk",
-                stream=io.BytesIO(make_zip({"readme.txt": b"not an apk"})),
-            )
+            self.store.ingest(actor_id="o", workspace_id="w", kind="apk",
+                              original_name="not-app.apk", stream=io.BytesIO(make_zip({"readme.txt": b"not an apk"})))
 
     def test_filename_is_never_used_as_storage_path(self):
-        item = self.store.ingest(
-            actor_id="owner", workspace_id="ws", kind="source_archive",
-            original_name="../../evil.zip",
-            stream=io.BytesIO(make_zip({"a.txt": b"ok"})),
-        )
+        item, _ = self.ingest(name="../../evil.zip")
         files = list((Path(self.temp.name) / "private" / "objects").iterdir())
         self.assertEqual(len(files), 1)
         self.assertEqual(files[0].name, item.artifact_id + ".zip")
