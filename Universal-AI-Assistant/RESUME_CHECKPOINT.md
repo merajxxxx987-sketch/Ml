@@ -143,3 +143,6 @@ The user explicitly asked to continue by preparing the app so its AI can use dev
 - Added bounded `purge_expired(now, limit)` for trusted scheduler use. It also retries cleanup of tombstones left by interrupted unlink operations.
 - Added tests for owner deletion, cross-workspace denial, expiry purge and positive retention policy. CI has not yet confirmed these tests.
 - No public API or scheduler was added; the mobile app cannot yet upload/delete artifacts or invoke cleanup. Physical erasure from SSD snapshots/backups is not guaranteed by unlink.
+
+- App track update: Tools screen now displays the quarantine and 30-day default retention policy and clearly labels upload/delete/scheduler as not connected. This is a status surface only; it does not pretend the mobile app can yet manage artifacts.
+- Follow-up CI runs for current artifact lifecycle tests and app changes: Tool worker run 44986315278 and Agent core run 44986315326 were queued at last check. No green result claimed.
