@@ -353,7 +353,7 @@ class ArtifactStore:
             raise ArtifactError("artifact validation or storage failed") from exc
         except Exception:
             if stored:
-                final_path.unlink(missing_ok=True)
+                self._delete_object(storage_key)
             raise
         finally:
             if temp_path is not None:
