@@ -107,6 +107,10 @@ class MobSFClient:
         return value
 
     def scan_apk(self, stream: BinaryIO, *, file_name: str, expected_sha256: str | None = None) -> MobSFReport:
+        if expected_sha256 is not None and (
+                not isinstance(expected_sha256, str)
+                or not re.fullmatch(r"[0-9a-f]{64}", expected_sha256)):
+            raise ValueError("expected artifact SHA-256 must be 64 lowercase hexadecimal characters")
         safe_name = re.sub(r"[^A-Za-z0-9._-]", "_", file_name)[:120]
         if not safe_name.lower().endswith(".apk") or safe_name in ("", ".apk"):
             raise ValueError("MobSF accepts APK files only")
