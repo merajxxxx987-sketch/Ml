@@ -131,6 +131,34 @@ class AgentGatewayTests(unittest.TestCase):
             self.assertEqual(cancelled.status_code, 200)
             self.assertEqual(cancelled.json()["status"], "cancelled")
 
+    def test_scanner_route_fails_closed_when_trusted_policy_is_missing(self):
+        import zipfile
+        from io import BytesIO
+        secret = "owner-session-signing-secret-at-least-32-bytes"
+        token = self.make_session(secret)
+        archive = BytesIO()
+        with zipfile.ZipFile(archive, "w") as output:
+            output.writestr("AndroidManifest.xml", b"manifest")
+        with patch.dict(os.environ, {
+            "UAA_SESSION_SIGNING_SECRET": secret,
+            "UAA_ARTIFACT_ROOT": self.temp.name + "/scanner-artifacts",
+            "UAA_ARTIFACT_DB_PATH": self.temp.name + "/scanner-artifacts.sqlite3",
+        }, clear=False):
+            headers = {"Authorization": "Bearer " + token, "Content-Type": "application/octet-stream"}
+            uploaded = self.client.post("/v1/admin/artifacts?kind=apk&filename=sample.apk",
+                                        content=archive.getvalue(), headers=headers)
+            self.assertEqual(uploaded.status_code, 200, uploaded.text)
+            scanned = self.client.post(
+                f"/v1/admin/artifacts/{uploaded.json()['artifactId']}/scan",
+                headers={"Authorization": "Bearer " + token},
+            )
+            self.assertEqual(scanned.status_code, 503)
+            current = self.client.get(
+                "/v1/admin/artifacts/" + uploaded.json()["artifactId"],
+                headers={"Authorization": "Bearer " + token},
+            )
+            self.assertEqual(current.json()["status"], "quarantined")
+
     def test_broker_job_rejects_wrong_artifact_kind(self):
         import zipfile
         from io import BytesIO
