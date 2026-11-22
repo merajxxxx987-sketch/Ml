@@ -14,7 +14,8 @@ from fastapi import HTTPException
 import session_store
 
 
-_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:@/-]{0,127}$")
+# JWT IDs are generated with URL-safe Base64; its first character may be '-' or '_'.
+_ID = re.compile(r"^[A-Za-z0-9_-][A-Za-z0-9._:@/-]{0,127}$")
 
 
 @dataclass(frozen=True)
@@ -82,7 +83,6 @@ def verify_session_token(token: str, *, now: int | None = None) -> SessionPrinci
         raise
     except Exception as error:
         raise HTTPException(status_code=401, detail="A valid signed user session is required.") from error
-
 
 
 def issue_owner_session(*, now: int | None = None, lifetime_seconds: int = 3600) -> str:
