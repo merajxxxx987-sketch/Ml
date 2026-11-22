@@ -37,8 +37,9 @@ The app displays catalog entries and backend-reported availability. It submits t
 ## Implemented worker foundation (not deployed)
 - Added `backend/worker/` with a non-root Python 3.12/FastAPI Docker image.
 - The image includes Git, Node.js/npm, JDK 17, ADB and ZIP utilities.
-- Added authenticated executable-presence probes and one typed read-only operation: `apk.inspect`.
-- APK inspection checks archive structure, manifest presence, entry count and SHA-256; it does not install, execute or decompile the APK.
+- Added authenticated executable-presence probes and typed APK operations: `apk.inspect`, `apk.decompile` (JADX), and `apk.decode_resources` (APKTool).
+- Added typed source security scans: `source.semgrep`, `secrets.gitleaks`, and `filesystem.trivy`.
+- APK inspection checks archive structure, manifest presence, entry count and SHA-256; it does not install or execute the APK.
 - Input paths are constrained to a UUID-scoped workspace; traversal and symlink inputs are rejected.
 - Added unit tests and a GitHub Actions workflow to test the worker and build its container image.
 
@@ -47,7 +48,8 @@ The app displays catalog entries and backend-reported availability. It submits t
 - `ReverseEngineering.Dockerfile`: checksum-pinned JADX 1.5.2 and APKTool 2.11.1.
 - `SecurityScan.Dockerfile`: pinned Semgrep 1.186.0, Gitleaks 8.30.0 and Trivy 0.76.2.
 - `compose.mobsf.yml`: isolated internal-only MobSF service template requiring an immutable operator-supplied image digest.
-- The reverse-engineering API now accepts typed `apk.decompile` and `apk.decode_resources` operations. It builds fixed argument arrays, enforces a 5-minute timeout, bounds captured logs and writes output into the job workspace.
+- The reverse-engineering API accepts typed `apk.decompile` and `apk.decode_resources` operations. It builds fixed argument arrays, enforces a 5-minute timeout, bounds captured logs and writes output into the job workspace.
+- Security scan API accepts source directories only, rejects symlink trees, limits scans to 5,000 files / 1 GiB, caps JSON reports at 32 MiB, and returns bounded metadata. Gitleaks runs with full redaction and secret values are never included in API summaries.
 
 ## Still missing
 - None of the specialist images has been built or deployed; CI only syntax-checks them. Treat the versions as intended pins, not installed tools.
@@ -55,3 +57,15 @@ The app displays catalog entries and backend-reported availability. It submits t
 - No trusted public API gateway, account/session authentication, job broker, upload pipeline, cancellation, artifact store, audit database or mobile-app connection exists.
 - The worker endpoint is internal-only. Never put `WORKER_TOKEN` in the Android app or expose port 8080 publicly.
 - The current process is not a complete per-job sandbox. Production must provision a disposable container/VM for each job with no Docker socket or host mounts, deny-by-default egress, resource quotas, malware scanning and expiring artifacts.
+
+
+## Gateway and broker contract — next implementation phase
+- Mobile clients must never call the worker directly or receive the worker bearer token.
+- The gateway must validate a real signed user session (issuer, audience, expiry, signature) and authorize the user against the workspace owner/member ACL. A client-supplied user ID or role header is never trusted.
+- Login/registration remains paused in this project. Until a real identity provider is selected and configured, gateway submission stays disabled; do not create an unauthenticated temporary endpoint.
+- Gateway accepts only an allowlisted operation enum plus a workspace-scoped input artifact ID. It resolves artifact IDs server-side; clients cannot supply arbitrary filesystem paths, executable names, flags, URLs or shell commands.
+- Broker stores job ID, actor ID, workspace ID, operation, input hash, approval state, created/started/finished timestamps, worker lease, status, exit code and result artifact IDs. Enforce idempotency keys and per-user concurrency quotas.
+- Worker leases are short-lived and scoped to one job. Workers fetch one signed job envelope, execute it in a disposable sandbox, then upload bounded outputs to an artifact store. A lease cannot be reused for another job.
+- Read-only scans can run under workspace permissions. APK rebuild, code edits, device control, install, signing, release, deployment, deletion and outbound network actions require explicit owner approval recorded server-side.
+- Audit logs must not store secrets or raw secret-scanner reports. Keep redacted summaries and immutable input hashes.
+- Cancellation terminates the worker process/container and revokes its lease; job completion is not inferred from a client timeout.
