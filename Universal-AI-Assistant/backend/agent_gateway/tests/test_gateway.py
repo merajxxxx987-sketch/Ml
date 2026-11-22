@@ -80,7 +80,7 @@ class AgentGatewayTests(unittest.TestCase):
                 "finishReason": "stop", "usage": {"inputTokens": 5, "outputTokens": 3}
             }
 
-        with patch.dict(os.environ, {"GEMINI_API_KEY": "server-only-test-key", "GEMINI_MODEL": "test-model"}):
+        with patch.dict(os.environ, {"UAA_FREE_ONLY": "false", "GEMINI_API_KEY": "server-only-test-key", "GEMINI_MODEL": "test-model"}):
             with patch.object(app, "_call_provider", new=AsyncMock(side_effect=fake_call)):
                 response = self.client.post(
                     "/v1/agents/mira/run",
@@ -103,7 +103,7 @@ class AgentGatewayTests(unittest.TestCase):
             }
 
         providers = {
-            "GEMINI_API_KEY": "key-g", "GEMINI_MODEL": "model-g",
+            "UAA_FREE_ONLY": "false", "GEMINI_API_KEY": "key-g", "GEMINI_MODEL": "model-g",
             "QWEN_API_KEY": "key-q", "QWEN_MODEL": "model-q",
             "QWEN_BASE_URL": "https://workspace.ap-southeast-1.maas.aliyuncs.com/compatible-mode/v1",
         }
@@ -230,7 +230,7 @@ class AgentGatewayTests(unittest.TestCase):
 
     def test_groq_and_openrouter_use_fixed_server_controlled_endpoints(self):
         with patch.dict(os.environ, {
-            "GROQ_API_KEY": "server-groq-key", "GROQ_MODEL": "llama-model",
+            "UAA_FREE_ONLY": "false", "GROQ_API_KEY": "server-groq-key", "GROQ_MODEL": "llama-model",
             "OPENROUTER_API_KEY": "server-openrouter-key", "OPENROUTER_MODEL": "provider/model",
         }, clear=True):
             self.assertEqual(app._provider_config("groq")["url"], "https://api.groq.com/openai/v1")
