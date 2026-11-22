@@ -171,5 +171,40 @@ class ArtifactStoreTests(unittest.TestCase):
                           original_name="bomb.zip", stream=io.BytesIO(payload))
 
 
+    def test_owner_deletion_revokes_access_and_keeps_tombstone(self):
+        item, payload = self.ingest()
+        self.approve(item, payload)
+        self.assertTrue(self.store.delete_owned(
+            artifact_id=item.artifact_id, actor_id="owner", workspace_id="ws"))
+        self.assertFalse(self.store.delete_owned(
+            artifact_id=item.artifact_id, actor_id="owner", workspace_id="ws"))
+        self.assertEqual(self.store.get_metadata(
+            artifact_id=item.artifact_id, actor_id="owner", workspace_id="ws").status, "deleted")
+        with self.assertRaises(ArtifactAccessDenied):
+            self.store.open_for_worker(
+                artifact_id=item.artifact_id, actor_id="owner", workspace_id="ws")
+        self.assertEqual(list((Path(self.temp.name) / "private" / "objects").glob("*.zip")), [])
+
+    def test_owner_cannot_delete_another_workspace_artifact(self):
+        item, _ = self.ingest()
+        with self.assertRaises(ArtifactNotFound):
+            self.store.delete_owned(
+                artifact_id=item.artifact_id, actor_id="other", workspace_id="ws")
+
+    def test_expired_artifacts_are_purged_in_bounded_batches(self):
+        from datetime import datetime, timedelta, timezone
+        item, _ = self.ingest()
+        deleted = self.store.purge_expired(
+            now=datetime.now(timezone.utc) + timedelta(days=31), limit=1)
+        self.assertEqual(deleted, [item.artifact_id])
+        self.assertEqual(self.store.get_metadata(
+            artifact_id=item.artifact_id, actor_id="owner", workspace_id="ws").status, "deleted")
+        self.assertEqual(list((Path(self.temp.name) / "private" / "objects").glob("*.zip")), [])
+
+    def test_retention_policy_must_be_positive(self):
+        with self.assertRaises(ValueError):
+            ArtifactStore(Path(self.temp.name) / "other", ":memory:", retention_days=0)
+
+
 if __name__ == "__main__":
     unittest.main()
