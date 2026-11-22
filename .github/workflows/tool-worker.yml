@@ -90,10 +90,16 @@ jobs:
         working-directory: Universal-AI-Assistant/backend/worker
     steps:
       - uses: actions/checkout@v4
-      - name: Validate MobSF compose template
+      - name: Validate MobSF and internal TLS compose template
         env:
           MOBSF_IMAGE: opensecurity/mobile-security-framework-mobsf@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
-        run: docker compose -f compose.mobsf.yml config --quiet
+          MOBSF_TLS_PROXY_IMAGE: nginx@sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+          MOBSF_TLS_CONFIG_FILE: /tmp/mobsf-nginx.conf
+          MOBSF_TLS_CERT_FILE: /tmp/mobsf.crt
+          MOBSF_TLS_KEY_FILE: /tmp/mobsf.key
+        run: |
+          docker compose -f compose.mobsf.yml config --quiet
+          test -s mobsf-tls.conf
 
   broker-tests:
     runs-on: ubuntu-latest
