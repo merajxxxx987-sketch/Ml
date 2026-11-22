@@ -143,6 +143,7 @@ class AgentGatewayTests(unittest.TestCase):
             "UAA_SESSION_SIGNING_SECRET": secret,
             "UAA_ARTIFACT_ROOT": self.temp.name + "/scanner-artifacts",
             "UAA_ARTIFACT_DB_PATH": self.temp.name + "/scanner-artifacts.sqlite3",
+            "MOBSF_VERDICT_POLICY": "",
         }, clear=False):
             headers = {"Authorization": "Bearer " + token, "Content-Type": "application/octet-stream"}
             uploaded = self.client.post("/v1/admin/artifacts?kind=apk&filename=sample.apk",
