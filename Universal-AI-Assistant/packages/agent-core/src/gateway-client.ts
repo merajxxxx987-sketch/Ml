@@ -248,6 +248,12 @@ export async function authenticateOwnerWithPasskey(baseUrl: string): Promise<Own
 }
 
 
+export function revokeOwnerSession(session: AgentGatewaySession): Promise<{revoked:boolean}> {
+  return requestJson<{revoked:boolean}>(session, "/v1/admin/session/logout", {
+    method: "POST", body: "{}"
+  });
+}
+
 export interface DeviceLockChallenge {
   challengeId: string;
   deviceId: string;
