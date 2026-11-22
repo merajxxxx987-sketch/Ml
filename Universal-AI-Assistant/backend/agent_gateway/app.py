@@ -38,6 +38,11 @@ from artifact_store import ArtifactStore, ArtifactError, ArtifactNotFound
 from job_store import JobStore, Conflict as BrokerConflict, NotFound as BrokerNotFound, Unauthorized as BrokerUnauthorized
 from artifact_store import ArtifactAccessDenied, InvalidScanAttestation, ScanConflict
 from mobsf_config import build_artifact_scanner, load_mobsf_verdict_policy, MobSFConfigurationError
+from source_archive_scanner import (
+    SourceArchiveScannerBackend, SourceScannerConfigurationError, SourceArchiveScanError,
+    load_source_verdict_policy,
+)
+from scanner_adapter import ArtifactScannerAdapter
 from agent_tool_loop import run_tool_loop
 
 PLAYBOOK_FILE = Path(__file__).resolve().parent.parent.parent / "packages" / "agent-core" / "agent-playbooks.json"
@@ -793,22 +798,36 @@ async def scan_owned_artifact(
             workspace_id=principal.workspace_id)
     except ArtifactNotFound as error:
         raise HTTPException(status_code=404, detail="Artifact not found.") from error
-    if artifact.kind != "apk":
-        raise HTTPException(status_code=422, detail="The configured MobSF scanner currently accepts APK artifacts only.")
+    if artifact.kind not in {"apk", "source_archive"}:
+        raise HTTPException(status_code=422, detail="Unsupported artifact type.")
     if artifact.status != "quarantined":
         raise HTTPException(status_code=409, detail="Only quarantined artifacts can be scanned.")
+    store = _artifact_store()
     try:
-        policy = load_mobsf_verdict_policy()
-        scanner = build_artifact_scanner(_artifact_store(), verdict_policy=policy)
-    except MobSFConfigurationError as error:
-        raise HTTPException(status_code=503, detail="Trusted APK scanner is not configured.") from error
+        if artifact.kind == "apk":
+            policy = load_mobsf_verdict_policy()
+            scanner = build_artifact_scanner(store, verdict_policy=policy)
+        else:
+            policy = load_source_verdict_policy()
+            backend = SourceArchiveScannerBackend(
+                workspace_root=os.getenv("UAA_WORKER_WORKSPACE_ROOT", "/workspaces"),
+                worker_url=os.getenv("UAA_WORKER_URL", ""),
+                worker_token=os.getenv("UAA_WORKER_TOKEN", ""),
+                verdict_policy=policy,
+                max_expanded_bytes=store.max_expanded_bytes,
+                max_entries=store.max_archive_entries,
+                max_compression_ratio=store.max_compression_ratio,
+            )
+            scanner = ArtifactScannerAdapter(store, backend)
+    except (MobSFConfigurationError, SourceScannerConfigurationError) as error:
+        raise HTTPException(status_code=503, detail="Trusted artifact scanner is not configured.") from error
     scan_job_id = "owner-scan-" + str(uuid.uuid4())
     try:
         execution = await run_in_threadpool(
             scanner.scan, artifact_id=str(artifact_id), scan_job_id=scan_job_id)
     except ScanConflict as error:
         raise HTTPException(status_code=409, detail="Artifact already has an active scan or is no longer scannable.") from error
-    except (InvalidScanAttestation, ArtifactAccessDenied) as error:
+    except (InvalidScanAttestation, ArtifactAccessDenied, SourceArchiveScanError) as error:
         raise HTTPException(status_code=502, detail="Scanner attestation failed; artifact remains unavailable.") from error
     except Exception as error:
         raise HTTPException(status_code=502, detail="Trusted APK scanner failed; artifact remains quarantined.") from error
