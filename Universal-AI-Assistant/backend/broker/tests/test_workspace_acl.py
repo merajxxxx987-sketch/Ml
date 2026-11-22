@@ -58,6 +58,16 @@ class WorkspaceACLTests(unittest.TestCase):
         with self.assertRaises(ACLDenied):
             self.acl.revoke_member(self.owner, "workspace-1", "owner-1")
 
+    def test_admin_cannot_demote_another_admin_through_grant(self):
+        with self.assertRaises(ACLDenied):
+            self.acl.grant_member(self.admin, "workspace-1", "admin-1", "member")
+
+    def test_owner_cannot_demote_owner_through_grant(self):
+        second_owner = principal("second-owner")
+        self.acl.grant_member(self.owner, "workspace-1", "second-owner", "owner")
+        with self.assertRaises(ACLDenied):
+            self.acl.grant_member(self.owner, "workspace-1", "second-owner", "member")
+
     def test_owner_can_revoke_member_and_access_is_immediately_denied(self):
         self.assertTrue(self.acl.revoke_member(self.owner, "workspace-1", "member-1"))
         with self.assertRaises(ACLDenied):
