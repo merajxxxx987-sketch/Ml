@@ -88,8 +88,13 @@ def probe_tools() -> dict:
         version = None
         if location:
             try:
+                # A few CLIs use a subcommand rather than the conventional --version flag.
+                version_args = {
+                    "adb": ["version"],
+                    "gitleaks": ["version"],
+                }.get(tool_id, ["--version"])
                 result = subprocess.run(
-                    [location, "--version"], capture_output=True, text=True,
+                    [location, *version_args], capture_output=True, text=True,
                     timeout=5, check=False, env={"PATH": os.environ.get("PATH", "")}
                 )
                 version = (result.stdout or result.stderr).strip()[:200] or None
