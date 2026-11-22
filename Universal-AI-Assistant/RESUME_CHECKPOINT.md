@@ -156,3 +156,6 @@ The user explicitly asked to continue by preparing the app so its AI can use dev
 - Hardened the client-side tool-request planner against malformed runtime values and unknown approval states; added regression tests. This remains a planning guard, not server authorization.
 - Latest commits for this pass are on the same feature branch. GitHub Actions runs are queued; do not claim the new tests or image builds passed until their runs complete.
 - No gateway, scheduler, scanner adapter, live provider or agent execution, deployment, APK publication or merge to main has been enabled.
+
+- Added same-branch workflow concurrency groups with cancellation of superseded runs to prevent every rapid commit/PR event from accumulating duplicate queued builds.
+- Remaining audit limitation: scanner and decompiler child processes still need production-enforced per-job disk/CPU/RAM and network-egress limits; the current worker is not a complete sandbox. Do not expose it publicly.
