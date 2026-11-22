@@ -1,0 +1,42 @@
+rules:
+  - id: uaa.python.dynamic-eval
+    languages: [python]
+    message: Avoid evaluating dynamically supplied Python expressions.
+    severity: ERROR
+    pattern: eval(...)
+
+  - id: uaa.python.dynamic-exec
+    languages: [python]
+    message: Avoid executing dynamically supplied Python statements.
+    severity: ERROR
+    pattern: exec(...)
+
+  - id: uaa.python.subprocess-shell-true
+    languages: [python]
+    message: Avoid shell=True with subprocess; pass a fixed argument array.
+    severity: ERROR
+    pattern: subprocess.$FUNC(..., shell=True, ...)
+
+  - id: uaa.python.os-system
+    languages: [python]
+    message: Avoid os.system; use a fixed subprocess argument array.
+    severity: WARNING
+    pattern: os.system(...)
+
+  - id: uaa.python.insecure-tls
+    languages: [python]
+    message: TLS certificate verification must not be disabled.
+    severity: ERROR
+    pattern: requests.$METHOD(..., verify=False, ...)
+
+  - id: uaa.javascript.dynamic-eval
+    languages: [javascript, typescript]
+    message: Avoid evaluating dynamically supplied JavaScript.
+    severity: ERROR
+    pattern: eval(...)
+
+  - id: uaa.javascript.child-process-exec
+    languages: [javascript, typescript]
+    message: Avoid shell-based child_process.exec for untrusted input.
+    severity: ERROR
+    pattern: child_process.exec(...)
