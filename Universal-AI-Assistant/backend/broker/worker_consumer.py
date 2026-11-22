@@ -214,6 +214,8 @@ class DurableWorkerConsumer:
                 job_id=lease.job.job_id, worker_id=lease.worker_id, lease_token=lease.lease_token
             )
             input_path = self._stage_approved_apk(lease)
+            if self._job_is_cancelled(lease):
+                return True
             with ThreadPoolExecutor(max_workers=1) as pool:
                 future = pool.submit(
                     self._invoke_worker, lease.job.job_id, lease.job.operation, input_path
@@ -237,8 +239,11 @@ class DurableWorkerConsumer:
                 return True
             status = payload["status"]
             if status == "completed":
-                result = payload.get("result")
-                if not isinstance(result, dict):
+                result = {
+                    key: value for key, value in payload.items()
+                    if key not in {"status", "job_id"}
+                }
+                if not result:
                     result = {"workerStatus": "completed"}
                 self.jobs.complete(
                     job_id=lease.job.job_id, worker_id=lease.worker_id,
