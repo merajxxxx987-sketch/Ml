@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import hmac
+import time
 import json
 import os
 import re
@@ -9,10 +10,12 @@ from typing import Literal
 from urllib.parse import urlparse
 
 import httpx
-from fastapi import Depends, FastAPI, Header, HTTPException
+from fastapi import Depends, FastAPI, Header, HTTPException, Request
 from pydantic import BaseModel, ConfigDict, Field
+from argon2 import PasswordHasher
+from argon2.exceptions import InvalidHashError, VerificationError, VerifyMismatchError
 
-from session_auth import SessionPrincipal, verify_session_token
+from session_auth import SessionPrincipal, issue_owner_session, verify_session_token
 
 PLAYBOOK_FILE = Path(__file__).resolve().parent.parent.parent / "packages" / "agent-core" / "agent-playbooks.json"
 if not PLAYBOOK_FILE.is_file():
@@ -36,6 +39,10 @@ def _provider_allowed(provider: str, model: str) -> bool:
 
 MODEL_PATTERN = re.compile(r"^[A-Za-z0-9._:/-]{1,120}$")
 MAX_RESPONSE_BYTES = 1_000_000
+_UNLOCK_ATTEMPTS: dict[str, list[float]] = {}
+_UNLOCK_WINDOW_SECONDS = 900
+_UNLOCK_MAX_ATTEMPTS = 5
+_PASSWORD_HASHER = PasswordHasher(time_cost=3, memory_cost=65536, parallelism=2)
 
 app = FastAPI(
     title="Universal AI Assistant Agent Gateway",
@@ -60,6 +67,11 @@ class AgentRunRequest(BaseModel):
     temperature: float | None = Field(default=0.4, ge=0, le=2)
 
 
+
+class OwnerUnlockRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    command: str = Field(min_length=1, max_length=256)
+
 def _gateway_token() -> str:
     token = os.getenv("UAA_GATEWAY_TOKEN", "")
     if len(token) < 32:
@@ -80,7 +92,10 @@ def require_gateway_auth(authorization: str | None = Header(default=None)) -> Se
         if len(expected) >= 32 and hmac.compare_digest(supplied, expected):
             return None
 
-    return verify_session_token(supplied)
+    principal = verify_session_token(supplied)
+    if principal.subject != "owner" or principal.workspace_id != "personal" or principal.role != "owner":
+        raise HTTPException(status_code=403, detail="This private assistant accepts only its owner session.")
+    return principal
 
 
 def _provider_config(provider: str) -> dict | None:
@@ -264,6 +279,35 @@ async def _run_agent(agent_id: str, request: AgentRunRequest) -> dict:
     if isinstance(last_error, httpx.HTTPStatusError) and last_error.response.status_code == 429:
         raise HTTPException(status_code=503, detail="Configured AI providers are rate-limited.")
     raise HTTPException(status_code=502, detail="AI provider request failed; check server-side provider configuration and logs.")
+
+
+
+@app.post("/v1/admin/unlock")
+async def unlock_owner(request: Request, payload: OwnerUnlockRequest) -> dict:
+    """Verify the owner command against an Argon2id hash held only in server secrets."""
+    encoded_hash = os.getenv("UAA_ADMIN_UNLOCK_HASH", "")
+    if not encoded_hash.startswith("$argon2id$"):
+        raise HTTPException(status_code=503, detail="Owner unlock is not configured on the private gateway.")
+
+    # Per-process throttle is an additional guard; hosted deployments must also
+    # enforce edge rate limits because multiple workers do not share this memory.
+    host = request.client.host if request.client else "unknown"
+    now = time.monotonic()
+    attempts = [stamp for stamp in _UNLOCK_ATTEMPTS.get(host, []) if now - stamp < _UNLOCK_WINDOW_SECONDS]
+    if len(attempts) >= _UNLOCK_MAX_ATTEMPTS:
+        raise HTTPException(status_code=429, detail="Too many unlock attempts. Try again later.")
+    attempts.append(now)
+    _UNLOCK_ATTEMPTS[host] = attempts
+
+    try:
+        valid = _PASSWORD_HASHER.verify(encoded_hash, payload.command)
+    except (VerifyMismatchError, VerificationError, InvalidHashError):
+        valid = False
+    if not valid:
+        raise HTTPException(status_code=401, detail="Owner unlock command was not accepted.")
+
+    _UNLOCK_ATTEMPTS.pop(host, None)
+    return {"accessToken": issue_owner_session(), "tokenType": "Bearer", "expiresIn": 3600, "role": "owner"}
 
 
 @app.get("/health")
