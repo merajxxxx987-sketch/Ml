@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { ActivityIndicator, SafeAreaView, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from "react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import * as DocumentPicker from "expo-document-picker";
@@ -70,10 +70,13 @@ export default function App() {
   const [teamBusy,setTeamBusy] = useState(false);
   const [teamMessage,setTeamMessage] = useState("A coordinated team has not been run in this session.");
   const [teamReport,setTeamReport] = useState<AgentTeamRunResult|null>(null);
+  const teamAbortRef = useRef<AbortController|null>(null);
   const gatewayBaseUrl = process.env.EXPO_PUBLIC_UAA_GATEWAY_URL ?? "";
 
   useEffect(() => {
     if (!ownerToken) {
+      teamAbortRef.current?.abort();
+      teamAbortRef.current = null;
       setChatMessages([]);
       setChatInput("");
       setChatMessage("Owner session locked. In-memory chat was cleared.");
@@ -306,6 +309,7 @@ export default function App() {
     setTeamReport(null);
     setTeamMessage("Coordinating the specialist agents through the private gateway…");
     const controller = new AbortController();
+    teamAbortRef.current = controller;
     const timeout = setTimeout(() => controller.abort(), 30 * 60 * 1000);
     const tasks = teamMode === "research" ? [
       {id:"research",title:"Research the goal",description:"Research the user's goal. Gather verifiable facts, evidence references and uncertainties.",assignedTo:"scout" as const},
@@ -328,6 +332,7 @@ export default function App() {
         },
         controller.signal
       );
+      if (controller.signal.aborted) return;
       setTeamReport(result);
       const lines = result.executions.map(item =>
         item.agentId.toUpperCase()+" · "+item.taskId+" · "+item.status+
@@ -347,6 +352,7 @@ export default function App() {
       setTeamMessage(error instanceof Error ? error.message : "Coordinated team request failed.");
     } finally {
       clearTimeout(timeout);
+      if (teamAbortRef.current === controller) teamAbortRef.current = null;
       setTeamBusy(false);
     }
   }
