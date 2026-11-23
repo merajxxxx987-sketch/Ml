@@ -105,6 +105,57 @@ export interface GitHubProposalCreate {
   expiresAt: string;
   preview: string;
 }
+export interface AgentProposalRequest {
+  taskId: string;
+  path: string;
+  goal: string;
+  maxOutputTokens?: number;
+}
+export interface AgentProposalResponse {
+  proposal: GitHubProposalCreate;
+  baseSha: string | null;
+  requiresOwnerApproval: true;
+}
+export function createAgentGitHubProposal(
+  session: AgentGatewaySession,
+  agentId: Extract<AgentId, "atlas" | "forge" | "sentinel">,
+  request: AgentProposalRequest,
+  signal?: AbortSignal
+): Promise<AgentProposalResponse> {
+  if (!request || typeof request.taskId !== "string" ||
+      !/^[A-Za-z0-9_.:-]{1,128}$/.test(request.taskId) ||
+      typeof request.path !== "string" ||
+      !request.path.startsWith("Universal-AI-Assistant/") ||
+      request.path.includes("..") || request.path.startsWith("/") ||
+      typeof request.goal !== "string" || !request.goal.trim() || request.goal.length > 3000 ||
+      (request.maxOutputTokens !== undefined &&
+        (!Number.isInteger(request.maxOutputTokens) || request.maxOutputTokens < 256 || request.maxOutputTokens > 8192))) {
+    throw new Error("AI proposal request is invalid.");
+  }
+  return requestJson<AgentProposalResponse>(
+    session,
+    "/v1/agents/" + encodeURIComponent(agentId) + "/propose",
+    {
+      method: "POST",
+      signal,
+      body: JSON.stringify({
+        taskId: request.taskId,
+        path: request.path,
+        goal: request.goal,
+        maxOutputTokens: request.maxOutputTokens ?? 4096
+      })
+    }
+  ).then(result => {
+    if (!result || result.requiresOwnerApproval !== true || !result.proposal ||
+        result.proposal.status !== "pending" ||
+        !/^[0-9a-f]{32}$/.test(result.proposal.proposalId) ||
+        result.proposal.path !== request.path) {
+      throw new Error("Gateway returned an invalid owner-review proposal.");
+    }
+    return result;
+  });
+}
+
 export function createGitHubChangeProposal(
   session: AgentGatewaySession, path: string, content: string, message: string
 ): Promise<GitHubProposalCreate> {
