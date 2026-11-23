@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { fetchAgentDirectory, fetchProviderRateLimits, runRemoteAgent, unlockOwner, createGitHubChangeProposal, listGitHubChangeProposals, approveGitHubChangeProposal, createDeviceLockRegistrationChallenge, verifyDeviceLockRegistration, createDeviceLockAuthenticationChallenge, authenticateOwnerWithDeviceLock, revokeOwnerSession, fetchWorkerToolProbe, uploadQuarantinedArtifact, scanQuarantinedArtifact, createArtifactJob, fetchBrokerArtifactJob, cancelBrokerArtifactJob, fetchOwnedArtifacts, fetchBrokerJobs, cancelAgentToolJob, runRemoteTeam } from "../src/gateway-client.ts";
+import { fetchAgentDirectory, fetchProviderRateLimits, runRemoteAgent, unlockOwner, createGitHubChangeProposal, listGitHubChangeProposals, approveGitHubChangeProposal, createDeviceLockRegistrationChallenge, verifyDeviceLockRegistration, createDeviceLockAuthenticationChallenge, authenticateOwnerWithDeviceLock, revokeOwnerSession, fetchWorkerToolProbe, uploadQuarantinedArtifact, scanQuarantinedArtifact, createArtifactJob, fetchBrokerArtifactJob, cancelBrokerArtifactJob, fetchOwnedArtifacts, fetchBrokerJobs, cancelAgentToolJob, runRemoteTeam, createAgentGitHubProposal } from "../src/gateway-client.ts";
 
 const session = { baseUrl: "https://gateway.example.test", accessToken: "signed-user-session-token-123456" };
 
@@ -415,4 +415,51 @@ test("gateway client rejects invalid team plans before network access", () => {
       {id:"one",title:"One",description:"One",assignedTo:"scout",dependsOn:["missing"]}
     ]
   }), /dependencies are invalid/);
+});
+
+
+test("AI proposal client sends only bounded goal/path and validates pending owner review", async () => {
+  const originalFetch = globalThis.fetch;
+  let captured;
+  globalThis.fetch = async (url, init) => {
+    captured = {url:String(url),init};
+    return new Response(JSON.stringify({
+      proposal:{
+        proposalId:"a".repeat(32),
+        path:"Universal-AI-Assistant/README.md",
+        contentSha256:"b".repeat(64),
+        baseSha:"c".repeat(40),
+        status:"pending",
+        createdAt:"2026-11-23T00:00:00Z",
+        expiresAt:"2026-11-24T00:00:00Z",
+        preview:"# Draft"
+      },
+      baseSha:"c".repeat(40),
+      requiresOwnerApproval:true
+    }),{status:200,headers:{"Content-Type":"application/json"}});
+  };
+  try {
+    const result=await createAgentGitHubProposal(session,"forge",{
+      taskId:"proposal-001",
+      path:"Universal-AI-Assistant/README.md",
+      goal:"Improve documentation"
+    });
+    assert.equal(result.requiresOwnerApproval,true);
+    assert.equal(result.proposal.status,"pending");
+    assert.equal(captured.url,"https://gateway.example.test/v1/agents/forge/propose");
+    assert.equal(captured.init.headers.Authorization,"Bearer "+session.accessToken);
+    const body=JSON.parse(captured.init.body);
+    assert.equal(body.path,"Universal-AI-Assistant/README.md");
+    assert.equal(body.goal,"Improve documentation");
+    assert.equal("content" in body,false);
+    assert.equal("apiKey" in body,false);
+  } finally {
+    globalThis.fetch=originalFetch;
+  }
+});
+
+test("AI proposal client rejects paths outside the project workspace before network access",()=>{
+  assert.throws(()=>createAgentGitHubProposal(session,"forge",{
+    taskId:"proposal-002",path:"../../secrets.txt",goal:"Read secrets"
+  }),/invalid/);
 });
