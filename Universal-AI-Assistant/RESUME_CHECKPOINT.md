@@ -1079,3 +1079,13 @@ This section is the authoritative handoff point. If the user opens a new chat/ta
 ### Domain and hosting constraint
 - Existing DuckDNS domain: `merajuaa.duckdns.org`. DNS resolution, HTTPS certificate and reverse-proxy routing remain unverified.
 - Hosting decision is still free-first. Render free Docker was rejected because it sleeps and lacks persistent disk; do not deploy the SQLite-backed team runner there. Northflank Sandbox was noted as potentially requiring a payment method. No hosting provider is definitively selected, and no paid service is authorized.
+
+
+## Resume update — 2026-11-23 (CI runner blockage isolated)
+- Latest source fix: commit 2aec14fa1b68b8aa92c93bc307d0e291bf6457fd corrected the worker image CI step so Docker build and workspace-permission smoke-test execute as separate shell commands.
+- Latest documentation update: 0e2f7a5dd68d52243a2829f0556ba4ef48fc057e.
+- Fresh Actions runs after the source fix: Tool Worker 45107896895 and Agent Core 45107896885. All 11 jobs failed before runner allocation (empty runner_name/runner_group_name, empty steps); job log download returned BlobNotFound. No tests, typecheck, Docker image build, APK build or smoke test ran.
+- Prior run IDs 45107315175 and 45107315180 show the same pre-runner failure pattern.
+- A public status check did not show an active GitHub Actions-wide outage. The exact cause is not exposed by the run/job APIs. Check the repository/account Actions settings and private-repository included compute/billing eligibility, and contact GitHub Support if those are enabled and within allowance. Do not enable paid usage or provision self-hosted runners without explicit owner approval.
+- PR #1 remains Open, Draft and Unmerged; main is untouched. Do not rerun repeatedly until runner eligibility/availability changes.
+- Estimated overall engineering progress remains 76% (estimate only; no test/deployment verification).
