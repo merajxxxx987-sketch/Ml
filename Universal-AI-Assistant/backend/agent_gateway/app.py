@@ -44,6 +44,7 @@ from source_archive_scanner import (
 )
 from scanner_adapter import ArtifactScannerAdapter
 from agent_tool_loop import run_tool_loop
+from agent_team import execute_team, TeamPlanError
 
 PLAYBOOK_FILE = Path(__file__).resolve().parent.parent.parent / "packages" / "agent-core" / "agent-playbooks.json"
 if not PLAYBOOK_FILE.is_file():
@@ -99,6 +100,24 @@ class AgentRunRequest(BaseModel):
     max_output_tokens: int = Field(default=1024, alias="maxOutputTokens", ge=64, le=8192)
     temperature: float | None = Field(default=0.4, ge=0, le=2)
 
+
+
+class AgentTeamTaskRequest(BaseModel):
+    model_config = ConfigDict(populate_by_name=True, extra="forbid")
+    task_id: str = Field(alias="id", min_length=1, max_length=128, pattern=r"^[A-Za-z0-9_.:-]{1,128}$")
+    title: str = Field(min_length=1, max_length=200)
+    description: str = Field(min_length=1, max_length=4000)
+    assigned_to: Literal["mira", "scout", "echo", "verity", "atlas", "pixel", "forge", "sentinel", "skeptic"] = Field(alias="assignedTo")
+    depends_on: list[str] = Field(default_factory=list, alias="dependsOn", max_length=8)
+
+
+class AgentTeamRunRequest(BaseModel):
+    model_config = ConfigDict(populate_by_name=True, extra="forbid")
+    goal: str = Field(min_length=1, max_length=2000)
+    tasks: list[AgentTeamTaskRequest] = Field(min_length=1, max_length=8)
+    require_independent_review: bool = Field(default=True, alias="requireIndependentReview")
+    artifact_id: str | None = Field(default=None, alias="artifactId", min_length=36, max_length=36, pattern=r"^[0-9a-fA-F-]{36}$")
+    max_output_tokens: int = Field(default=1024, alias="maxOutputTokens", ge=64, le=8192)
 
 
 class ArtifactJobRequest(BaseModel):
@@ -1151,3 +1170,60 @@ async def run_agent(
     if len(request.messages) > 40 or sum(len(message.content) for message in request.messages) > 60000:
         raise HTTPException(status_code=413, detail="Conversation input exceeds the configured limit.")
     return await _run_agent(agent_id, request, principal)
+
+
+@app.post("/v1/teams/run", dependencies=[Depends(require_owner_session)])
+async def run_agent_team(
+    payload: AgentTeamRunRequest,
+    principal: SessionPrincipal = Depends(require_owner_session),
+) -> dict:
+    """Run a bounded dependency-aware agent team and require a separate Skeptic review."""
+    tasks = [
+        {
+            "id": item.task_id,
+            "title": item.title,
+            "description": item.description,
+            "assignedTo": item.assigned_to,
+            "dependsOn": item.depends_on,
+        }
+        for item in payload.tasks
+    ]
+    team_id = uuid.uuid4().hex[:12]
+
+    async def run_member(agent_id: str, task_id: str, prompt: str) -> dict:
+        request = AgentRunRequest(
+            taskId=f"team-{team_id}-{task_id}"[:128],
+            messages=[ChatMessage(role="user", content=prompt[:12000])],
+            artifactId=payload.artifact_id,
+            maxOutputTokens=payload.max_output_tokens,
+        )
+        result = await _run_agent(agent_id, request, principal)
+        return {
+            "agentId": agent_id,
+            "taskId": task_id,
+            "text": result.get("text", ""),
+            "provider": result.get("provider"),
+            "finishReason": result.get("finishReason"),
+            "toolCalls": result.get("toolCalls", []),
+        }
+
+    async def run_reviewer(agent_id: str, prompt: str) -> dict:
+        request = AgentRunRequest(
+            taskId=f"team-{team_id}-independent-review",
+            messages=[ChatMessage(role="user", content=prompt[:12000])],
+            maxOutputTokens=payload.max_output_tokens,
+        )
+        result = await _run_agent(agent_id, request, principal)
+        return {"text": result.get("text", "")}
+
+    try:
+        report = await execute_team(
+            payload.goal,
+            tasks,
+            run_member,
+            run_reviewer if payload.require_independent_review else None,
+            require_review=payload.require_independent_review,
+        )
+    except TeamPlanError as error:
+        raise HTTPException(status_code=422, detail=str(error)) from error
+    return {"teamId": team_id, **report}
