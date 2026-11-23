@@ -1415,12 +1415,15 @@ async def run_agent_team(
     errors = validate_team_plan(payload.goal, tasks, payload.require_independent_review)
     if errors:
         raise HTTPException(status_code=422, detail=" ".join(errors))
-    record = await asyncio.to_thread(
-        team_run_store.create_run,
-        actor_id=principal.subject,
-        workspace_id=principal.workspace_id,
-        goal=payload.goal,
-    )
+    try:
+        record = await asyncio.to_thread(
+            team_run_store.create_run,
+            actor_id=principal.subject,
+            workspace_id=principal.workspace_id,
+            goal=payload.goal,
+        )
+    except RuntimeError as error:
+        raise HTTPException(status_code=429, detail="At most two team runs may be active at once.") from error
     run_id = record["runId"]
     task = asyncio.create_task(_execute_persisted_team_run(run_id, principal, payload))
     _TEAM_TASKS[run_id] = task
