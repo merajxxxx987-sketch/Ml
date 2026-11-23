@@ -10,7 +10,7 @@ import json
 import os
 import sqlite3
 import uuid
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
@@ -82,6 +82,17 @@ def create_run(*, actor_id: str, workspace_id: str, goal: str) -> dict:
     db = _connect()
     try:
         db.execute("BEGIN IMMEDIATE")
+        active = db.execute(
+            "SELECT COUNT(*) FROM team_runs WHERE actor_id=? AND workspace_id=? AND status IN ('queued','running','cancel_requested')",
+            (actor_id, workspace_id),
+        ).fetchone()[0]
+        if active >= 2:
+            raise RuntimeError("team_run_capacity_reached")
+        cutoff = (datetime.now(timezone.utc) - timedelta(days=30)).isoformat()
+        db.execute(
+            "DELETE FROM team_runs WHERE actor_id=? AND workspace_id=? AND status IN ('completed','failed','cancelled','interrupted') AND updated_at<?",
+            (actor_id, workspace_id, cutoff),
+        )
         db.execute("""
             INSERT INTO team_runs(run_id,actor_id,workspace_id,goal,status,created_at,updated_at)
             VALUES(?,?,?,?,'queued',?,?)
