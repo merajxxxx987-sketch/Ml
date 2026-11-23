@@ -9,7 +9,7 @@ import { ADMIN_COMMANDS, parseAdminCommand } from "@uaa/agent-core/commands";
 import type { TaskStatus } from "@uaa/agent-core/orchestrator";
 import { TOOL_CATALOG, TOOL_CATEGORIES } from "@uaa/agent-core/toolkit";
 import { TOOL_CAPABILITIES } from "@uaa/agent-core/tool-execution";
-import { unlockOwner, fetchGitHubBridgeStatus, dispatchGitHubBuild, fetchLatestGitHubBuild, fetchProviderRateLimits, fetchWorkerToolProbe, fetchToolAudit, cancelAgentToolJob, revokeOwnerSession, createDeviceLockRegistrationChallenge, verifyDeviceLockRegistration, createDeviceLockAuthenticationChallenge, authenticateOwnerWithDeviceLock, listGitHubChangeProposals, getGitHubChangeProposal, approveGitHubChangeProposal, rejectGitHubChangeProposal, type GitHubChangeProposal, type GitHubChangeProposalDetail, type ProviderRateLimit, type WorkerToolAvailability, type ToolAuditEvent, uploadQuarantinedArtifact, scanQuarantinedArtifact, createArtifactJob, fetchBrokerArtifactJob, cancelBrokerArtifactJob, fetchOwnedArtifacts, fetchBrokerJobs, runRemoteAgent, type ArtifactKind, type OwnedArtifact, type BrokerArtifactJob, type ArtifactJobOperation } from "@uaa/agent-core/gateway-client";
+import { unlockOwner, fetchGitHubBridgeStatus, dispatchGitHubBuild, fetchLatestGitHubBuild, fetchProviderRateLimits, fetchWorkerToolProbe, fetchToolAudit, cancelAgentToolJob, revokeOwnerSession, createDeviceLockRegistrationChallenge, verifyDeviceLockRegistration, createDeviceLockAuthenticationChallenge, authenticateOwnerWithDeviceLock, listGitHubChangeProposals, getGitHubChangeProposal, approveGitHubChangeProposal, rejectGitHubChangeProposal, type GitHubChangeProposal, type GitHubChangeProposalDetail, type ProviderRateLimit, type WorkerToolAvailability, type ToolAuditEvent, uploadQuarantinedArtifact, scanQuarantinedArtifact, createArtifactJob, fetchBrokerArtifactJob, cancelBrokerArtifactJob, fetchOwnedArtifacts, fetchBrokerJobs, runRemoteAgent, runRemoteTeam, type AgentTeamRunResult, type ArtifactKind, type OwnedArtifact, type BrokerArtifactJob, type ArtifactJobOperation } from "@uaa/agent-core/gateway-client";
 import { getDeviceId, createDevicePublicKey, signWithDeviceLock, isDeviceKeyAvailable } from "uaa-device-lock";
 
 type Tab = "home" | "team" | "tasks" | "admin" | "tools";
@@ -65,6 +65,11 @@ export default function App() {
   const [chatMessages,setChatMessages] = useState<{role:"user"|"assistant";content:string}[]>([]);
   const [chatBusy,setChatBusy] = useState(false);
   const [chatMessage,setChatMessage] = useState("Unlock the owner session and configure the private gateway to chat with an agent.");
+  const [teamGoalInput,setTeamGoalInput] = useState("");
+  const [teamMode,setTeamMode] = useState<"research"|"engineering">("research");
+  const [teamBusy,setTeamBusy] = useState(false);
+  const [teamMessage,setTeamMessage] = useState("A coordinated team has not been run in this session.");
+  const [teamReport,setTeamReport] = useState<AgentTeamRunResult|null>(null);
   const gatewayBaseUrl = process.env.EXPO_PUBLIC_UAA_GATEWAY_URL ?? "";
 
   useEffect(() => {
@@ -284,6 +289,62 @@ export default function App() {
     } finally {
       clearTimeout(timeout);
       setChatBusy(false);
+    }
+  }
+
+  async function runCoordinatedTeam() {
+    const goal = teamGoalInput.trim();
+    if (!goal || teamBusy) return;
+    if (!ownerToken || !gatewayBaseUrl) {
+      setTeamMessage("Unlock the owner session and configure the private HTTPS gateway first.");
+      return;
+    }
+    setTeamBusy(true);
+    setTeamReport(null);
+    setTeamMessage("Coordinating the specialist agents through the private gateway…");
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 30 * 60 * 1000);
+    const tasks = teamMode === "research" ? [
+      {id:"research",title:"Research the goal",description:"Research the user's goal. Gather verifiable facts, evidence references and uncertainties.",assignedTo:"scout" as const},
+      {id:"verify",title:"Verify the findings",description:"Independently check the research, identify conflicts, unsupported claims and evidence gaps.",assignedTo:"verity" as const,dependsOn:["research"]},
+      {id:"synthesize",title:"Prepare the answer",description:"Synthesize the verified findings into a clear, concise response. State uncertainty and cite only evidence actually supplied.",assignedTo:"echo" as const,dependsOn:["verify"]}
+    ] : [
+      {id:"architecture",title:"Plan the engineering work",description:"Break down the requested engineering goal into a safe architecture and implementation plan. Do not claim repository changes.",assignedTo:"atlas" as const},
+      {id:"ui-review",title:"Review interface implications",description:"Review usability, accessibility and mobile UI implications of the proposed plan.",assignedTo:"pixel" as const,dependsOn:["architecture"]},
+      {id:"implementation-plan",title:"Prepare implementation steps",description:"Turn the architecture and UI review into ordered, testable implementation steps. Do not claim code was changed or tests ran.",assignedTo:"forge" as const,dependsOn:["architecture","ui-review"]},
+      {id:"quality-review",title:"Review risks and tests",description:"Review the proposed implementation for security, privacy, reliability, missing edge cases and required tests.",assignedTo:"sentinel" as const,dependsOn:["implementation-plan"]}
+    ];
+    try {
+      const result = await runRemoteTeam(
+        {baseUrl:gatewayBaseUrl,accessToken:ownerToken},
+        {
+          goal,
+          tasks,
+          requireIndependentReview:true,
+          ...(ownedArtifact?.status==="approved" ? {artifactId:ownedArtifact.artifactId} : {})
+        },
+        controller.signal
+      );
+      setTeamReport(result);
+      const lines = result.executions.map(item =>
+        item.agentId.toUpperCase()+" · "+item.taskId+" · "+item.status+
+        (item.summary?"\n"+item.summary:"")+(item.error?"\n"+item.error:"")
+      );
+      if (result.review) lines.push(
+        "SKEPTIC REVIEW · "+result.reviewStatus+
+        (result.review.summary?"\n"+result.review.summary:"")+
+        (result.review.findings?.length?"\n"+result.review.findings.join("\n"):"")
+      );
+      setTeamMessage(result.completed+"/"+result.total+" agent tasks completed · independent review: "+result.reviewStatus);
+      setChatMessages(current=>[...current,
+        {role:"user",content:"TEAM REQUEST: "+goal},
+        {role:"assistant",content:lines.join("\n\n")}
+      ].slice(-24));
+    } catch (error) {
+      setTeamMessage(error instanceof Error ? error.message : "Coordinated team request failed.");
+    } finally {
+      clearTimeout(timeout);
+      setTeamBusy(false);
     }
   }
 
@@ -599,6 +660,24 @@ export default function App() {
         <Text style={s.small}>Tasks are saved locally as queued. This does not mean an AI has started work.</Text>
       </> : null}
       {tab==="team" ? <>
+        <Text style={s.section}>Run a coordinated AI team</Text>
+        <View style={s.card}>
+          <Text style={s.copy}>One request can pass through multiple specialist agents. Dependent agents receive earlier findings, and Skeptic independently reviews the final result. This does not yet edit GitHub files or execute code changes.</Text>
+          <View style={{flexDirection:"row",gap:8,marginTop:12}}>
+            <TouchableOpacity onPress={()=>setTeamMode("research")} style={{flex:1,backgroundColor:teamMode==="research"?"#8ba6ed":"#202e49",padding:10,borderRadius:10,alignItems:"center"}}>
+              <Text style={{color:teamMode==="research"?"#10182b":"#dce5fa",fontSize:10,fontWeight:"800"}}>RESEARCH TEAM</Text>
+            </TouchableOpacity>
+            <TouchableOpacity onPress={()=>setTeamMode("engineering")} style={{flex:1,backgroundColor:teamMode==="engineering"?"#8ba6ed":"#202e49",padding:10,borderRadius:10,alignItems:"center"}}>
+              <Text style={{color:teamMode==="engineering"?"#10182b":"#dce5fa",fontSize:10,fontWeight:"800"}}>ENGINEERING TEAM</Text>
+            </TouchableOpacity>
+          </View>
+          <TextInput value={teamGoalInput} onChangeText={setTeamGoalInput} multiline placeholder="Describe the goal for the AI team…" placeholderTextColor="#71809d" style={s.input}/>
+          <TouchableOpacity disabled={teamBusy||!teamGoalInput.trim()} onPress={runCoordinatedTeam} style={[s.button,(teamBusy||!teamGoalInput.trim())&&s.disabled]}>
+            <Text style={s.buttonText}>{teamBusy?"TEAM IS WORKING…":"START COORDINATED TEAM →"}</Text>
+          </TouchableOpacity>
+          <Text style={s.small}>{teamMessage}</Text>
+          {teamReport ? <Text selectable style={s.copy}>Review: {teamReport.reviewStatus} · Completed: {teamReport.completed}/{teamReport.total}</Text> : null}
+        </View>
         <Text style={s.section}>Talk to a specialist agent</Text>
         <View style={s.card}>
           <Text style={s.copy}>Requests go through your private gateway. Tool calls are bound to the currently selected scanner-approved artifact; the model cannot choose file paths or shell commands. Chat stays in memory and clears when you lock the owner session.</Text>
