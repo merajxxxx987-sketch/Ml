@@ -1198,6 +1198,8 @@ async def run_agent_team(
             maxOutputTokens=payload.max_output_tokens,
         )
         result = await _run_agent(agent_id, request, principal)
+        if result.get("finishReason") != "stop":
+            raise RuntimeError("Agent did not return a completed final response.")
         return {
             "agentId": agent_id,
             "taskId": task_id,
@@ -1214,6 +1216,8 @@ async def run_agent_team(
             maxOutputTokens=payload.max_output_tokens,
         )
         result = await _run_agent(agent_id, request, principal)
+        if result.get("finishReason") != "stop":
+            raise RuntimeError("Independent reviewer did not return a completed final response.")
         return {"text": result.get("text", "")}
 
     try:
