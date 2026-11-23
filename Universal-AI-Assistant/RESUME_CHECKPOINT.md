@@ -999,3 +999,12 @@ This section is the authoritative handoff point. If the user opens a new chat/ta
 - Added typed `runRemoteTeam()` to `packages/agent-core/src/gateway-client.ts`; it validates task count, IDs, agent assignments, dependency references, artifact ID, output token bounds and the independent-review rule before sending an authenticated request to `POST /v1/teams/run`.
 - Added gateway-client tests for signed-session transmission, dependency handoff payload, and rejection of malformed plans before network access.
 - This is a client API only; the mobile UI has not yet been connected to the team-run flow. No live provider call or runtime test is claimed.
+
+
+### Follow-up — Team tab workflow integration
+- Connected the mobile Team tab to `runRemoteTeam()` with two bounded plans: Research (Scout → Verity → Echo) and Engineering (Atlas → Pixel → Forge → Sentinel), each requiring independent Skeptic review.
+- The UI reports per-agent status and review outcome in the chat history. It explicitly says that this workflow does not yet modify GitHub files or execute code changes.
+- Added an owner-lock abort controller for team requests and clears team goals/results when the session locks. No team report is persisted to disk.
+- Updated the Home status copy and gateway README to reflect the new source-code capability without claiming live provider execution.
+- CI and mobile TypeScript/Android build remain unverified; no live provider key, worker deployment or device test is configured.
+- Approximate overall UAA engineering progress: **69%**.
