@@ -599,6 +599,104 @@ export interface AgentGatewayResult {
   usage?: { inputTokens?: number; outputTokens?: number };
 }
 
+export interface AgentTeamTaskInput {
+  id: string;
+  title: string;
+  description: string;
+  assignedTo: AgentId;
+  dependsOn?: readonly string[];
+}
+export interface AgentTeamRunRequest {
+  goal: string;
+  tasks: readonly AgentTeamTaskInput[];
+  requireIndependentReview?: boolean;
+  artifactId?: string;
+  maxOutputTokens?: number;
+}
+export interface AgentTeamExecution {
+  taskId: string;
+  agentId: AgentId;
+  status: "completed" | "failed" | "blocked";
+  summary?: string;
+  error?: string;
+}
+export interface AgentTeamRunResult {
+  teamId: string;
+  accepted: boolean;
+  goal: string;
+  executions: AgentTeamExecution[];
+  reviewStatus: "not-required" | "pending" | "passed" | "changes-requested" | "failed";
+  review: {agentId: "skeptic"; approved?: boolean; summary?: string; findings?: string[]; error?: string} | null;
+  completed: number;
+  total: number;
+}
+
+const TEAM_AGENT_IDS: readonly AgentId[] = [
+  "mira", "scout", "echo", "verity", "atlas", "pixel", "forge", "sentinel", "skeptic"
+];
+
+export function runRemoteTeam(
+  session: AgentGatewaySession,
+  request: AgentTeamRunRequest,
+  signal?: AbortSignal
+): Promise<AgentTeamRunResult> {
+  if (!request || typeof request.goal !== "string" || !request.goal.trim() ||
+      request.goal.length > 2000 || !Array.isArray(request.tasks) ||
+      request.tasks.length < 1 || request.tasks.length > 8) {
+    throw new Error("Agent team request is invalid or outside the allowed limits.");
+  }
+  const ids = new Set<string>();
+  for (const task of request.tasks) {
+    if (!task || typeof task.id !== "string" || !/^[A-Za-z0-9_.:-]{1,128}$/.test(task.id) ||
+        ids.has(task.id) || typeof task.title !== "string" || !task.title.trim() ||
+        task.title.length > 200 || typeof task.description !== "string" ||
+        !task.description.trim() || task.description.length > 4000 ||
+        !TEAM_AGENT_IDS.includes(task.assignedTo) ||
+        (task.dependsOn !== undefined && (!Array.isArray(task.dependsOn) ||
+          task.dependsOn.length > 8 || task.dependsOn.some(dep => typeof dep !== "string") ||
+          new Set(task.dependsOn).size !== task.dependsOn.length))) {
+      throw new Error("An agent team task is invalid.");
+    }
+    ids.add(task.id);
+  }
+  for (const task of request.tasks) {
+    if ((task.dependsOn ?? []).some(dep => !ids.has(dep) || dep === task.id)) {
+      throw new Error("Agent team dependencies are invalid.");
+    }
+  }
+  const requireReview = request.requireIndependentReview ?? true;
+  if (typeof requireReview !== "boolean" ||
+      (requireReview && request.tasks.some(task => task.assignedTo === "skeptic"))) {
+    throw new Error("Independent review must use a separate Skeptic agent.");
+  }
+  if (request.artifactId !== undefined && !/^[0-9a-f-]{36}$/i.test(request.artifactId)) {
+    throw new Error("Attached artifact identifier is invalid.");
+  }
+  if (request.maxOutputTokens !== undefined &&
+      (!Number.isInteger(request.maxOutputTokens) || request.maxOutputTokens < 64 || request.maxOutputTokens > 8192)) {
+    throw new Error("Agent team output-token limit is invalid.");
+  }
+  return requestJson<AgentTeamRunResult>(session, "/v1/teams/run", {
+    method: "POST",
+    signal,
+    body: JSON.stringify({
+      goal: request.goal,
+      tasks: request.tasks,
+      requireIndependentReview: requireReview,
+      ...(request.artifactId ? {artifactId: request.artifactId} : {}),
+      maxOutputTokens: request.maxOutputTokens ?? 1024
+    })
+  }).then(result => {
+    if (!result || typeof result.teamId !== "string" || result.accepted !== true ||
+        !Array.isArray(result.executions) || result.executions.length !== request.tasks.length ||
+        typeof result.completed !== "number" || result.total !== request.tasks.length ||
+        !["not-required", "pending", "passed", "changes-requested", "failed"].includes(result.reviewStatus)) {
+      throw new Error("Gateway returned an invalid agent team report.");
+    }
+    return result;
+  });
+}
+
 function endpoint(session: AgentGatewaySession, path: string): string {
   if (!session || typeof session.baseUrl !== "string" || session.baseUrl.length > 500 ||
       typeof session.accessToken !== "string" || session.accessToken.length < 16) {
