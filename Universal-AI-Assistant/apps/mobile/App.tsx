@@ -9,7 +9,7 @@ import { ADMIN_COMMANDS, parseAdminCommand } from "@uaa/agent-core/commands";
 import type { TaskStatus } from "@uaa/agent-core/orchestrator";
 import { TOOL_CATALOG, TOOL_CATEGORIES } from "@uaa/agent-core/toolkit";
 import { TOOL_CAPABILITIES } from "@uaa/agent-core/tool-execution";
-import { unlockOwner, fetchGitHubBridgeStatus, dispatchGitHubBuild, fetchLatestGitHubBuild, fetchProviderRateLimits, fetchWorkerToolProbe, fetchToolAudit, cancelAgentToolJob, revokeOwnerSession, createDeviceLockRegistrationChallenge, verifyDeviceLockRegistration, createDeviceLockAuthenticationChallenge, authenticateOwnerWithDeviceLock, listGitHubChangeProposals, getGitHubChangeProposal, createAgentGitHubProposal, approveGitHubChangeProposal, rejectGitHubChangeProposal, type GitHubChangeProposal, type GitHubChangeProposalDetail, type ProviderRateLimit, type WorkerToolAvailability, type ToolAuditEvent, uploadQuarantinedArtifact, scanQuarantinedArtifact, createArtifactJob, fetchBrokerArtifactJob, cancelBrokerArtifactJob, fetchOwnedArtifacts, fetchBrokerJobs, runRemoteAgent, runRemoteTeam, type AgentTeamRunResult, type ArtifactKind, type OwnedArtifact, type BrokerArtifactJob, type ArtifactJobOperation } from "@uaa/agent-core/gateway-client";
+import { unlockOwner, fetchGitHubBridgeStatus, dispatchGitHubBuild, fetchLatestGitHubBuild, fetchProviderRateLimits, fetchWorkerToolProbe, fetchToolAudit, cancelAgentToolJob, revokeOwnerSession, createDeviceLockRegistrationChallenge, verifyDeviceLockRegistration, createDeviceLockAuthenticationChallenge, authenticateOwnerWithDeviceLock, listGitHubChangeProposals, getGitHubChangeProposal, createAgentGitHubProposal, approveGitHubChangeProposal, rejectGitHubChangeProposal, type GitHubChangeProposal, type GitHubChangeProposalDetail, type ProviderRateLimit, type WorkerToolAvailability, type ToolAuditEvent, uploadQuarantinedArtifact, scanQuarantinedArtifact, createArtifactJob, fetchBrokerArtifactJob, cancelBrokerArtifactJob, fetchOwnedArtifacts, fetchBrokerJobs, runRemoteAgent, runRemoteTeam, cancelRemoteTeamRun, type AgentTeamRunResult, type ArtifactKind, type OwnedArtifact, type BrokerArtifactJob, type ArtifactJobOperation } from "@uaa/agent-core/gateway-client";
 import { getDeviceId, createDevicePublicKey, signWithDeviceLock, isDeviceKeyAvailable } from "uaa-device-lock";
 
 type Tab = "home" | "team" | "tasks" | "admin" | "tools";
@@ -75,12 +75,14 @@ export default function App() {
   const [teamMessage,setTeamMessage] = useState("A coordinated team has not been run in this session.");
   const [teamReport,setTeamReport] = useState<AgentTeamRunResult|null>(null);
   const teamAbortRef = useRef<AbortController|null>(null);
+  const teamRunIdRef = useRef<string|null>(null);
   const gatewayBaseUrl = process.env.EXPO_PUBLIC_UAA_GATEWAY_URL ?? "";
 
   useEffect(() => {
     if (!ownerToken) {
       teamAbortRef.current?.abort();
       teamAbortRef.current = null;
+      teamRunIdRef.current = null;
       setChatMessages([]);
       setChatInput("");
       setChatMessage("Owner session locked. In-memory chat was cleared.");
@@ -196,6 +198,16 @@ export default function App() {
 
   async function handleOwnerLock() {
     const token = ownerToken;
+    const activeTeamRunId = teamRunIdRef.current;
+    if (token && gatewayBaseUrl && activeTeamRunId) {
+      try {
+        await cancelRemoteTeamRun({baseUrl:gatewayBaseUrl,accessToken:token}, activeTeamRunId);
+      } catch {
+        // The local abort below still stops waiting; the server status remains visible for later review.
+      }
+    }
+    teamAbortRef.current?.abort();
+    teamRunIdRef.current = null;
     if (token && gatewayBaseUrl) {
       try {
         const result = await revokeOwnerSession({baseUrl:gatewayBaseUrl,accessToken:token});
@@ -310,6 +322,7 @@ export default function App() {
       return;
     }
     setTeamBusy(true);
+    teamRunIdRef.current = null;
     setTeamReport(null);
     setTeamMessage("Coordinating the specialist agents through the private gateway…");
     const controller = new AbortController();
@@ -335,11 +348,15 @@ export default function App() {
           ...(ownedArtifact?.status==="approved" ? {artifactId:ownedArtifact.artifactId} : {})
         },
         controller.signal,
-        status => setTeamMessage(
-          "Team " + status.status +
-          (status.currentTaskId ? " · working on " + status.currentTaskId : "") +
-          (status.report ? " · " + status.report.completed + "/" + status.report.total + " tasks complete" : "")
-        )
+        status => {
+          teamRunIdRef.current = status.runId;
+          setTeamMessage(
+            "Team " + status.status +
+            (status.currentTaskId ? " · working on " + status.currentTaskId : "") +
+            (status.report ? " · " + status.report.completed + "/" + status.report.total + " tasks complete" : "")
+          );
+        },
+        runId => { teamRunIdRef.current = runId; }
       );
       if (controller.signal.aborted) return;
       setTeamReport(result);
@@ -364,6 +381,7 @@ export default function App() {
     } finally {
       clearTimeout(timeout);
       if (teamAbortRef.current === controller) teamAbortRef.current = null;
+      teamRunIdRef.current = null;
       setTeamBusy(false);
     }
   }
