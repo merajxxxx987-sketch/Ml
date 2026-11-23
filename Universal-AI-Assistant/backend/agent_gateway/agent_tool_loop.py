@@ -5,6 +5,8 @@ import re
 from typing import Awaitable, Callable
 
 MAX_TOOL_CALLS = 3
+MAX_AGENT_ENVELOPE_CHARS = 128_000
+MAX_AGENT_FINAL_CHARS = 100_000
 MAX_TOOL_RESULT_CHARS = 4000
 _OPERATION = re.compile(r"^[a-z][a-z0-9_.-]{1,39}$")
 
@@ -14,7 +16,7 @@ class ToolLoopProtocolError(ValueError):
 
 
 def parse_agent_envelope(raw: str) -> dict:
-    if not isinstance(raw, str) or len(raw) > 12000:
+    if not isinstance(raw, str) or len(raw) > MAX_AGENT_ENVELOPE_CHARS:
         raise ToolLoopProtocolError("Agent response is outside the protocol size limit.")
     try:
         value = json.loads(raw)
@@ -23,7 +25,7 @@ def parse_agent_envelope(raw: str) -> dict:
     if not isinstance(value, dict) or value.get("type") not in ("final", "tool_call"):
         raise ToolLoopProtocolError("Agent response has an unsupported envelope.")
     if value["type"] == "final":
-        if set(value) != {"type", "text"} or not isinstance(value["text"], str) or not value["text"].strip() or len(value["text"]) > 10000:
+        if set(value) != {"type", "text"} or not isinstance(value["text"], str) or not value["text"].strip() or len(value["text"]) > MAX_AGENT_FINAL_CHARS:
             raise ToolLoopProtocolError("Invalid final response envelope.")
         return {"type": "final", "text": value["text"]}
     if set(value) != {"type", "operation"}:
