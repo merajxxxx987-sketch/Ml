@@ -301,3 +301,12 @@
 - Team UI aborts pending requests and clears in-memory goals/results on owner lock; abort errors no longer overwrite the lock status.
 - Reviewed durable worker consumer lifecycle. No live worker/database environment is available for integration verification.
 - Latest branch commit has no GitHub Actions workflow run/status result; CI, typecheck, Docker build and APK build remain unverified.
+
+
+## 2026-11-23 — AI-generated GitHub proposals and team review hardening
+- Added restricted engineering-agent proposal endpoint, strict file-path/content validation, pending-only proposal creation and separate owner approval.
+- Connected the mobile Tools tab to proposal generation and full preview; no automatic commit.
+- Added backend and client regression tests.
+- Team review now fails closed when work is incomplete or the independent reviewer is unavailable; raw exception text is not exposed.
+- CI, live provider, durable team run status/cancel, worker deployment and physical-device validation remain open.
+- Approximate engineering progress: 71%.
