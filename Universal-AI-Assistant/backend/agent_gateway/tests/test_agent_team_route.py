@@ -100,5 +100,64 @@ class AgentTeamRouteTests(unittest.TestCase):
         self.assertEqual(skeptic.status_code, 422)
 
 
+
+    def test_agent_proposal_creates_pending_review_without_committing(self):
+        token = self.owner_token()
+        generated = {
+            "path": "Universal-AI-Assistant/README.md",
+            "content": "# AI drafted change\\n",
+            "message": "Draft README improvement"
+        }
+        stored = {
+            "proposalId": "a" * 32,
+            "path": generated["path"],
+            "contentSha256": "b" * 64,
+            "message": generated["message"],
+            "status": "pending",
+            "createdAt": "2026-11-23T00:00:00+00:00",
+            "expiresAt": "2026-11-24T00:00:00+00:00",
+            "preview": generated["content"],
+        }
+        with patch.object(app.github_bridge, "read_file", new=AsyncMock(return_value={
+            "content": "# Existing README\\n", "sha": "c" * 40
+        })), patch.object(app.github_proposals, "create", new=AsyncMock(return_value=stored)) as create, \\
+             patch.object(app, "_run_agent", new=AsyncMock(return_value={
+                 "text": json.dumps(generated), "finishReason": "stop"
+             })) as runner:
+            response = self.client.post(
+                "/v1/agents/forge/propose",
+                headers={"Authorization": "Bearer " + token},
+                json={"taskId": "proposal-test-001", "path": generated["path"], "goal": "Improve the readme"}
+            )
+        self.assertEqual(response.status_code, 200, response.text)
+        self.assertTrue(response.json()["requiresOwnerApproval"])
+        self.assertEqual(response.json()["proposal"]["status"], "pending")
+        create.assert_awaited_once_with(generated["path"], generated["content"], generated["message"])
+        runner.assert_awaited_once()
+
+    def test_agent_proposal_rejects_path_mismatch_and_non_engineering_agent(self):
+        token = self.owner_token()
+        headers = {"Authorization": "Bearer " + token}
+        with patch.object(app.github_bridge, "read_file", new=AsyncMock(return_value={
+            "content": "old", "sha": "d" * 40
+        })), patch.object(app, "_run_agent", new=AsyncMock(return_value={
+            "text": json.dumps({
+                "path": "Universal-AI-Assistant/other.md",
+                "content": "changed",
+                "message": "Wrong target"
+            }), "finishReason": "stop"
+        })), patch.object(app.github_proposals, "create", new=AsyncMock()) as create:
+            mismatch = self.client.post(
+                "/v1/agents/forge/propose", headers=headers,
+                json={"taskId": "proposal-test-002", "path": "Universal-AI-Assistant/README.md", "goal": "Change README"}
+            )
+        self.assertEqual(mismatch.status_code, 422)
+        create.assert_not_awaited()
+        denied = self.client.post(
+            "/v1/agents/scout/propose", headers=headers,
+            json={"taskId": "proposal-test-003", "path": "Universal-AI-Assistant/README.md", "goal": "Change README"}
+        )
+        self.assertEqual(denied.status_code, 403)
+
 if __name__ == "__main__":
     unittest.main()
