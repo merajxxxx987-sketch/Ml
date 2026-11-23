@@ -1191,8 +1191,9 @@ async def run_agent_team(
     team_id = uuid.uuid4().hex[:12]
 
     async def run_member(agent_id: str, task_id: str, prompt: str) -> dict:
+        member_key = hashlib.sha256(task_id.encode("utf-8")).hexdigest()[:20]
         request = AgentRunRequest(
-            taskId=f"team-{team_id}-{task_id}"[:128],
+            taskId=f"team-{team_id}-{member_key}",
             messages=[ChatMessage(role="user", content=prompt[:12000])],
             artifactId=payload.artifact_id,
             maxOutputTokens=payload.max_output_tokens,
