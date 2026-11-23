@@ -335,3 +335,9 @@
 - Latest CI attempts have no runner allocation or steps. Tests/builds remain unexecuted.
 - Remaining: provider consent/key, external infrastructure deployment, distributed Postgres team executor, CI runner recovery and Redmi 13C test.
 - Estimated engineering progress: 76%.
+
+
+## 2026-11-23 — Final team run hardening
+- Added saved report loading, broker job cancellation relay, per-owner concurrency cap and 30-day terminal history pruning.
+- Sanitized reviewer errors and bounded larger structured proposal output.
+- CI config-only Compose checks now create placeholder certificate files; execution still blocked before runner allocation.
