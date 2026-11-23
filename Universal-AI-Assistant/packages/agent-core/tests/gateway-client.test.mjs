@@ -366,21 +366,30 @@ test("legacy agent tool cancellation client reflects durable broker terminal sta
 });
 
 
-test("gateway client submits bounded team plans with signed owner session", async () => {
+test("gateway client submits bounded team plans, polls persistent status and hands off dependencies", async () => {
   const originalFetch = globalThis.fetch;
-  let captured;
+  const calls=[];
   globalThis.fetch = async (url, init) => {
-    captured = {url: String(url), init};
+    calls.push({url:String(url),init});
+    if (String(url).endsWith("/v1/teams/run")) {
+      return new Response(JSON.stringify({runId:"a".repeat(32),status:"queued",accepted:true}), {
+        status:202, headers:{"Content-Type":"application/json"}
+      });
+    }
     return new Response(JSON.stringify({
-      teamId: "team-123", accepted: true, goal: "Research and verify",
-      executions: [
-        {taskId:"research", agentId:"scout", status:"completed", summary:"Evidence"},
-        {taskId:"verify", agentId:"verity", status:"completed", summary:"Verified"}
-      ],
-      reviewStatus:"passed",
-      review:{agentId:"skeptic", approved:true, summary:"Independent review passed.", findings:[]},
-      completed:2, total:2
-    }), {status:200, headers:{"Content-Type":"application/json"}});
+      runId:"a".repeat(32),goal:"Research and verify",status:"completed",
+      currentTaskId:null,errorCode:null,createdAt:"2026-11-23T00:00:00Z",updatedAt:"2026-11-23T00:00:05Z",
+      report:{
+        accepted:true,goal:"Research and verify",
+        executions:[
+          {taskId:"research",agentId:"scout",status:"completed",summary:"Evidence"},
+          {taskId:"verify",agentId:"verity",status:"completed",summary:"Verified"}
+        ],
+        reviewStatus:"passed",
+        review:{agentId:"skeptic",approved:true,summary:"Independent review passed.",findings:[]},
+        completed:2,total:2
+      }
+    }), {status:200,headers:{"Content-Type":"application/json"}});
   };
   try {
     const result = await runRemoteTeam(session, {
@@ -391,9 +400,12 @@ test("gateway client submits bounded team plans with signed owner session", asyn
       ]
     });
     assert.equal(result.reviewStatus,"passed");
-    assert.equal(captured.url,"https://gateway.example.test/v1/teams/run");
-    assert.equal(captured.init.headers.Authorization,"Bearer "+session.accessToken);
-    const body = JSON.parse(captured.init.body);
+    assert.equal(result.teamId,"a".repeat(32));
+    assert.equal(calls.length,2);
+    assert.equal(calls[0].url,"https://gateway.example.test/v1/teams/run");
+    assert.equal(calls[0].init.headers.Authorization,"Bearer "+session.accessToken);
+    assert.equal(calls[1].url,"https://gateway.example.test/v1/teams/"+"a".repeat(32));
+    const body = JSON.parse(calls[0].init.body);
     assert.equal(body.tasks[1].dependsOn[0],"research");
     assert.equal(body.requireIndependentReview,true);
     assert.equal("apiKey" in body,false);
