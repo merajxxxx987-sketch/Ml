@@ -93,7 +93,8 @@ class SourceArchiveScannerBackend:
         self.max_compression_ratio = max_compression_ratio
 
     def _extract_validated(self, stream: BinaryIO, destination: Path) -> str:
-        destination.mkdir(mode=0o700, parents=True, exist_ok=False)
+        destination.mkdir(mode=0o2770, parents=True, exist_ok=False)
+        os.chmod(destination, 0o2770)
         digest = hashlib.sha256()
         archive_file = destination.parent / (destination.name + ".upload.zip")
         total_compressed = 0
@@ -151,9 +152,11 @@ class SourceArchiveScannerBackend:
                     except ValueError as exc:
                         raise SourceArchiveScanError("source archive path escapes workspace") from exc
                     if info.is_dir():
-                        target.mkdir(mode=0o700, parents=True, exist_ok=True)
+                        target.mkdir(mode=0o2770, parents=True, exist_ok=True)
+                        os.chmod(target, 0o2770)
                         continue
-                    target.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+                    target.parent.mkdir(mode=0o2770, parents=True, exist_ok=True)
+                    os.chmod(target.parent, 0o2770)
                     # Never follow an existing symlink or overwrite an earlier member.
                     if target.is_symlink() or target.exists():
                         raise SourceArchiveScanError("source archive contains a conflicting path")
@@ -169,7 +172,7 @@ class SourceArchiveScannerBackend:
                             output.write(chunk)
                         if copied != info.file_size:
                             raise SourceArchiveScanError("source archive member size mismatch")
-                    os.chmod(target, 0o600)
+                    os.chmod(target, 0o640)
             return digest.hexdigest()
         except (zipfile.BadZipFile, OSError, RuntimeError) as exc:
             if isinstance(exc, SourceArchiveScanError):
