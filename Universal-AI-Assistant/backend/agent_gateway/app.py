@@ -1396,6 +1396,20 @@ def _owned_team_run(run_id: str, principal: SessionPrincipal) -> dict:
         raise HTTPException(status_code=404, detail="Team run not found.") from error
 
 
+@app.get("/v1/teams", dependencies=[Depends(require_owner_session)])
+async def list_agent_team_runs(
+    limit: int = 20,
+    principal: SessionPrincipal = Depends(require_owner_session),
+) -> dict:
+    try:
+        runs = await asyncio.to_thread(
+            team_run_store.list_runs, principal.subject, principal.workspace_id, limit=limit
+        )
+    except ValueError as error:
+        raise HTTPException(status_code=400, detail="Team history limit is invalid.") from error
+    return {"runs": runs}
+
+
 @app.get("/v1/teams/{run_id}", dependencies=[Depends(require_owner_session)])
 async def get_agent_team_run(
     run_id: str, principal: SessionPrincipal = Depends(require_owner_session)
