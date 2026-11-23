@@ -1,4 +1,5 @@
 import base64
+import asyncio
 import hashlib
 import hmac
 import json
@@ -20,10 +21,12 @@ class AgentTeamRouteTests(unittest.TestCase):
         self.env = patch.dict(os.environ, {
             "UAA_SESSION_DB_PATH": self.temp.name + "/sessions.sqlite3",
             "UAA_TOOL_AUDIT_DB_PATH": self.temp.name + "/audit.sqlite3",
+            "UAA_TEAM_RUN_DB_PATH": self.temp.name + "/team-runs.sqlite3",
             "UAA_SESSION_SIGNING_SECRET": "team-route-test-secret-at-least-32-bytes",
         }, clear=False)
         self.env.start()
         self.client = TestClient(app.app)
+        self.client.__enter__()
 
     def tearDown(self):
         self.client.close()
@@ -56,7 +59,7 @@ class AgentTeamRouteTests(unittest.TestCase):
         })
         self.assertEqual(response.status_code, 401)
 
-    def test_team_route_hands_off_results_and_invokes_independent_reviewer(self):
+    def test_team_route_persists_run_and_invokes_independent_reviewer(self):
         async def fake_run(agent_id, request, principal):
             if agent_id == "skeptic":
                 return {"text": json.dumps({
@@ -75,12 +78,59 @@ class AgentTeamRouteTests(unittest.TestCase):
                     {"id": "verify", "title": "Verify", "description": "Check evidence", "assignedTo": "verity", "dependsOn": ["research"]}
                 ]
             })
-        self.assertEqual(response.status_code, 200, response.text)
-        payload = response.json()
-        self.assertEqual(payload["completed"], 2)
-        self.assertEqual(payload["reviewStatus"], "passed")
-        self.assertEqual(payload["review"]["agentId"], "skeptic")
-        self.assertEqual(runner.await_count, 3)
+            self.assertEqual(response.status_code, 202, response.text)
+            run_id = response.json()["runId"]
+            deadline = time.monotonic() + 3
+            status = None
+            while time.monotonic() < deadline:
+                status = self.client.get("/v1/teams/" + run_id, headers={
+                    "Authorization": "Bearer " + token
+                }).json()
+                if status["status"] in {"completed", "failed", "cancelled"}:
+                    break
+                time.sleep(0.02)
+            self.assertEqual(status["status"], "completed", status)
+            report = status["report"]
+            self.assertEqual(report["completed"], 2)
+            self.assertEqual(report["reviewStatus"], "passed")
+            self.assertEqual(report["review"]["agentId"], "skeptic")
+            self.assertEqual(runner.await_count, 3)
+            events = self.client.get("/v1/teams/" + run_id + "/events", headers={
+                "Authorization": "Bearer " + token
+            }).json()["events"]
+            self.assertTrue(any(event["eventType"] == "team.completed" for event in events))
+
+    def test_team_route_supports_owner_cancellation(self):
+        async def slow_run(*_args):
+            await asyncio.sleep(5)
+            return {"text": "done", "finishReason": "stop"}
+
+        token = self.owner_token()
+        with patch.object(app, "_run_agent", new=AsyncMock(side_effect=slow_run)):
+            response = self.client.post("/v1/teams/run", headers={
+                "Authorization": "Bearer " + token
+            }, json={
+                "goal": "A cancellable team",
+                "tasks": [{"id": "slow", "title": "Slow", "description": "Wait", "assignedTo": "scout"}],
+                "requireIndependentReview": False
+            })
+            self.assertEqual(response.status_code, 202)
+            run_id = response.json()["runId"]
+            cancelled = self.client.post("/v1/teams/" + run_id + "/cancel", headers={
+                "Authorization": "Bearer " + token
+            })
+            self.assertIn(cancelled.json()["status"], {"cancel_requested", "cancelled"})
+            deadline = time.monotonic() + 2
+            status = None
+            while time.monotonic() < deadline:
+                status = self.client.get("/v1/teams/" + run_id, headers={
+                    "Authorization": "Bearer " + token
+                }).json()
+                if status["status"] == "cancelled":
+                    break
+                time.sleep(0.02)
+            self.assertEqual(status["status"], "cancelled", status)
+
 
     def test_team_route_rejects_cycles_and_skeptic_assignment(self):
         token = self.owner_token()
