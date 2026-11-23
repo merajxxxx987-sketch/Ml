@@ -444,7 +444,7 @@ def run_apk_tool(source: Path, request: JobRequest) -> dict:
     output_dir = job_root / ("jadx-output" if tool_id == "jadx" else "apktool-output")
     if output_dir.exists() or output_dir.is_symlink():
         raise HTTPException(status_code=409, detail="Output already exists for this job")
-    output_dir.mkdir(mode=0o700)
+    output_dir.mkdir(mode=0o2770)
     command = [binary, "--output-dir", str(output_dir), str(source)] if tool_id == "jadx" else [binary, "d", "-f", "-o", str(output_dir), str(source)]
     try:
         with tempfile.TemporaryFile() as stdout_file, tempfile.TemporaryFile() as stderr_file:
