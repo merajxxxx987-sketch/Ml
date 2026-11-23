@@ -41,7 +41,8 @@ COPY app.py .
 RUN useradd --create-home --uid 10001 worker \
     && mkdir -p /workspaces /opt/trivy-cache \
     && chmod 0555 /opt/trivy-cache \
-    && chown -R worker:worker /workspaces /opt/worker
+    && chown -R worker:worker /workspaces /opt/worker \
+    && chmod 2770 /workspaces
 USER 10001:10001
 
 EXPOSE 8080
