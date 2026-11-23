@@ -112,7 +112,7 @@ The mobile Team tab now offers a bounded Research workflow (Scout → Verity →
 
 ## AI-generated GitHub proposals (owner review required)
 - `POST /v1/agents/{atlas|forge|sentinel}/propose` accepts a signed owner session, a bounded goal and one project-relative file path.
-- The gateway reads only that file, bounds its context, asks the selected engineering agent for a strict JSON replacement, verifies the returned path exactly matches the owner-selected path, enforces the 64 KB proposal limit and delegates secret-pattern checks to the proposal store.
+- The gateway reads only that file, bounds its context, asks the selected engineering agent for a strict JSON replacement, verifies the returned path exactly matches the owner-selected path, enforces a 20 KB generated-file limit (the proposal store itself supports up to 64 KB) and delegates secret-pattern checks to the proposal store.
 - The result is stored as a pending proposal. This endpoint never commits. The owner must inspect the full proposal and explicitly approve it in the Tools tab; approval is still restricted to the configured feature branch and uses the captured base SHA to reject stale edits.
 - Other agents cannot create repository proposals. No arbitrary paths, URLs, shell commands, provider keys or client-supplied file content are accepted.
 - The mobile Tools tab now includes an agent selector, target path, goal and proposal-generation action. It refreshes the approval queue and opens the full preview. Approve/reject remain separate explicit owner actions.
