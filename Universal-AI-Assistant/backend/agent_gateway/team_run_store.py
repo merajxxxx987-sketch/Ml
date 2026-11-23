@@ -223,6 +223,9 @@ def finish_run(run_id: str, actor_id: str, workspace_id: str, report: dict) -> N
         ).fetchone()
         if row is None:
             raise KeyError("team_run_not_found")
+        if row["status"] in TERMINAL:
+            db.commit()
+            return
         if row["status"] == "cancel_requested":
             db.execute("UPDATE team_runs SET status='cancelled',current_task_id=NULL,updated_at=? WHERE run_id=?",
                        (_now(), run_id))
@@ -251,6 +254,9 @@ def fail_run(run_id: str, actor_id: str, workspace_id: str, error_code: str) -> 
         ).fetchone()
         if row is None:
             raise KeyError("team_run_not_found")
+        if row["status"] in TERMINAL:
+            db.commit()
+            return
         cancelled = row["status"] == "cancel_requested"
         status = "cancelled" if cancelled else "failed"
         db.execute("UPDATE team_runs SET status=?,current_task_id=NULL,error_code=?,updated_at=? WHERE run_id=?",
