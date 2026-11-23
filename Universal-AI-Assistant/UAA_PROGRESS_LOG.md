@@ -239,3 +239,13 @@
 - No live gateway, MobSF, worker or consumer deployment; no live source scan; no TLS CA/shared workspace mount or trusted source policy configured; no Redmi 13C physical verification. Keep release gates unchanged.
 - PR #1 remains Draft and Unmerged. Do not provide APK download until the entire app, autonomous agent communication, and end-to-end verification are complete.
 - Current approximate overall UAA progress: **59%**.
+
+
+### 2026-11-23 continuation
+- Added ZIP path-component normalization hardening and regression coverage.
+- Added bounded combined scanner-version attestation and fail-closed test.
+- Increased APK/source scan adapter lease for the three-stage scan flow; added gateway assertion.
+- Added mobile scan timeout and fresh idempotency keys for deliberate reruns.
+- Owner-scoped artifact/job history APIs and mobile Admin history/auto-refresh are present.
+- Re-ran failed Agent Core and Worker CI jobs once; GitHub still allocated no runners (empty runner_name, zero steps). Latest CI remains unverified.
+- No production deployment or device verification. PR #1 remains Draft and Unmerged.
