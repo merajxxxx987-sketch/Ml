@@ -36,6 +36,15 @@ class TeamRunStoreTests(unittest.TestCase):
         with self.assertRaises(KeyError):
             team_run_store.get_run(run_id, "another-owner", "personal")
 
+    def test_history_is_owner_and_workspace_scoped(self):
+        owned = team_run_store.create_run(actor_id="owner", workspace_id="personal", goal="Private goal")
+        team_run_store.create_run(actor_id="other", workspace_id="personal", goal="Other goal")
+        rows = team_run_store.list_runs("owner", "personal", limit=10)
+        self.assertEqual([row["runId"] for row in rows], [owned["runId"]])
+        self.assertEqual(rows[0]["goal"], "Private goal")
+        with self.assertRaises(ValueError):
+            team_run_store.list_runs("owner", "personal", limit=51)
+
     def test_cancel_request_and_gateway_restart_are_explicit_terminal_states(self):
         run = team_run_store.create_run(actor_id="owner", workspace_id="personal", goal="Cancel me")
         run_id = run["runId"]
