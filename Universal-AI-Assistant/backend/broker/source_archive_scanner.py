@@ -214,9 +214,7 @@ class SourceArchiveScannerBackend:
             self.workspace_root.mkdir(mode=0o2770, parents=True, exist_ok=True)
             if self.workspace_root.is_symlink():
                 raise SourceArchiveScanError("scanner workspace root cannot be a symlink")
-            os.chmod(self.workspace_root, 0o2770)
-            if self.workspace_root.is_symlink():
-                raise SourceArchiveScanError("scanner workspace root cannot be a symlink")
+            os.chmod(self.workspace_root, 0o2770, follow_symlinks=False)
             root = self.workspace_root.resolve()
             if root != self.workspace_root.absolute():
                 raise SourceArchiveScanError("scanner workspace root changed unexpectedly")
@@ -226,7 +224,7 @@ class SourceArchiveScannerBackend:
                 raise SourceArchiveScanError("scanner job workspace already exists")
             source_dir = job_root / "source"
             job_root.mkdir(mode=0o2770)
-            os.chmod(job_root, 0o2770)
+            os.chmod(job_root, 0o2770, follow_symlinks=False)
             measured = self._extract_validated(stream, source_dir)
             if not hmac.compare_digest(measured, expected_sha256):
                 raise SourceArchiveScanError("source archive digest does not match scanner lease")
