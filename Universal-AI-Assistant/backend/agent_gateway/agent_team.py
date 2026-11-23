@@ -196,7 +196,7 @@ async def execute_team(
                 review_status = "passed" if review["approved"] else "changes-requested"
             except Exception as error:
                 review_status = "failed"
-                review = {"agentId": "skeptic", "error": str(error)[:300]}
+                review = {"agentId": "skeptic", "error": type(error).__name__[:100]}
 
     return {
         "accepted": True,
