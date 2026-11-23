@@ -702,6 +702,23 @@ export interface AgentTeamRunStatus {
   createdAt: string;
   updatedAt: string;
 }
+export interface AgentTeamRunSummary {
+  runId: string;
+  goal: string;
+  status: "queued" | "running" | "cancel_requested" | "completed" | "failed" | "cancelled" | "interrupted";
+  currentTaskId: string | null;
+  errorCode: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+export function listRemoteTeamRuns(
+  session: AgentGatewaySession, limit = 20
+): Promise<{runs:AgentTeamRunSummary[]}> {
+  if (!Number.isInteger(limit) || limit < 1 || limit > 50) {
+    throw new Error("Team history limit is invalid.");
+  }
+  return requestJson(session, "/v1/teams?limit=" + String(limit), {method:"GET"});
+}
 export async function cancelRemoteTeamRun(
   session: AgentGatewaySession, runId: string
 ): Promise<{runId:string;status:string;cancelled:boolean}> {
