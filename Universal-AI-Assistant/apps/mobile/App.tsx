@@ -353,9 +353,13 @@ export default function App() {
         controller.signal,
         status => {
           teamRunIdRef.current = status.runId;
+          const latestTaskEvent = status.events?.filter(event => event.eventType.startsWith("team.task.")).slice(-1)[0];
+          const eventTaskId = latestTaskEvent && typeof latestTaskEvent.payload.taskId === "string"
+            ? latestTaskEvent.payload.taskId : null;
           setTeamMessage(
             "Team " + status.status +
-            (status.currentTaskId ? " · working on " + status.currentTaskId : "") +
+            ((status.currentTaskId || eventTaskId) ? " · " + (status.currentTaskId || eventTaskId) : "") +
+            (latestTaskEvent ? " · " + latestTaskEvent.eventType.replace("team.task.","") : "") +
             (status.report ? " · " + status.report.completed + "/" + status.report.total + " tasks complete" : "")
           );
         },
