@@ -1257,6 +1257,34 @@ async def create_agent_github_proposal(
     return {"proposal": proposal, "baseSha": proposal.get("baseSha"), "requiresOwnerApproval": True}
 
 
+def _cancel_team_tool_jobs(
+    run_id: str, principal: SessionPrincipal, payload: AgentTeamRunRequest
+) -> None:
+    """Cancel any active durable broker jobs started by this team before its task is marked cancelled."""
+    jobs = _job_store()
+    task_ids = [
+        "team-" + run_id[:12] + "-" + hashlib.sha256(item.task_id.encode("utf-8")).hexdigest()[:20]
+        for item in payload.tasks
+    ]
+    if payload.require_independent_review:
+        task_ids.append("team-" + run_id[:12] + "-independent-review")
+    for task_id in task_ids:
+        try:
+            events = tool_audit.list_events(limit=200, task_id=task_id)
+        except Exception:
+            continue
+        for event in events:
+            job_id = event.get("jobId")
+            if event.get("eventType") != "tool.requested" or not job_id:
+                continue
+            try:
+                job = jobs.get_job(job_id=job_id, actor_id=principal.subject)
+                if job.workspace_id == principal.workspace_id and job.status in {"queued", "leased", "running"}:
+                    jobs.cancel(job_id=job_id, actor_id=principal.subject)
+            except BrokerError:
+                continue
+
+
 async def _execute_persisted_team_run(
     run_id: str,
     principal: SessionPrincipal,
@@ -1349,6 +1377,7 @@ async def _execute_persisted_team_run(
             team_run_store.finish_run, run_id, actor_id, workspace_id, report
         )
     except asyncio.CancelledError:
+        await asyncio.to_thread(_cancel_team_tool_jobs, run_id, principal, payload)
         await asyncio.to_thread(
             team_run_store.fail_run, run_id, actor_id, workspace_id, "cancelled_by_owner"
         )
