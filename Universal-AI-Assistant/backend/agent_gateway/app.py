@@ -1316,20 +1316,35 @@ async def _execute_persisted_team_run(
                 messages=[ChatMessage(role="user", content=prompt[:12000])],
                 maxOutputTokens=payload.max_output_tokens,
             )
-            result = await _run_agent(agent_id, request, principal)
-            if result.get("finishReason") != "stop":
-                raise RuntimeError("Independent reviewer did not return a completed final response.")
-            await asyncio.to_thread(
-                team_run_store.update_task, run_id, actor_id, workspace_id,
-                "independent-review", "completed"
-            )
-            return {"text": result.get("text", "")}
+            try:
+                result = await _run_agent(agent_id, request, principal)
+                if result.get("finishReason") != "stop":
+                    raise RuntimeError("Independent reviewer did not return a completed final response.")
+                await asyncio.to_thread(
+                    team_run_store.update_task, run_id, actor_id, workspace_id,
+                    "independent-review", "completed"
+                )
+                return {"text": result.get("text", "")}
+            except asyncio.CancelledError:
+                raise
+            except Exception:
+                await asyncio.to_thread(
+                    team_run_store.update_task, run_id, actor_id, workspace_id,
+                    "independent-review", "failed"
+                )
+                raise
 
         report = await execute_team(
             payload.goal, tasks, run_member,
             run_reviewer if payload.require_independent_review else None,
             require_review=payload.require_independent_review,
         )
+        for execution in report.get("executions", []):
+            if execution.get("status") == "blocked":
+                await asyncio.to_thread(
+                    team_run_store.update_task, run_id, actor_id, workspace_id,
+                    execution["taskId"], "blocked"
+                )
         await asyncio.to_thread(
             team_run_store.finish_run, run_id, actor_id, workspace_id, report
         )
