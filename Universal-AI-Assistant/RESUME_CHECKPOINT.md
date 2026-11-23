@@ -982,3 +982,14 @@ This section is the authoritative handoff point. If the user opens a new chat/ta
 - CI smoke checks were added to the three worker image builds to verify `/workspaces` is group-writable/setgid; the compose validation job checks network, mount, no-public-port and container hardening invariants.
 - Latest observed CI for code head `23e76bcb4e7aaa7c88c1c33b876605e11de2b131`: Tool Worker run `45103001656` and Agent Core run `45103001670` both failed before job steps; selected jobs have empty step lists and logs are unavailable. This is still runner/infrastructure-level and does not represent test assertions. No CI tests or builds ran.
 - The newest code is therefore committed but CI-unverified. PR #1 remains Draft/Unmerged. Estimated project progress remains **65%**.
+
+
+## Resume update — 2026-11-23 (coordinated agent team API)
+- Refreshed PR #1 and confirmed it remains open, Draft and Unmerged on `work/universal-ai-assistant-foundation`.
+- Added `backend/agent_gateway/agent_team.py`: validates bounded team plans (maximum eight tasks), agent/task identities, dependency references and cycles before execution; executes dependency-first; passes bounded peer findings to dependent agents as untrusted data; blocks tasks whose prerequisites fail while allowing unrelated work to continue; invokes a separate Skeptic review when required and fails closed on malformed reviewer output.
+- Added owner-authenticated `POST /v1/teams/run` to the gateway. Every agent still executes through the existing server-side provider adapter and canonical playbook; optional artifact context is passed through the existing approved-artifact gate. No new public or unauthenticated agent execution route was added.
+- Added unit tests for dependency handoff, dependency failure/blocking, invalid plans, Skeptic independence and response identity, plus route tests for owner-session enforcement, team handoff and independent review.
+- Added gateway README documentation. No provider keys, paid services, deployment, live AI run or APK build was performed.
+- Verification status: source and test files are committed, but test suites have not yet been executed in this environment. Previous GitHub Actions runner failures remain an external verification blocker; do not describe these tests as passing until a runner actually executes them.
+- Next: review endpoint/model limits and test discovery, inspect worker consumer terminal-state/retry behavior and mobile client integration, then attempt CI only if runner availability has recovered.
+- Approximate overall UAA progress: **67%** (engineering estimate; coordinated execution code now exists, but live provider, worker, deployment and physical-device gates remain open).
