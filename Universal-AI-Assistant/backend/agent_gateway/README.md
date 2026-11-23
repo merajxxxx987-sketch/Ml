@@ -102,3 +102,6 @@ The owner approval queue endpoints are:
 - Each member still uses the existing server-side provider policy, signed owner principal, canonical playbook, and existing artifact/tool allowlists. No provider credential, tool path, shell command or arbitrary URL is accepted by the team request.
 - Added unit tests for dependency handoffs, failure/blocking behavior, invalid/cyclic plans, independent review and mismatched agent results, plus API tests for signed-owner enforcement and route behavior.
 - This is code implementation only: no live provider call or deployed gateway is claimed. Free-only provider policy remains enabled by default; provider keys are not added.
+
+
+The mobile-safe `@uaa/agent-core` gateway client now exposes `runRemoteTeam()` with local request validation and a typed team report. It sends only the signed owner session, task plan, optional approved artifact ID and bounded generation settings; it never accepts provider credentials, arbitrary endpoints or tool paths. The UI has not yet been wired to this method.
