@@ -1028,3 +1028,17 @@ This section is the authoritative handoff point. If the user opens a new chat/ta
 - Worker deployment, persistent team-run lifecycle, live provider test, CI execution and Redmi 13C physical verification remain pending.
 - Latest changes are committed only to the existing feature branch; PR #1 remains Draft and Unmerged. Do not publish APK.
 - Approximate engineering progress: **71%**; this is not a test or deployment completion percentage.
+
+
+## Resume update — 2026-11-23 (persistent team run lifecycle)
+- Replaced the synchronous `POST /v1/teams/run` response with an owner-authenticated 202 queue acknowledgement and a persistent run ID.
+- Added `team_run_store.py`: private SQLite persistence for owner/workspace-scoped run status, current task, progress events, final report and sanitized error code. Database path is configurable with `UAA_TEAM_RUN_DB_PATH` and defaults to `/data/uaa-team-runs.sqlite3`; Docker image packages the module and creates/chowns `/data`.
+- Added owner-scoped `GET /v1/teams` history, `GET /v1/teams/{run_id}` live status, `GET /v1/teams/{run_id}/events` recent progress, and `POST /v1/teams/{run_id}/cancel`.
+- The mobile client now polls persistent status, reports latest task events, requests backend cancellation on AbortController cancellation, and loads saved owner-scoped run history. Owner lock attempts server cancellation before revoking the owner session.
+- Added cancellation handling for tasks cancelled before their first event-loop step, idempotent terminal state transitions, explicit interrupted status after gateway restart, and progress events for blocked tasks/reviewer failures.
+- Added store, API and client tests for persistent run state, owner scoping, status/events, cancellation, restart interruption and polling. No tests have executed yet.
+- Important deployment limit: current executor uses in-process asyncio tasks plus SQLite. It is single-process/single-replica only; unfinished work is marked interrupted on restart, not resumed. This is persistent status/history and best-effort cancellation, not a distributed Postgres-backed job executor. A shared database queue/lease worker is still required before horizontal scaling or claiming crash-resumable execution.
+- Live provider calls still require a server-side free-tier Gemini credential and an accessible gateway; none has been supplied or deployed. Private APK/source workers and object storage are also not deployed.
+- Latest CI remains blocked before runner allocation: all jobs in the latest run have `runner_name=""` and `steps=[]`; this is infrastructure failure, not evidence that code tests passed or failed.
+- PR #1 remains Open, Draft and Unmerged. Main branch unchanged. No APK link.
+- Approximate engineering progress: **74%**; this does not represent verified or deployed completion.
