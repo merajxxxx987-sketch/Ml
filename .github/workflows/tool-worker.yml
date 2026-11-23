@@ -144,9 +144,24 @@ jobs:
               assert "ALL" in service.get("cap_drop", []), name
               assert "no-new-privileges:true" in service.get("security_opt", []), name
               assert not service.get("ports"), name
-          assert "worker-workspaces" in [v.split(":")[0] for v in services["broker-consumer"]["volumes"] if isinstance(v, str)]
-          assert any("worker-workspaces" in str(v) for v in services["general-worker"]["volumes"])
-          assert any("trivy-cache" in str(v) and ":ro" in str(v) for v in services["source-worker"]["volumes"])
+          def has_mount(service, source, target, read_only=None):
+              for mount in service.get("volumes", []):
+                  if isinstance(mount, dict):
+                      if mount.get("source") == source and mount.get("target") == target:
+                          if read_only is None or mount.get("read_only") is read_only:
+                              return True
+                  elif isinstance(mount, str):
+                      parts = mount.split(":")
+                      if len(parts) >= 2 and parts[0] == source and parts[1] == target:
+                          if read_only is None or (len(parts) > 2 and parts[2] == "ro") is read_only:
+                              return True
+              return False
+          assert has_mount(services["broker-consumer"], "worker-workspaces", "/workspaces")
+          assert has_mount(services["general-worker"], "worker-workspaces", "/workspaces")
+          assert has_mount(services["source-worker"], "trivy-cache", "/opt/trivy-cache", True)
+          assert set(services["broker-consumer"]["networks"]) == {"worker-private", "broker-egress"}
+          for name in ("general-worker", "reverse-worker", "source-worker"):
+              assert set(services[name]["networks"]) == {"worker-private"}, name
           print("Private worker compose invariants validated.")
           PY
 
