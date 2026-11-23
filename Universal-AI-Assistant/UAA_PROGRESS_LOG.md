@@ -310,3 +310,12 @@
 - Team review now fails closed when work is incomplete or the independent reviewer is unavailable; raw exception text is not exposed.
 - CI, live provider, durable team run status/cancel, worker deployment and physical-device validation remain open.
 - Approximate engineering progress: 71%.
+
+
+## 2026-11-23 — Persistent team lifecycle and history
+- Added private SQLite team run store, queued 202 responses, owner-scoped status/history/events endpoints and cancellation.
+- Connected mobile polling, progress display, owner-lock cancellation and saved team history.
+- Added store/API/client tests; GitHub Actions currently fails before allocating runners, so test execution remains unverified.
+- Single-process SQLite executor only; gateway restart marks active runs interrupted. Distributed Postgres worker/lease execution and crash resume remain pending.
+- Free-tier provider credentials, worker/gateway deployment and Redmi physical test remain pending.
+- Estimated engineering progress: 74%.
