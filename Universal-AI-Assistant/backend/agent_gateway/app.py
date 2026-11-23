@@ -1440,11 +1440,12 @@ async def cancel_agent_team_run(
     except KeyError as error:
         raise HTTPException(status_code=404, detail="Team run not found.") from error
     task = _TEAM_TASKS.get(run_id)
-    if task is not None and not task.done() and record["status"] == "cancel_requested":
-        task.cancel()
-        # A task cancelled before its first event-loop step cannot run its own
-        # cleanup handler, so finalize the persisted cancellation here as well.
-        await asyncio.sleep(0)
+    if record["status"] == "cancel_requested":
+        if task is not None and not task.done():
+            task.cancel()
+            # A task cancelled before its first event-loop step cannot run its own
+            # cleanup handler, so finalize the persisted cancellation here as well.
+            await asyncio.sleep(0)
         latest = await asyncio.to_thread(
             team_run_store.get_run, run_id, principal.subject, principal.workspace_id
         )
