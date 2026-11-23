@@ -152,3 +152,18 @@ docker run --rm --read-only --cap-drop=ALL --security-opt=no-new-privileges \
   uaa-broker-consumer:dev
 ```
 The gateway, general worker, reverse-engineering worker and security scanner should each run as separate services on private networks with distinct tokens and least-privilege volumes. Do not publish worker ports. Use an operator-managed HTTPS service endpoint and trusted CA for each specialist. Per-job disposable container isolation, outbound network policy, disk quotas, and production orchestration remain release gates; this consumer process is not a substitute for them.
+
+
+## Private broker + specialist worker deployment template
+`compose.workers.yml` is a private-network deployment template for the durable consumer and three separate specialist APIs (APK inspection, JADX/APKTool, and Semgrep/Gitleaks/Trivy). It publishes no host ports. The broker and workers share only the per-job workspace volume; the consumer uses managed PostgreSQL plus a private S3-compatible object bucket for durable queue/artifact state. The gateway must use the same PostgreSQL/object-storage configuration and be attached to the `uaa-worker-private` network to reach the worker APIs; do not expose worker APIs to the public network.
+
+Before starting:
+- Provision PostgreSQL and a private S3-compatible bucket with encryption and a least-privilege access key. Supply `UAA_DATABASE_URL`, bucket, key, secret and endpoint only through the deployment secret manager/environment. Never put them in this repository or an app build.
+- Create the external Docker volume named by `UAA_TRIVY_CACHE_VOLUME` (default `uaa-trivy-cache`) and preload a verified, current Trivy vulnerability database and metadata using a separate controlled update process. The scanner mounts this volume read-only and runs offline. An empty or stale cache must cause scans to fail closed.
+- Provision an internal CA, a TLS certificate whose SAN covers `general-worker`, `reverse-worker`, and `source-worker`, and its private key. Supply `WORKER_CA_FILE`, `WORKER_TLS_CERT_FILE`, and `WORKER_TLS_KEY_FILE` as host paths. The broker validates TLS using the mounted CA; do not disable certificate verification.
+- Supply three independent random worker bearer tokens (`UAA_WORKER_TOKEN`, `UAA_REVERSE_WORKER_TOKEN`, `UAA_SOURCE_WORKER_TOKEN`) through a secret manager. The matching worker receives only its own token.
+- Ensure the gateway, broker and worker stack share the same private database/object storage configuration. The gateway needs its own external/provider egress network; the worker network is intentionally `internal: true`.
+- Review host capacity before starting: default limits reserve up to 12 GiB memory and 8.5 CPU across workers and broker. Adjust limits only after threat and capacity review. Docker Compose limits are host-level guardrails, not disposable per-job VM isolation or a substitute for kernel/cgroup policy.
+- Build and validate with `docker compose -f compose.workers.yml config --quiet` and `docker compose -f compose.workers.yml build`. Start only after all secret, TLS, storage, Trivy-cache, backup and monitoring prerequisites are met.
+
+This template is not a live deployment. No database, bucket, TLS key, worker token, Trivy database or running service is included in source control. A healthy TCP healthcheck confirms only that a worker port accepts connections; the first authenticated TLS probe and owner-approved end-to-end job must still be performed after deployment.
