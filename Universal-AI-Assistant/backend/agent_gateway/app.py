@@ -44,7 +44,8 @@ from source_archive_scanner import (
 )
 from scanner_adapter import ArtifactScannerAdapter
 from agent_tool_loop import run_tool_loop
-from agent_team import execute_team, TeamPlanError
+from agent_team import execute_team, validate_team_plan
+import team_run_store
 
 PLAYBOOK_FILE = Path(__file__).resolve().parent.parent.parent / "packages" / "agent-core" / "agent-playbooks.json"
 if not PLAYBOOK_FILE.is_file():
@@ -76,6 +77,7 @@ _PASSKEY_LOGIN_WINDOW_SECONDS = 900
 _PASSKEY_LOGIN_MAX_ATTEMPTS = 10
 _PASSWORD_HASHER = PasswordHasher(time_cost=3, memory_cost=65536, parallelism=2)
 _PROVIDER_RATE_LIMITS: dict[str, dict] = {}
+_TEAM_TASKS: dict[str, asyncio.Task] = {}
 
 app = FastAPI(
     title="Universal AI Assistant Agent Gateway",
@@ -84,6 +86,14 @@ app = FastAPI(
     redoc_url=None,
     openapi_url=None,
 )
+
+
+@app.on_event("startup")
+async def recover_interrupted_team_runs() -> None:
+    # This SQLite-backed executor is intentionally single-process until a shared
+    # Postgres worker/lease runner is configured.
+    await asyncio.to_thread(team_run_store.mark_active_interrupted)
+
 
 
 class ChatMessage(BaseModel):
@@ -1247,63 +1257,162 @@ async def create_agent_github_proposal(
     return {"proposal": proposal, "baseSha": current_sha, "requiresOwnerApproval": True}
 
 
-@app.post("/v1/teams/run", dependencies=[Depends(require_owner_session)])
+async def _execute_persisted_team_run(
+    run_id: str,
+    principal: SessionPrincipal,
+    payload: AgentTeamRunRequest,
+) -> None:
+    actor_id, workspace_id = principal.subject, principal.workspace_id
+    try:
+        started = await asyncio.to_thread(
+            team_run_store.mark_running, run_id, actor_id, workspace_id
+        )
+        if not started:
+            return
+        tasks = [
+            {"id": item.task_id, "title": item.title, "description": item.description,
+             "assignedTo": item.assigned_to, "dependsOn": item.depends_on}
+            for item in payload.tasks
+        ]
+
+        async def run_member(agent_id: str, task_id: str, prompt: str) -> dict:
+            await asyncio.to_thread(
+                team_run_store.update_task, run_id, actor_id, workspace_id, task_id, "running"
+            )
+            member_key = hashlib.sha256(task_id.encode("utf-8")).hexdigest()[:20]
+            request = AgentRunRequest(
+                taskId=f"team-{run_id[:12]}-{member_key}",
+                messages=[ChatMessage(role="user", content=prompt[:12000])],
+                artifactId=payload.artifact_id,
+                maxOutputTokens=payload.max_output_tokens,
+            )
+            try:
+                result = await _run_agent(agent_id, request, principal)
+                if result.get("finishReason") != "stop":
+                    raise RuntimeError("Agent did not return a completed final response.")
+                await asyncio.to_thread(
+                    team_run_store.update_task, run_id, actor_id, workspace_id, task_id, "completed"
+                )
+                return {
+                    "agentId": agent_id, "taskId": task_id, "text": result.get("text", ""),
+                    "provider": result.get("provider"), "finishReason": result.get("finishReason"),
+                    "toolCalls": result.get("toolCalls", []),
+                }
+            except asyncio.CancelledError:
+                raise
+            except Exception:
+                await asyncio.to_thread(
+                    team_run_store.update_task, run_id, actor_id, workspace_id, task_id, "failed"
+                )
+                raise
+
+        async def run_reviewer(agent_id: str, prompt: str) -> dict:
+            await asyncio.to_thread(
+                team_run_store.update_task, run_id, actor_id, workspace_id,
+                "independent-review", "running"
+            )
+            request = AgentRunRequest(
+                taskId=f"team-{run_id[:12]}-independent-review",
+                messages=[ChatMessage(role="user", content=prompt[:12000])],
+                maxOutputTokens=payload.max_output_tokens,
+            )
+            result = await _run_agent(agent_id, request, principal)
+            if result.get("finishReason") != "stop":
+                raise RuntimeError("Independent reviewer did not return a completed final response.")
+            await asyncio.to_thread(
+                team_run_store.update_task, run_id, actor_id, workspace_id,
+                "independent-review", "completed"
+            )
+            return {"text": result.get("text", "")}
+
+        report = await execute_team(
+            payload.goal, tasks, run_member,
+            run_reviewer if payload.require_independent_review else None,
+            require_review=payload.require_independent_review,
+        )
+        await asyncio.to_thread(
+            team_run_store.finish_run, run_id, actor_id, workspace_id, report
+        )
+    except asyncio.CancelledError:
+        await asyncio.to_thread(
+            team_run_store.fail_run, run_id, actor_id, workspace_id, "cancelled_by_owner"
+        )
+        raise
+    except Exception as error:
+        await asyncio.to_thread(
+            team_run_store.fail_run, run_id, actor_id, workspace_id, type(error).__name__
+        )
+    finally:
+        _TEAM_TASKS.pop(run_id, None)
+
+
+@app.post("/v1/teams/run", status_code=202, dependencies=[Depends(require_owner_session)])
 async def run_agent_team(
     payload: AgentTeamRunRequest,
     principal: SessionPrincipal = Depends(require_owner_session),
 ) -> dict:
-    """Run a bounded dependency-aware agent team and require a separate Skeptic review."""
+    """Queue a bounded team run and return its private persistent run identifier."""
     tasks = [
-        {
-            "id": item.task_id,
-            "title": item.title,
-            "description": item.description,
-            "assignedTo": item.assigned_to,
-            "dependsOn": item.depends_on,
-        }
+        {"id": item.task_id, "title": item.title, "description": item.description,
+         "assignedTo": item.assigned_to, "dependsOn": item.depends_on}
         for item in payload.tasks
     ]
-    team_id = uuid.uuid4().hex[:12]
+    errors = validate_team_plan(payload.goal, tasks, payload.require_independent_review)
+    if errors:
+        raise HTTPException(status_code=422, detail=" ".join(errors))
+    record = await asyncio.to_thread(
+        team_run_store.create_run,
+        actor_id=principal.subject,
+        workspace_id=principal.workspace_id,
+        goal=payload.goal,
+    )
+    run_id = record["runId"]
+    task = asyncio.create_task(_execute_persisted_team_run(run_id, principal, payload))
+    _TEAM_TASKS[run_id] = task
+    return {"runId": run_id, "status": "queued", "accepted": True}
 
-    async def run_member(agent_id: str, task_id: str, prompt: str) -> dict:
-        member_key = hashlib.sha256(task_id.encode("utf-8")).hexdigest()[:20]
-        request = AgentRunRequest(
-            taskId=f"team-{team_id}-{member_key}",
-            messages=[ChatMessage(role="user", content=prompt[:12000])],
-            artifactId=payload.artifact_id,
-            maxOutputTokens=payload.max_output_tokens,
-        )
-        result = await _run_agent(agent_id, request, principal)
-        if result.get("finishReason") != "stop":
-            raise RuntimeError("Agent did not return a completed final response.")
-        return {
-            "agentId": agent_id,
-            "taskId": task_id,
-            "text": result.get("text", ""),
-            "provider": result.get("provider"),
-            "finishReason": result.get("finishReason"),
-            "toolCalls": result.get("toolCalls", []),
-        }
 
-    async def run_reviewer(agent_id: str, prompt: str) -> dict:
-        request = AgentRunRequest(
-            taskId=f"team-{team_id}-independent-review",
-            messages=[ChatMessage(role="user", content=prompt[:12000])],
-            maxOutputTokens=payload.max_output_tokens,
-        )
-        result = await _run_agent(agent_id, request, principal)
-        if result.get("finishReason") != "stop":
-            raise RuntimeError("Independent reviewer did not return a completed final response.")
-        return {"text": result.get("text", "")}
-
+def _owned_team_run(run_id: str, principal: SessionPrincipal) -> dict:
+    if not re.fullmatch(r"[0-9a-f]{32}", run_id):
+        raise HTTPException(status_code=404, detail="Team run not found.")
     try:
-        report = await execute_team(
-            payload.goal,
-            tasks,
-            run_member,
-            run_reviewer if payload.require_independent_review else None,
-            require_review=payload.require_independent_review,
+        return team_run_store.get_run(run_id, principal.subject, principal.workspace_id)
+    except KeyError as error:
+        raise HTTPException(status_code=404, detail="Team run not found.") from error
+
+
+@app.get("/v1/teams/{run_id}", dependencies=[Depends(require_owner_session)])
+async def get_agent_team_run(
+    run_id: str, principal: SessionPrincipal = Depends(require_owner_session)
+) -> dict:
+    return await asyncio.to_thread(_owned_team_run, run_id, principal)
+
+
+@app.get("/v1/teams/{run_id}/events", dependencies=[Depends(require_owner_session)])
+async def get_agent_team_events(
+    run_id: str, principal: SessionPrincipal = Depends(require_owner_session)
+) -> dict:
+    record = await asyncio.to_thread(_owned_team_run, run_id, principal)
+    events = await asyncio.to_thread(
+        team_run_store.list_events, run_id, principal.subject, principal.workspace_id
+    )
+    return {"runId": run_id, "status": record["status"], "events": events}
+
+
+@app.post("/v1/teams/{run_id}/cancel", dependencies=[Depends(require_owner_session)])
+async def cancel_agent_team_run(
+    run_id: str, principal: SessionPrincipal = Depends(require_owner_session)
+) -> dict:
+    await asyncio.to_thread(_owned_team_run, run_id, principal)
+    try:
+        record = await asyncio.to_thread(
+            team_run_store.request_cancel, run_id, principal.subject, principal.workspace_id
         )
-    except TeamPlanError as error:
-        raise HTTPException(status_code=422, detail=str(error)) from error
-    return {"teamId": team_id, **report}
+    except KeyError as error:
+        raise HTTPException(status_code=404, detail="Team run not found.") from error
+    task = _TEAM_TASKS.get(run_id)
+    if task is not None and not task.done() and record["status"] == "cancel_requested":
+        task.cancel()
+    return {"runId": run_id, "status": record["status"],
+            "cancelled": record["status"] in {"cancelled", "cancel_requested"}}
+
