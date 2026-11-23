@@ -1396,7 +1396,7 @@ async def get_agent_team_events(
     events = await asyncio.to_thread(
         team_run_store.list_events, run_id, principal.subject, principal.workspace_id
     )
-    return {"runId": run_id, "status": record["status"], "events": events}
+    return {**record, "events": events[-20:]}
 
 
 @app.post("/v1/teams/{run_id}/cancel", dependencies=[Depends(require_owner_session)])
