@@ -9,7 +9,7 @@ import { ADMIN_COMMANDS, parseAdminCommand } from "@uaa/agent-core/commands";
 import type { TaskStatus } from "@uaa/agent-core/orchestrator";
 import { TOOL_CATALOG, TOOL_CATEGORIES } from "@uaa/agent-core/toolkit";
 import { TOOL_CAPABILITIES } from "@uaa/agent-core/tool-execution";
-import { unlockOwner, fetchGitHubBridgeStatus, dispatchGitHubBuild, fetchLatestGitHubBuild, fetchProviderRateLimits, fetchWorkerToolProbe, fetchToolAudit, cancelAgentToolJob, revokeOwnerSession, createDeviceLockRegistrationChallenge, verifyDeviceLockRegistration, createDeviceLockAuthenticationChallenge, authenticateOwnerWithDeviceLock, listGitHubChangeProposals, getGitHubChangeProposal, createAgentGitHubProposal, approveGitHubChangeProposal, rejectGitHubChangeProposal, type GitHubChangeProposal, type GitHubChangeProposalDetail, type ProviderRateLimit, type WorkerToolAvailability, type ToolAuditEvent, uploadQuarantinedArtifact, scanQuarantinedArtifact, createArtifactJob, fetchBrokerArtifactJob, cancelBrokerArtifactJob, fetchOwnedArtifacts, fetchBrokerJobs, runRemoteAgent, runRemoteTeam, cancelRemoteTeamRun, listRemoteTeamRuns, type AgentTeamRunResult, type AgentTeamRunSummary, type ArtifactKind, type OwnedArtifact, type BrokerArtifactJob, type ArtifactJobOperation } from "@uaa/agent-core/gateway-client";
+import { unlockOwner, fetchGitHubBridgeStatus, dispatchGitHubBuild, fetchLatestGitHubBuild, fetchProviderRateLimits, fetchWorkerToolProbe, fetchToolAudit, cancelAgentToolJob, revokeOwnerSession, createDeviceLockRegistrationChallenge, verifyDeviceLockRegistration, createDeviceLockAuthenticationChallenge, authenticateOwnerWithDeviceLock, listGitHubChangeProposals, getGitHubChangeProposal, createAgentGitHubProposal, approveGitHubChangeProposal, rejectGitHubChangeProposal, type GitHubChangeProposal, type GitHubChangeProposalDetail, type ProviderRateLimit, type WorkerToolAvailability, type ToolAuditEvent, uploadQuarantinedArtifact, scanQuarantinedArtifact, createArtifactJob, fetchBrokerArtifactJob, cancelBrokerArtifactJob, fetchOwnedArtifacts, fetchBrokerJobs, runRemoteAgent, runRemoteTeam, cancelRemoteTeamRun, listRemoteTeamRuns, fetchRemoteTeamRun, type AgentTeamRunResult, type AgentTeamRunSummary, type ArtifactKind, type OwnedArtifact, type BrokerArtifactJob, type ArtifactJobOperation } from "@uaa/agent-core/gateway-client";
 import { getDeviceId, createDevicePublicKey, signWithDeviceLock, isDeviceKeyAvailable } from "uaa-device-lock";
 
 type Tab = "home" | "team" | "tasks" | "admin" | "tools";
@@ -319,6 +319,23 @@ export default function App() {
     } finally {
       clearTimeout(timeout);
       setChatBusy(false);
+    }
+  }
+
+  async function loadSavedTeamRun(runId: string) {
+    if (!ownerToken || !gatewayBaseUrl) return;
+    setTeamHistoryMessage("Loading saved team result…");
+    try {
+      const saved = await fetchRemoteTeamRun({baseUrl:gatewayBaseUrl,accessToken:ownerToken},runId);
+      if (!saved.report) {
+        setTeamHistoryMessage("This run has no final report yet · status: " + saved.status);
+        return;
+      }
+      setTeamReport({...saved.report,teamId:saved.runId});
+      setTeamMessage("Loaded saved team report · " + saved.status);
+      setTeamHistoryMessage("Saved result loaded from the private gateway.");
+    } catch (error) {
+      setTeamHistoryMessage(error instanceof Error ? error.message : "Could not load the saved team result.");
     }
   }
 
@@ -767,12 +784,17 @@ export default function App() {
           </TouchableOpacity>
           {teamBusy ? <TouchableOpacity onPress={()=>teamAbortRef.current?.abort()} style={[s.button,{backgroundColor:"#53323a"}]}><Text style={[s.buttonText,{color:"#ffe2e7"}]}>CANCEL TEAM RUN</Text></TouchableOpacity> : null}
           <Text style={s.small}>{teamMessage}</Text>
-          {teamReport ? <Text selectable style={s.copy}>Review: {teamReport.reviewStatus} · Completed: {teamReport.completed}/{teamReport.total}</Text> : null}
+          {teamReport ? <>
+            <Text selectable style={s.copy}>Review: {teamReport.reviewStatus} · Completed: {teamReport.completed}/{teamReport.total}</Text>
+            {teamReport.executions.map(item=><View key={item.taskId} style={s.command}><View style={{flex:1}}><Text style={s.commandText}>{item.agentId.toUpperCase()} · {item.taskId} · {item.status}</Text>{item.summary?<Text selectable style={s.small}>{item.summary}</Text>:null}{item.error?<Text style={s.warning}>{item.error}</Text>:null}</View></View>)}
+            {teamReport.review?.summary?<Text selectable style={s.copy}>Skeptic: {teamReport.review.summary}</Text>:null}
+            {teamReport.review?.findings?.map((finding,index)=><Text key={index} selectable style={s.small}>• {finding}</Text>)}
+          </> : null}
         </View>
         <View style={s.card}>
           <View style={s.taskTop}><Text style={s.label}>SAVED TEAM RUN HISTORY</Text><TouchableOpacity disabled={!ownerToken} onPress={refreshTeamHistory}><Text style={s.accent}>REFRESH</Text></TouchableOpacity></View>
           <Text style={s.small}>{teamHistoryMessage}</Text>
-          {teamHistory.map(item=><View key={item.runId} style={s.command}><View style={{flex:1,marginRight:8}}><Text style={s.commandText}>{item.goal}</Text><Text style={s.small}>{item.status.toUpperCase()} · {new Date(item.updatedAt).toLocaleString()}</Text><Text style={s.small}>Run {item.runId.slice(0,12)}{item.currentTaskId?" · "+item.currentTaskId:""}</Text></View></View>)}
+          {teamHistory.map(item=><TouchableOpacity key={item.runId} onPress={()=>loadSavedTeamRun(item.runId)} style={s.command}><View style={{flex:1,marginRight:8}}><Text style={s.commandText}>{item.goal}</Text><Text style={s.small}>{item.status.toUpperCase()} · {new Date(item.updatedAt).toLocaleString()}</Text><Text style={s.small}>Run {item.runId.slice(0,12)}{item.currentTaskId?" · "+item.currentTaskId:""} · TAP TO LOAD</Text></View></TouchableOpacity>)}
         </View>
         <Text style={s.section}>Talk to a specialist agent</Text>
         <View style={s.card}>
