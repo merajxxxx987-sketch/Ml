@@ -77,6 +77,9 @@ export default function App() {
       setChatMessages([]);
       setChatInput("");
       setChatMessage("Owner session locked. In-memory chat was cleared.");
+      setTeamReport(null);
+      setTeamGoalInput("");
+      setTeamMessage("Owner session locked. Team report and goal were cleared.");
     }
   }, [ownerToken]);
 
