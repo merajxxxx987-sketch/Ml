@@ -45,6 +45,7 @@ jobs:
         run: python -m unittest discover -s tests -v
       - name: Build base worker image
         run: docker build --progress=plain -f Dockerfile -t uaa-tool-worker:test .
+          docker run --rm --entrypoint python uaa-tool-worker:test -c 'import os; m=os.stat("/workspaces").st_mode; assert m & 0o2770 == 0o2770'
 
   reverse-engineering-image:
     runs-on: ubuntu-latest
@@ -59,6 +60,7 @@ jobs:
           docker build --progress=plain -f ReverseEngineering.Dockerfile -t uaa-reverse:test .
           docker run --rm uaa-reverse:test jadx --version
           docker run --rm uaa-reverse:test apktool --version
+          docker run --rm --entrypoint python uaa-reverse:test -c 'import os; m=os.stat("/workspaces").st_mode; assert m & 0o2770 == 0o2770'
 
   android-sdk-image:
     runs-on: ubuntu-latest
@@ -89,6 +91,7 @@ jobs:
           docker run --rm uaa-security-scan:test semgrep --version
           docker run --rm uaa-security-scan:test gitleaks version
           docker run --rm uaa-security-scan:test trivy --version
+          docker run --rm --entrypoint python uaa-security-scan:test -c 'import os; m=os.stat("/workspaces").st_mode; assert m & 0o2770 == 0o2770'
 
   mobsf-compose:
     runs-on: ubuntu-latest
