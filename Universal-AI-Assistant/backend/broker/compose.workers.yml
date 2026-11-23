@@ -6,6 +6,7 @@ services:
       context: .
       dockerfile: consumer.Dockerfile
     restart: unless-stopped
+    group_add: ["10001"]
     depends_on:
       general-worker: {condition: service_healthy}
       reverse-worker: {condition: service_healthy}
