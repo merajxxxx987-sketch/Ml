@@ -92,3 +92,13 @@ The owner approval queue endpoints are:
 - The agent waits for the configured bounded period (UAA_AGENT_TOOL_WAIT_SECONDS, default 15 seconds, maximum 900). If the worker has not completed, the agent reports the job as queued/leased/running; the owner can monitor or cancel it in Admin. No direct model-to-worker HTTP dispatch remains enabled.
 - The retired /v1/tools/dispatch endpoint returns HTTP 410. Agent tool cancellation now changes the durable broker state; the consumer observes cancellation and relays it to the correct general, reverse-engineering or security worker.
 - This path is implemented in source only. The gateway, broker consumer and specialist workers must share the configured private database/artifact storage and private HTTPS network before a tool call can execute live.
+
+
+## Coordinated agent team API
+- Added owner-authenticated `POST /v1/teams/run` for a bounded team of up to eight specialist agents.
+- Team plans validate agent IDs, task IDs, duplicate/unknown dependencies, dependency cycles, task bounds and the independent-review rule before any provider call.
+- Tasks execute dependency-first. Completed prerequisite findings are handed to dependent agents as bounded, explicitly untrusted data; failed prerequisites block dependent tasks while unrelated tasks continue.
+- When requested (default), a separate Skeptic agent reviews the completed team output. Skeptic cannot be assigned as a worker in a plan that requires independent review. Invalid reviewer JSON fails closed.
+- Each member still uses the existing server-side provider policy, signed owner principal, canonical playbook, and existing artifact/tool allowlists. No provider credential, tool path, shell command or arbitrary URL is accepted by the team request.
+- Added unit tests for dependency handoffs, failure/blocking behavior, invalid/cyclic plans, independent review and mismatched agent results, plus API tests for signed-owner enforcement and route behavior.
+- This is code implementation only: no live provider call or deployed gateway is claimed. Free-only provider policy remains enabled by default; provider keys are not added.
