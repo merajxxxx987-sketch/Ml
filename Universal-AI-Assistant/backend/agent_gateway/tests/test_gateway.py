@@ -740,12 +740,23 @@ class AgentGatewayTests(unittest.TestCase):
             "GROQ_API_KEY": "key", "GROQ_MODEL": "llama-model",
             "OPENROUTER_API_KEY": "key", "OPENROUTER_MODEL": "vendor/model",
         }, clear=True):
-            self.assertIsNotNone(app._provider_config("gemini"))
+            self.assertIsNone(app._provider_config("gemini"))
             self.assertIsNone(app._provider_config("qwen"))
             self.assertIsNone(app._provider_config("groq"))
             self.assertIsNone(app._provider_config("openrouter"))
-            with patch.dict(os.environ, {"GEMINI_MODEL": "gemini-paid-model"}):
-                self.assertIsNone(app._provider_config("gemini"))
+            with patch.dict(os.environ, {"UAA_ALLOW_FREE_TIER_DATA_SHARING": "true"}):
+                self.assertIsNotNone(app._provider_config("gemini"))
+                with patch.dict(os.environ, {"GEMINI_MODEL": "gemini-paid-model"}):
+                    self.assertIsNone(app._provider_config("gemini"))
+
+    def test_free_tier_gemini_requires_explicit_data_sharing_consent(self):
+        with patch.dict(os.environ, {
+            "GEMINI_API_KEY": "key", "GEMINI_MODEL": "gemini-3.8-flash",
+            "UAA_FREE_ONLY": "true",
+        }, clear=True):
+            self.assertIsNone(app._provider_config("gemini"))
+            with patch.dict(os.environ, {"UAA_ALLOW_FREE_TIER_DATA_SHARING": "true"}):
+                self.assertIsNotNone(app._provider_config("gemini"))
 
     def test_paid_provider_requires_explicit_free_only_opt_out(self):
         with patch.dict(os.environ, {
