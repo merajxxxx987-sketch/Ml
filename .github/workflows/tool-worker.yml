@@ -134,6 +134,7 @@ jobs:
       - uses: actions/checkout@v4
       - name: Validate private worker stack and security invariants
         run: |
+          touch /tmp/worker-ca.crt /tmp/worker.crt /tmp/worker.key
           docker compose -f compose.workers.yml config --format json > /tmp/uaa-workers-compose.json
           python - <<'PY'
           import json
@@ -222,7 +223,7 @@ jobs:
       - uses: actions/checkout@v4
       - name: Validate private gateway stack and security invariants
         run: |
-          touch .env
+          touch .env /tmp/worker-ca.crt
           docker compose -f compose.gateway.yml config --format json > /tmp/uaa-gateway-compose.json
           python - <<'PY'
           import json
