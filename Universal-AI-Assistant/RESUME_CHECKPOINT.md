@@ -1051,3 +1051,16 @@ This section is the authoritative handoff point. If the user opens a new chat/ta
 - Added explicit free-tier data-sharing consent gate: Gemini free tier is disabled unless `UAA_ALLOW_FREE_TIER_DATA_SHARING=true`; the free-tier policy may permit provider use of submitted data to improve products. This avoids silently sending private repository/user data to the free provider. The user has not explicitly approved that data-sharing tradeoff, so no live provider call is enabled.
 - Updated proposal protocol bounds to align with the model envelope: 8 KB current-file context, up to 20 KB generated replacement, bounded to 8,192 output tokens; provider/tool-loop output ceilings remain bounded. The shared proposal store retains its 64 KB cap for non-agent proposals.
 - Added test for the free-tier privacy gate. CI remains blocked before runner allocation.
+
+
+## Final continuation note — 2026-11-23
+- Added owner-scoped `GET /v1/teams` history endpoint and mobile history list; tapping a saved run loads its persisted full report.
+- Added recent task events to the status endpoint and mobile live status display.
+- Owner cancellation now attempts to cancel the server team task before revoking the session; the gateway cancellation handler also finds audited broker tool jobs created by that team and requests their durable cancellation. This remains best-effort for already-started external work.
+- Added gateway Compose template and CI validation for ingress/worker/broker network separation. The gateway is not deployed.
+- Free-tier Gemini consent is now explicitly gated off by default. Official Google pricing currently lists `gemini-3.8-flash` as free-tier, but also states free-tier data may be used to improve Google products. No live call is made without owner opt-in and server-side key configuration.
+- AI proposal generation is restricted to 8 KB existing-file context and 20 KB replacement output, with 8,192-token ceiling and mandatory pending-owner approval.
+- Latest Actions jobs continue to fail before runner allocation: `runner_name=""`, `steps=[]`. No tests, typecheck, Docker build or APK build have run in the latest attempts.
+- Remaining external gates: explicit free-tier data-sharing decision; deployment credentials/infrastructure (PostgreSQL, private object storage, TLS CA/certs, worker tokens, GitHub credential, owner hash/signing secret); a distributed Postgres-backed executor to replace the single-process SQLite team runner; working GitHub Actions runners; and physical Redmi 13C testing. These cannot be honestly marked complete from repository edits alone.
+- PR #1 remains Open, Draft and Unmerged; main branch remains untouched. No APK link.
+- Approximate engineering progress: **76%** (estimate only; not test/deployment completion).
