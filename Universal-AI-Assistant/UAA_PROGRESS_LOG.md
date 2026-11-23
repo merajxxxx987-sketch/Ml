@@ -249,3 +249,11 @@
 - Owner-scoped artifact/job history APIs and mobile Admin history/auto-refresh are present.
 - Re-ran failed Agent Core and Worker CI jobs once; GitHub still allocated no runners (empty runner_name, zero steps). Latest CI remains unverified.
 - No production deployment or device verification. PR #1 remains Draft and Unmerged.
+
+
+### 2026-11-23 — Worker response integrity
+- Worker consumer now binds every response to the exact claimed job ID and requested operation, rejecting missing/mismatched fields and invalid status values before persisting results.
+- Added regression tests for mismatched job IDs/operations, missing fields and invalid statuses.
+- Latest commits: `529c3d0a7fb3559013e17617bf71388cb28f225b` and `1526104b8f9badfad8b237b7b4eb993c7cb962de`.
+- Latest CI runs (45100899135, 45100899031) failed before runner steps; no test/typecheck/image/APK execution is confirmed.
+- Project remains approximately 59%; PR #1 Draft/Unmerged; no deployment or physical-device verification.
