@@ -44,7 +44,8 @@ jobs:
       - name: Run worker safety tests
         run: python -m unittest discover -s tests -v
       - name: Build base worker image
-        run: docker build --progress=plain -f Dockerfile -t uaa-tool-worker:test .
+        run: |
+          docker build --progress=plain -f Dockerfile -t uaa-tool-worker:test .
           docker run --rm --entrypoint python uaa-tool-worker:test -c 'import os; m=os.stat("/workspaces").st_mode; assert m & 0o2770 == 0o2770'
 
   reverse-engineering-image:
