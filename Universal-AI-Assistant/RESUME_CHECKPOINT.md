@@ -993,3 +993,9 @@ This section is the authoritative handoff point. If the user opens a new chat/ta
 - Verification status: source and test files are committed, but test suites have not yet been executed in this environment. Previous GitHub Actions runner failures remain an external verification blocker; do not describe these tests as passing until a runner actually executes them.
 - Next: review endpoint/model limits and test discovery, inspect worker consumer terminal-state/retry behavior and mobile client integration, then attempt CI only if runner availability has recovered.
 - Approximate overall UAA progress: **67%** (engineering estimate; coordinated execution code now exists, but live provider, worker, deployment and physical-device gates remain open).
+
+
+### Follow-up — mobile team API client
+- Added typed `runRemoteTeam()` to `packages/agent-core/src/gateway-client.ts`; it validates task count, IDs, agent assignments, dependency references, artifact ID, output token bounds and the independent-review rule before sending an authenticated request to `POST /v1/teams/run`.
+- Added gateway-client tests for signed-session transmission, dependency handoff payload, and rejection of malformed plans before network access.
+- This is a client API only; the mobile UI has not yet been connected to the team-run flow. No live provider call or runtime test is claimed.
