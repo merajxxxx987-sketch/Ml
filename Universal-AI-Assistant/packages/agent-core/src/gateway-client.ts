@@ -127,7 +127,7 @@ export function createAgentGitHubProposal(
       typeof request.path !== "string" ||
       !request.path.startsWith("Universal-AI-Assistant/") ||
       request.path.includes("..") || request.path.startsWith("/") ||
-      typeof request.goal !== "string" || !request.goal.trim() || request.goal.length > 3000 ||
+      typeof request.goal !== "string" || !request.goal.trim() || request.goal.length > 2500 ||
       (request.maxOutputTokens !== undefined &&
         (!Number.isInteger(request.maxOutputTokens) || request.maxOutputTokens < 256 || request.maxOutputTokens > 8192))) {
     throw new Error("AI proposal request is invalid.");
@@ -142,7 +142,7 @@ export function createAgentGitHubProposal(
         taskId: request.taskId,
         path: request.path,
         goal: request.goal,
-        maxOutputTokens: request.maxOutputTokens ?? 4096
+        maxOutputTokens: request.maxOutputTokens ?? 8192
       })
     }
   ).then(result => {
