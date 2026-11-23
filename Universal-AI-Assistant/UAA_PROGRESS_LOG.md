@@ -281,3 +281,9 @@
 - Independent Skeptic review is separate from assigned task agents and fails closed when the response is malformed.
 - Added tests and docs; execution/deployment/CI remain unverified pending a functioning runner and live free-tier provider configuration.
 - Estimated overall progress: 67%.
+
+
+## 2026-11-23 — Mobile client for team orchestration
+- Added typed `runRemoteTeam()` client method with request validation and authenticated POST to the team endpoint.
+- Added client tests for safe request payload and malformed-plan rejection. UI wiring and runtime/CI execution remain pending.
+- Estimated overall progress: 68%.
