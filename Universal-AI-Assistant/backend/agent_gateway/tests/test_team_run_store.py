@@ -1,0 +1,56 @@
+import os
+import tempfile
+import unittest
+from unittest.mock import patch
+
+import team_run_store
+
+
+class TeamRunStoreTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.env = patch.dict(os.environ, {
+            "UAA_TEAM_RUN_DB_PATH": self.temp.name + "/team.sqlite3"
+        }, clear=False)
+        self.env.start()
+
+    def tearDown(self):
+        self.env.stop()
+        self.temp.cleanup()
+
+    def test_run_state_events_and_report_are_persisted_and_owner_scoped(self):
+        run = team_run_store.create_run(actor_id="owner", workspace_id="personal", goal="Coordinate")
+        run_id = run["runId"]
+        self.assertEqual(run["status"], "queued")
+        self.assertTrue(team_run_store.mark_running(run_id, "owner", "personal"))
+        team_run_store.update_task(run_id, "owner", "personal", "research", "running")
+        team_run_store.update_task(run_id, "owner", "personal", "research", "completed")
+        report = {"accepted": True, "completed": 1, "total": 1, "reviewStatus": "passed"}
+        team_run_store.finish_run(run_id, "owner", "personal", report)
+        loaded = team_run_store.get_run(run_id, "owner", "personal")
+        self.assertEqual(loaded["status"], "completed")
+        self.assertEqual(loaded["report"], report)
+        events = team_run_store.list_events(run_id, "owner", "personal")
+        self.assertEqual(events[0]["eventType"], "team.queued")
+        self.assertEqual(events[-1]["eventType"], "team.completed")
+        with self.assertRaises(KeyError):
+            team_run_store.get_run(run_id, "another-owner", "personal")
+
+    def test_cancel_request_and_gateway_restart_are_explicit_terminal_states(self):
+        run = team_run_store.create_run(actor_id="owner", workspace_id="personal", goal="Cancel me")
+        run_id = run["runId"]
+        team_run_store.mark_running(run_id, "owner", "personal")
+        requested = team_run_store.request_cancel(run_id, "owner", "personal")
+        self.assertEqual(requested["status"], "cancel_requested")
+        self.assertTrue(team_run_store.is_cancel_requested(run_id))
+        team_run_store.fail_run(run_id, "owner", "personal", "cancelled_by_owner")
+        self.assertEqual(team_run_store.get_run(run_id, "owner", "personal")["status"], "cancelled")
+
+        interrupted = team_run_store.create_run(actor_id="owner", workspace_id="personal", goal="Restart me")
+        self.assertTrue(team_run_store.mark_running(interrupted["runId"], "owner", "personal"))
+        self.assertEqual(team_run_store.mark_active_interrupted(), 1)
+        self.assertEqual(team_run_store.get_run(interrupted["runId"], "owner", "personal")["status"], "interrupted")
+
+
+if __name__ == "__main__":
+    unittest.main()
