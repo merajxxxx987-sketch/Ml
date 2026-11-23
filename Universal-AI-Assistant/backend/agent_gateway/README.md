@@ -117,3 +117,14 @@ The mobile Team tab now offers a bounded Research workflow (Scout → Verity →
 - Other agents cannot create repository proposals. No arbitrary paths, URLs, shell commands, provider keys or client-supplied file content are accepted.
 - The mobile Tools tab now includes an agent selector, target path, goal and proposal-generation action. It refreshes the approval queue and opens the full preview. Approve/reject remain separate explicit owner actions.
 - Automated route/client tests were added. Their execution is pending the next GitHub Actions run; no test success is claimed.
+
+
+## Persistent coordinated team runs
+- `POST /v1/teams/run` validates and enqueues a bounded team plan, returning a private `runId` with HTTP 202.
+- `GET /v1/teams/{run_id}` returns owner/workspace-scoped run status, current task, final report and sanitized failure code.
+- `GET /v1/teams/{run_id}/events` returns bounded lifecycle/progress events.
+- `POST /v1/teams/{run_id}/cancel` requests cancellation and cancels the in-process provider task. The mobile client polls status and automatically requests server cancellation if the owner locks or presses Cancel.
+- Run metadata and final team reports are stored in a private SQLite database at `UAA_TEAM_RUN_DB_PATH` (default `/data/uaa-team-runs.sqlite3`); the path must be mounted on a private persistent volume. Prompts and provider credentials are not stored in this database. The report contains agent output, so treat the database as private owner data.
+- Current executor is intentionally single-process and single-replica. On gateway startup, unfinished runs are marked `interrupted`; they are not silently replayed. This is persisted run history and cooperative cancellation, not yet a distributed Postgres-backed worker/lease queue. Do not scale the gateway horizontally until that executor is replaced.
+- If a cancellation occurs during an active provider/tool call, cancellation is best-effort at the async task boundary; any already-started external worker operation must still be monitored/cancelled through the existing broker. A cancelled HTTP client alone is not proof that remote work stopped.
+- CI tests cover status persistence, owner scoping, progress events, restart interruption and cancellation. They remain unverified until Actions runs on a working runner.
