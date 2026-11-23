@@ -37,7 +37,8 @@ RUN pip install --no-cache-dir -r requirements.txt
 COPY app.py .
 RUN useradd --create-home --uid 10001 worker \
     && mkdir -p /workspaces \
-    && chown -R worker:worker /workspaces /opt/worker /opt/tools
+    && chown -R worker:worker /workspaces /opt/worker /opt/tools \
+    && chmod 2770 /workspaces
 USER 10001:10001
 
 EXPOSE 8080
