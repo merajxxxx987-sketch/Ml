@@ -142,6 +142,8 @@ jobs:
           services = config["services"]
           assert set(services) == {"broker-consumer", "general-worker", "reverse-worker", "source-worker"}
           assert config["networks"]["worker-private"]["internal"] is True
+          assert not config["networks"]["broker-egress"].get("internal", False)
+          assert "10001" in services["broker-consumer"].get("group_add", [])
           for name, service in services.items():
               assert service.get("read_only") is True, name
               assert "ALL" in service.get("cap_drop", []), name
