@@ -71,3 +71,9 @@ This is source code, not a verified APK. APK generation and real-device verifica
 - Unfinished runs are marked interrupted on gateway restart rather than silently replayed. Current executor requires one gateway process/replica and a persistent private `/data` volume; it is not yet a distributed Postgres worker queue.
 - Atlas, Forge and Sentinel can draft one complete file change through the private gateway. The draft is stored as a pending proposal and requires full preview plus explicit owner approval before any feature-branch commit.
 - These code paths are not considered live until a free-tier provider credential is configured server-side, the gateway and worker are deployed, CI executes successfully, and the Android app is physically tested.
+
+
+## Deployment boundary
+- Private gateway and worker Compose templates now define ingress/private-worker/broker-egress network separation, persistent data mounts and container hardening. They are templates only; no services, cloud database, object bucket, DNS or TLS CA have been provisioned.
+- The gateway currently runs one in-process team executor backed by private SQLite. Do not scale it horizontally; active runs are marked interrupted on restart.
+- Gemini free-tier execution is privacy-gated and remains disabled until the owner explicitly accepts the provider's free-tier data-sharing terms.
