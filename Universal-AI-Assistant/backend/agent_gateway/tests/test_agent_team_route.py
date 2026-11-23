@@ -60,9 +60,8 @@ class AgentTeamRouteTests(unittest.TestCase):
         async def fake_run(agent_id, request, principal):
             if agent_id == "skeptic":
                 return {"text": json.dumps({
-                    "type": "final",
-                    "text": json.dumps({"approved": True, "summary": "Independent review passed.", "findings": []})
-                })}
+                    "approved": True, "summary": "Independent review passed.", "findings": []
+                }), "finishReason": "stop"}
             return {"text": f"Finding by {agent_id}", "provider": "gemini", "finishReason": "stop", "toolCalls": []}
 
         token = self.owner_token()
