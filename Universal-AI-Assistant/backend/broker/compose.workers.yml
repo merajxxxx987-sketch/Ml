@@ -165,7 +165,9 @@ services:
 
 volumes:
   broker-scratch:
+    name: uaa-broker-scratch
   worker-workspaces:
+    name: uaa-worker-workspaces
   trivy-cache:
     external: true
     name: ${UAA_TRIVY_CACHE_VOLUME:-uaa-trivy-cache}
