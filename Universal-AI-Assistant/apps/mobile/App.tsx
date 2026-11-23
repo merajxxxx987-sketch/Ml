@@ -334,7 +334,12 @@ export default function App() {
           requireIndependentReview:true,
           ...(ownedArtifact?.status==="approved" ? {artifactId:ownedArtifact.artifactId} : {})
         },
-        controller.signal
+        controller.signal,
+        status => setTeamMessage(
+          "Team " + status.status +
+          (status.currentTaskId ? " · working on " + status.currentTaskId : "") +
+          (status.report ? " · " + status.report.completed + "/" + status.report.total + " tasks complete" : "")
+        )
       );
       if (controller.signal.aborted) return;
       setTeamReport(result);
@@ -718,6 +723,7 @@ export default function App() {
           <TouchableOpacity disabled={teamBusy||!teamGoalInput.trim()} onPress={runCoordinatedTeam} style={[s.button,(teamBusy||!teamGoalInput.trim())&&s.disabled]}>
             <Text style={s.buttonText}>{teamBusy?"TEAM IS WORKING…":"START COORDINATED TEAM →"}</Text>
           </TouchableOpacity>
+          {teamBusy ? <TouchableOpacity onPress={()=>teamAbortRef.current?.abort()} style={[s.button,{backgroundColor:"#53323a"}]}><Text style={[s.buttonText,{color:"#ffe2e7"}]}>CANCEL TEAM RUN</Text></TouchableOpacity> : null}
           <Text style={s.small}>{teamMessage}</Text>
           {teamReport ? <Text selectable style={s.copy}>Review: {teamReport.reviewStatus} · Completed: {teamReport.completed}/{teamReport.total}</Text> : null}
         </View>
