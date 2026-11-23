@@ -1,0 +1,66 @@
+import unittest
+from agent_team import TeamPlanError, execute_team, validate_team_plan
+
+
+def task(task_id, agent="atlas", dependencies=None):
+    return {"id": task_id, "title": task_id, "description": "Handle " + task_id,
+            "assignedTo": agent, "dependsOn": dependencies or []}
+
+
+class AgentTeamTests(unittest.IsolatedAsyncioTestCase):
+    async def test_dependency_handoff_reaches_next_agent(self):
+        received = []
+        async def run(agent_id, task_id, prompt):
+            received.append((agent_id, task_id, prompt))
+            return {"agentId": agent_id, "taskId": task_id, "text": "Finding from " + task_id}
+        async def review(agent_id, prompt):
+            self.assertEqual(agent_id, "skeptic")
+            self.assertIn("Finding from research", prompt)
+            return {"text": '{"approved":true,"summary":"Looks complete.","findings":[]}'}
+        report = await execute_team("Complete the feature", [
+            task("research", "scout"),
+            task("verify", "verity", ["research"]),
+        ], run, review)
+        self.assertEqual(report["reviewStatus"], "passed")
+        self.assertEqual(report["completed"], 2)
+        self.assertIn("Finding from research", received[1][2])
+
+    async def test_failed_dependency_blocks_child_but_unrelated_task_runs(self):
+        called = []
+        async def run(agent_id, task_id, prompt):
+            called.append(task_id)
+            if task_id == "broken":
+                raise RuntimeError("provider unavailable")
+            return {"agentId": agent_id, "taskId": task_id, "text": "ok"}
+        report = await execute_team("goal", [
+            task("broken"), task("child", "forge", ["broken"]), task("other", "pixel")
+        ], run, require_review=False)
+        statuses = {item["taskId"]: item["status"] for item in report["executions"]}
+        self.assertEqual(statuses, {"broken": "failed", "child": "blocked", "other": "completed"})
+        self.assertNotIn("child", called)
+        self.assertIn("other", called)
+
+    async def test_bad_plan_is_rejected_before_any_agent_call(self):
+        called = False
+        async def run(*_args):
+            nonlocal called
+            called = True
+            return {}
+        with self.assertRaises(TeamPlanError):
+            await execute_team("goal", [task("a", dependencies=["b"]), task("b", dependencies=["a"])], run)
+        self.assertFalse(called)
+
+    async def test_skeptic_cannot_be_assigned_when_independent_review_is_required(self):
+        self.assertTrue(any("Skeptic" in item for item in validate_team_plan(
+            "goal", [task("review", "skeptic")], True
+        )))
+
+    async def test_mismatched_agent_response_fails_closed(self):
+        async def run(agent_id, task_id, prompt):
+            return {"agentId": "mira", "taskId": task_id, "text": "forged"}
+        report = await execute_team("goal", [task("one", "forge")], run, require_review=False)
+        self.assertEqual(report["executions"][0]["status"], "failed")
+
+
+if __name__ == "__main__":
+    unittest.main()
