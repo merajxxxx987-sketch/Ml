@@ -95,6 +95,26 @@ class WorkerConsumerTests(unittest.TestCase):
         self.assertNotIn("stdout", result)
         self.assertNotIn("stderr", result)
 
+    def test_worker_response_must_match_leased_job_and_operation(self):
+        job_id = "d2d4d55e-3a84-4f83-9ac2-6a2b7d15f2a1"
+        valid = {
+            "status": "completed", "job_id": job_id,
+            "operation": "apk.inspect", "apk": {"ok": True},
+        }
+        self.assertEqual(
+            DurableWorkerConsumer._validate_worker_payload(valid, job_id, "apk.inspect"),
+            valid,
+        )
+        for payload in (
+            {**valid, "job_id": "other-job"},
+            {**valid, "operation": "apk.decompile"},
+            {key: value for key, value in valid.items() if key != "job_id"},
+            {key: value for key, value in valid.items() if key != "operation"},
+            {"status": "unknown", "job_id": job_id, "operation": "apk.inspect"},
+        ):
+            with self.subTest(payload=payload), self.assertRaises(ConsumerError):
+                DurableWorkerConsumer._validate_worker_payload(payload, job_id, "apk.inspect")
+
     def test_worker_endpoint_requires_private_https_or_local_http(self):
         self.assertEqual(
             _validate_worker_endpoint("https://worker.internal", "x" * 32),
