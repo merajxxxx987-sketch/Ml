@@ -108,3 +108,12 @@ The mobile-safe `@uaa/agent-core` gateway client now exposes `runRemoteTeam()` w
 
 
 The mobile Team tab now offers a bounded Research workflow (Scout → Verity → Echo) and Engineering workflow (Atlas → Pixel → Forge → Sentinel), followed by independent Skeptic review. The screen clearly states that this coordination does not yet edit GitHub files or execute code changes. Team goals/results are kept in memory only and are cleared, with the in-flight request aborted, when the owner session locks.
+
+
+## AI-generated GitHub proposals (owner review required)
+- `POST /v1/agents/{atlas|forge|sentinel}/propose` accepts a signed owner session, a bounded goal and one project-relative file path.
+- The gateway reads only that file, bounds its context, asks the selected engineering agent for a strict JSON replacement, verifies the returned path exactly matches the owner-selected path, enforces the 64 KB proposal limit and delegates secret-pattern checks to the proposal store.
+- The result is stored as a pending proposal. This endpoint never commits. The owner must inspect the full proposal and explicitly approve it in the Tools tab; approval is still restricted to the configured feature branch and uses the captured base SHA to reject stale edits.
+- Other agents cannot create repository proposals. No arbitrary paths, URLs, shell commands, provider keys or client-supplied file content are accepted.
+- The mobile Tools tab now includes an agent selector, target path, goal and proposal-generation action. It refreshes the approval queue and opens the full preview. Approve/reject remain separate explicit owner actions.
+- Automated route/client tests were added. Their execution is pending the next GitHub Actions run; no test success is claimed.
