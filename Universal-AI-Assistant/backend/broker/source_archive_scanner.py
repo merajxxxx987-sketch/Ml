@@ -214,7 +214,6 @@ class SourceArchiveScannerBackend:
             self.workspace_root.mkdir(mode=0o2770, parents=True, exist_ok=True)
             if self.workspace_root.is_symlink():
                 raise SourceArchiveScanError("scanner workspace root cannot be a symlink")
-            os.chmod(self.workspace_root, 0o2770, follow_symlinks=False)
             root = self.workspace_root.resolve()
             if root != self.workspace_root.absolute():
                 raise SourceArchiveScanError("scanner workspace root changed unexpectedly")
