@@ -349,7 +349,9 @@ export default function App() {
         {role:"assistant",content:lines.join("\n\n")}
       ].slice(-24));
     } catch (error) {
-      setTeamMessage(error instanceof Error ? error.message : "Coordinated team request failed.");
+      if (!controller.signal.aborted) {
+        setTeamMessage(error instanceof Error ? error.message : "Coordinated team request failed.");
+      }
     } finally {
       clearTimeout(timeout);
       if (teamAbortRef.current === controller) teamAbortRef.current = null;
