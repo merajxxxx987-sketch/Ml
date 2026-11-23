@@ -1074,3 +1074,8 @@ This section is the authoritative handoff point. If the user opens a new chat/ta
 - Increased structured response parsing limits only within fixed 100 KB final-text / 128 KB envelope ceilings; AI-generated file proposals remain capped at 20 KB with 8 KB current-file context.
 - Added dummy TLS-file creation to config-only CI validation to avoid false Compose config failures from absent bind-mount paths.
 - No code test/build has executed. Latest Actions jobs are still runner-infrastructure blocked (zero steps, no runner name).
+
+
+### Domain and hosting constraint
+- Existing DuckDNS domain: `merajuaa.duckdns.org`. DNS resolution, HTTPS certificate and reverse-proxy routing remain unverified.
+- Hosting decision is still free-first. Render free Docker was rejected because it sleeps and lacks persistent disk; do not deploy the SQLite-backed team runner there. Northflank Sandbox was noted as potentially requiring a payment method. No hosting provider is definitively selected, and no paid service is authorized.
