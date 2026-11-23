@@ -727,7 +727,8 @@ export async function runRemoteTeam(
   session: AgentGatewaySession,
   request: AgentTeamRunRequest,
   signal?: AbortSignal,
-  onProgress?: (status: AgentTeamRunStatus) => void
+  onProgress?: (status: AgentTeamRunStatus) => void,
+  onAccepted?: (runId: string) => void
 ): Promise<AgentTeamRunResult> {
   if (!request || typeof request.goal !== "string" || !request.goal.trim() ||
       request.goal.length > 2000 || !Array.isArray(request.tasks) ||
@@ -780,6 +781,7 @@ export async function runRemoteTeam(
   if (!accepted || accepted.accepted !== true || !/^[0-9a-f]{32}$/.test(accepted.runId)) {
     throw new Error("Gateway returned an invalid team run acknowledgement.");
   }
+  onAccepted?.(accepted.runId);
 
   const cancelOnAbort = () => {
     void cancelRemoteTeamRun(session, accepted.runId).catch(() => undefined);
