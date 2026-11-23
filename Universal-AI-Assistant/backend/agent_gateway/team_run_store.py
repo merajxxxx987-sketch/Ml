@@ -96,6 +96,25 @@ def create_run(*, actor_id: str, workspace_id: str, goal: str) -> dict:
         db.close()
 
 
+def list_runs(actor_id: str, workspace_id: str, *, limit: int = 20) -> list[dict]:
+    if type(limit) is not int or not 1 <= limit <= 50:
+        raise ValueError("Team run history limit must be between 1 and 50.")
+    db = _connect()
+    try:
+        rows = db.execute("""
+            SELECT run_id,goal,status,current_task_id,error_code,created_at,updated_at
+            FROM team_runs WHERE actor_id=? AND workspace_id=?
+            ORDER BY created_at DESC LIMIT ?
+        """, (actor_id, workspace_id, limit)).fetchall()
+        return [{
+            "runId": row["run_id"], "goal": row["goal"], "status": row["status"],
+            "currentTaskId": row["current_task_id"], "errorCode": row["error_code"],
+            "createdAt": row["created_at"], "updatedAt": row["updated_at"],
+        } for row in rows]
+    finally:
+        db.close()
+
+
 def get_run(run_id: str, actor_id: str, workspace_id: str) -> dict:
     db = _connect()
     try:
