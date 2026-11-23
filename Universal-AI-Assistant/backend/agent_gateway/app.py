@@ -135,7 +135,7 @@ class AgentProposalRequest(BaseModel):
     task_id: str = Field(alias="taskId", min_length=1, max_length=128, pattern=r"^[A-Za-z0-9_.:-]{1,128}$")
     path: str = Field(min_length=1, max_length=240)
     goal: str = Field(min_length=1, max_length=2500)
-    max_output_tokens: int = Field(default=4096, alias="maxOutputTokens", ge=256, le=8192)
+    max_output_tokens: int = Field(default=8192, alias="maxOutputTokens", ge=256, le=8192)
 
 
 class ArtifactJobRequest(BaseModel):
