@@ -319,3 +319,10 @@
 - Single-process SQLite executor only; gateway restart marks active runs interrupted. Distributed Postgres worker/lease execution and crash resume remain pending.
 - Free-tier provider credentials, worker/gateway deployment and Redmi physical test remain pending.
 - Estimated engineering progress: 74%.
+
+
+## 2026-11-23 — Gateway deployment template and provider privacy gate
+- Added private gateway Compose template and CI policy validation; documented operator setup, ingress proxy and worker network separation.
+- Added free-tier Gemini data-sharing consent gate (default off) and test; private prompts/code are not sent until owner explicitly opts in.
+- Tightened AI proposal context/output limits to fit the model response envelope.
+- No infrastructure or live provider configured; CI still fails before runner allocation.
