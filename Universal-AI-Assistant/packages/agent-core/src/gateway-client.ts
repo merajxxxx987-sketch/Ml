@@ -691,6 +691,12 @@ export interface AgentTeamRunEvent {
   payload: Record<string, unknown>;
   createdAt: string;
 }
+export function fetchRemoteTeamRun(
+  session: AgentGatewaySession, runId: string
+): Promise<AgentTeamRunStatus> {
+  if (!/^[0-9a-f]{32}$/.test(runId)) throw new Error("Team run identifier is invalid.");
+  return requestJson(session, "/v1/teams/" + runId, {method:"GET"});
+}
 export interface AgentTeamRunStatus {
   runId: string;
   goal: string;
