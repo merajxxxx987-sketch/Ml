@@ -134,7 +134,7 @@ class AgentProposalRequest(BaseModel):
     model_config = ConfigDict(populate_by_name=True, extra="forbid")
     task_id: str = Field(alias="taskId", min_length=1, max_length=128, pattern=r"^[A-Za-z0-9_.:-]{1,128}$")
     path: str = Field(min_length=1, max_length=240)
-    goal: str = Field(min_length=1, max_length=3000)
+    goal: str = Field(min_length=1, max_length=2500)
     max_output_tokens: int = Field(default=4096, alias="maxOutputTokens", ge=256, le=8192)
 
 
@@ -1215,7 +1215,7 @@ async def create_agent_github_proposal(
     except HTTPException as error:
         if error.status_code != 404:
             raise
-    if len(current_content.encode("utf-8")) > 16000:
+    if len(current_content.encode("utf-8")) > 8000:
         raise HTTPException(status_code=413, detail="The selected file is too large for a safe AI proposal context.")
 
     prompt = (
@@ -1225,7 +1225,7 @@ async def create_agent_github_proposal(
         + current_content[:12000] + "\n"
         "Return ONLY one JSON object with exactly these keys: path, content, message. "
         "path must equal the requested path exactly. content must be the complete replacement UTF-8 file, "
-        "at most 64000 bytes. message must be a concise commit message under 160 characters. "
+        "at most 20000 bytes. message must be a concise commit message under 160 characters. "
         "Do not claim the change is committed, tested, deployed or approved. If the goal is unsafe or "
         "cannot be completed responsibly, return a JSON object with empty content and explain in message."
     )
@@ -1249,12 +1249,12 @@ async def create_agent_github_proposal(
             or not isinstance(proposal_data.get("message"), str)
             or not proposal_data["message"].strip()
             or len(proposal_data["message"]) > 160
-            or len(proposal_data["content"].encode("utf-8")) > 64000):
+            or len(proposal_data["content"].encode("utf-8")) > 20000):
         raise HTTPException(status_code=422, detail="The agent proposal failed strict path/content validation; no file was changed.")
     proposal = await github_proposals.create(
         target_path, proposal_data["content"], proposal_data["message"]
     )
-    return {"proposal": proposal, "baseSha": current_sha, "requiresOwnerApproval": True}
+    return {"proposal": proposal, "baseSha": proposal.get("baseSha"), "requiresOwnerApproval": True}
 
 
 async def _execute_persisted_team_run(
