@@ -936,3 +936,16 @@ This section is the authoritative handoff point. If the user opens a new chat/ta
 - No live gateway, MobSF, worker or consumer deployment; no live source scan; no TLS CA/shared workspace mount or trusted source policy configured; no Redmi 13C physical verification. Keep release gates unchanged.
 - PR #1 remains Draft and Unmerged. Do not provide APK download until the entire app, autonomous agent communication, and end-to-end verification are complete.
 - Current approximate overall UAA progress: **59%**.
+
+
+## Resume update — 2026-11-23
+- Continued from source archive scanner / mobile Admin integration.
+- Hardened ZIP extraction to reject empty path components after normalization; added regression test.
+- Bounded combined scanner-version attestation before trusted policy approval; added fail-closed test.
+- Source APK scanner lease extended to 1200 seconds for the three-scanner workflow; gateway test asserts the configured lease.
+- Mobile scan request now has a 20-minute abort timeout; intentional rescan uses a fresh idempotency key.
+- Added owner-scoped artifact/job history APIs and mobile history refresh; active job polling every 5 seconds.
+- Trivy source scans run offline; operator must preload a trusted DB.
+- Latest CI reruns on 2026-11-23 still failed before runner allocation (runner_name empty, steps empty) for both Agent Core and Worker workflows. This is infrastructure/no-runner failure, not evidence of test assertion failures.
+- CI is unverified for latest changes. No deployment, live scanner, physical Redmi 13C test, or APK release.
+- PR #1 remains Draft and Unmerged.
