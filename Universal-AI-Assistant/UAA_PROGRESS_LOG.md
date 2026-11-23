@@ -266,3 +266,11 @@
 - Fixed shared-volume permissions between consumer UID 10002 and worker UID/GID 10001; source scan extraction now exposes only group-readable source files. Added regression tests for these permissions.
 - Compose template is not deployed; operator-managed secrets, TLS, PostgreSQL, bucket and Trivy DB are prerequisites. No live worker test or device test.
 - Approximate progress: 65%; PR #1 remains Draft/Unmerged.
+
+
+### Follow-up — Gateway shared workspace + CI runner status
+- Gateway source archive scanning now shares the named `uaa-worker-workspaces` volume with scanner workers; documented supplementary group 10001, `/workspaces` mount, internal CA trust and private network attachment.
+- Source scan job/source directories use setgid group permissions; source files are group-readable (0640). Added scanner-tree permission regression coverage.
+- Added CI smoke assertions for workspace directory mode in general, reverse-engineering and source-scanner images, and Compose network/volume/security invariants.
+- CI run IDs 45103001656 (Tool Worker) and 45103001670 (Agent Core) for code head `23e76bcb4e7aaa7c88c1c33b876605e11de2b131` again failed before any job steps; selected job step lists are empty and log blobs unavailable. No code test/build ran.
+- Current work remains un-deployed and unverified on a real worker or phone; estimated progress 65%; PR #1 Draft/Unmerged.
