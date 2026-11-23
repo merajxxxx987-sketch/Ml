@@ -293,11 +293,7 @@ class DurableWorkerConsumer:
                     payload = json.loads(chunks)
         except (httpx.HTTPError, ValueError) as exc:
             raise ConsumerError("worker_request_failed") from exc
-        if not isinstance(payload, dict) or payload.get("status") not in {
-            "completed", "failed", "cancelled"
-        }:
-            raise ConsumerError("worker_result_invalid")
-        return payload
+        return self._validate_worker_payload(payload, job_id, operation)
 
     def _relay_cancel(self, job_id: str, operation: str) -> None:
         worker_url, worker_token = self._worker_endpoint_for_operation(operation)
@@ -320,6 +316,18 @@ class DurableWorkerConsumer:
         if not isinstance(payload, dict) or payload.get("job_id") != job_id \
                 or type(payload.get("cancelled")) is not bool:
             raise ConsumerError("worker_cancel_response_invalid")
+
+    @staticmethod
+    def _validate_worker_payload(payload: object, job_id: str, operation: str) -> dict:
+        """Bind every worker response to the exact leased job and requested operation."""
+        if (
+            not isinstance(payload, dict)
+            or payload.get("status") not in {"completed", "failed", "cancelled"}
+            or payload.get("job_id") != job_id
+            or payload.get("operation") != operation
+        ):
+            raise ConsumerError("worker_result_invalid")
+        return payload
 
     @staticmethod
     def _safe_result(operation: str, payload: dict) -> dict:
