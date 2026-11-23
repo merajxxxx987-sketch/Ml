@@ -167,3 +167,6 @@ Before starting:
 - Build and validate with `docker compose -f compose.workers.yml config --quiet` and `docker compose -f compose.workers.yml build`. Start only after all secret, TLS, storage, Trivy-cache, backup and monitoring prerequisites are met.
 
 This template is not a live deployment. No database, bucket, TLS key, worker token, Trivy database or running service is included in source control. A healthy TCP healthcheck confirms only that a worker port accepts connections; the first authenticated TLS probe and owner-approved end-to-end job must still be performed after deployment.
+
+
+Workspace access note: the compose template initializes the shared worker workspace volume from the worker image with setgid group `10001`. The broker consumer joins that supplementary group and creates each job directory as mode `2770`; worker output directories are also group-writable. This is required because the broker runs as UID `10002` while specialist workers run as UID/GID `10001`. Do not remove the group permissions or mount the workspace with incompatible ownership; the broker must be able to clean completed/failed job output without granting world access.
