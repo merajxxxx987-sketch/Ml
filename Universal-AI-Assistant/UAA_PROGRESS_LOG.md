@@ -294,3 +294,10 @@
 - Results show per-agent status and independent Skeptic review; owner lock aborts in-flight team requests and clears private goal/results from memory.
 - The UI explicitly avoids claiming repository edits or code execution. CI, TypeScript build, live provider and device tests remain pending.
 - Estimated overall engineering progress: 69%.
+
+
+## 2026-11-23 — Gateway packaging and owner-lock hardening
+- Added `agent_team.py` to the private gateway Docker image so the new team route imports correctly in deployment builds.
+- Team UI aborts pending requests and clears in-memory goals/results on owner lock; abort errors no longer overwrite the lock status.
+- Reviewed durable worker consumer lifecycle. No live worker/database environment is available for integration verification.
+- Latest branch commit has no GitHub Actions workflow run/status result; CI, typecheck, Docker build and APK build remain unverified.
