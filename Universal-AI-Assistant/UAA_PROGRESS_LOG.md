@@ -341,3 +341,12 @@
 - Added saved report loading, broker job cancellation relay, per-owner concurrency cap and 30-day terminal history pruning.
 - Sanitized reviewer errors and bounded larger structured proposal output.
 - CI config-only Compose checks now create placeholder certificate files; execution still blocked before runner allocation.
+
+
+## 2026-11-23 — CI runner investigation and workflow command correction
+- Inspected the latest Agent Core and Tool Worker workflow runs for commit a6f417830d63d0b8998fce9fd93ee3eb50f35af0 (run IDs 45107315175 and 45107315180). All 11 jobs completed as failures within about 1–2 seconds, with runner_name and runner_group_name empty and steps=[]; job-log download returns BlobNotFound. This is a pre-runner failure, not a test assertion or Docker build failure.
+- Fixed a separate confirmed YAML/shell issue in .github/workflows/tool-worker.yml: the base worker image build and workspace-permission smoke test are now two commands in a block scalar.
+- Fix commit: 2aec14fa1b68b8aa92c93bc307d0e291bf6457fd.
+- Fresh Agent Core and Tool Worker runs for the fix (45107896885 and 45107896895) again failed before runner allocation; their jobs also have no steps. No tests, typecheck, image build or APK build ran.
+- Public GitHub status search did not indicate an active Actions-wide outage at the time checked. The remaining runner issue therefore cannot be attributed to a repository source error from available evidence; account/repository Actions eligibility, included private-repo compute usage, runner service provisioning or an account-specific GitHub incident must be checked in GitHub settings/support. Do not enable paid usage or self-hosted infrastructure without owner approval.
+- PR #1 remains Open, Draft and Unmerged; main remains untouched. Approximate engineering progress remains 76%; this is not verification or deployment completion.
