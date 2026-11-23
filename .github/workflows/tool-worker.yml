@@ -109,6 +109,47 @@ jobs:
           docker compose -f compose.mobsf.yml config --quiet
           test -s mobsf-tls.conf
 
+  private-worker-compose:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: Universal-AI-Assistant/backend/broker
+    env:
+      UAA_DATABASE_URL: postgresql://uaa_test:uaa_test_only@localhost:5432/uaa_test
+      UAA_OBJECT_STORAGE_BUCKET: uaa-test-private
+      UAA_OBJECT_STORAGE_ACCESS_KEY_ID: test-access-key
+      UAA_OBJECT_STORAGE_SECRET_ACCESS_KEY: test-secret-not-real
+      UAA_OBJECT_STORAGE_ENDPOINT: https://objects.invalid
+      UAA_WORKER_TOKEN: test-general-worker-token-000000000000
+      UAA_REVERSE_WORKER_TOKEN: test-reverse-worker-token-000000000000
+      UAA_SOURCE_WORKER_TOKEN: test-source-worker-token-000000000000
+      WORKER_CA_FILE: /tmp/worker-ca.crt
+      WORKER_TLS_CERT_FILE: /tmp/worker.crt
+      WORKER_TLS_KEY_FILE: /tmp/worker.key
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate private worker stack and security invariants
+        run: |
+          docker compose -f compose.workers.yml config --format json > /tmp/uaa-workers-compose.json
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          config = json.loads(Path("/tmp/uaa-workers-compose.json").read_text())
+          services = config["services"]
+          assert set(services) == {"broker-consumer", "general-worker", "reverse-worker", "source-worker"}
+          assert config["networks"]["worker-private"]["internal"] is True
+          for name, service in services.items():
+              assert service.get("read_only") is True, name
+              assert "ALL" in service.get("cap_drop", []), name
+              assert "no-new-privileges:true" in service.get("security_opt", []), name
+              assert not service.get("ports"), name
+          assert "worker-workspaces" in [v.split(":")[0] for v in services["broker-consumer"]["volumes"] if isinstance(v, str)]
+          assert any("worker-workspaces" in str(v) for v in services["general-worker"]["volumes"])
+          assert any("trivy-cache" in str(v) and ":ro" in str(v) for v in services["source-worker"]["volumes"])
+          print("Private worker compose invariants validated.")
+          PY
+
   broker-tests:
     runs-on: ubuntu-latest
     timeout-minutes: 10
