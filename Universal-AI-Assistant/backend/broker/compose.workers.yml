@@ -40,7 +40,7 @@ services:
         target: /run/worker-ca/ca.crt
         read_only: true
         bind: {create_host_path: false}
-    networks: [worker-private]
+    networks: [worker-private, broker-egress]
     read_only: true
     tmpfs:
       - /tmp:size=128m,mode=1777
@@ -174,3 +174,5 @@ networks:
   worker-private:
     name: uaa-worker-private
     internal: true
+  broker-egress:
+    name: uaa-broker-egress
