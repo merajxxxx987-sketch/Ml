@@ -1064,3 +1064,13 @@ This section is the authoritative handoff point. If the user opens a new chat/ta
 - Remaining external gates: explicit free-tier data-sharing decision; deployment credentials/infrastructure (PostgreSQL, private object storage, TLS CA/certs, worker tokens, GitHub credential, owner hash/signing secret); a distributed Postgres-backed executor to replace the single-process SQLite team runner; working GitHub Actions runners; and physical Redmi 13C testing. These cannot be honestly marked complete from repository edits alone.
 - PR #1 remains Open, Draft and Unmerged; main branch remains untouched. No APK link.
 - Approximate engineering progress: **76%** (estimate only; not test/deployment completion).
+
+
+### Last hardening pass — 2026-11-23
+- Mobile can now load a saved team run's persisted final report, not only list its status.
+- Team cancellation now attempts to cancel any audited broker jobs created by member agents before finalizing the team as cancelled; broker-storage failure does not prevent team cancellation finalization.
+- Added two-active-runs-per-owner/workspace limit and 30-day pruning of terminal team history; added regression coverage.
+- Sanitized independent-reviewer exception messages to avoid leaking provider/server details.
+- Increased structured response parsing limits only within fixed 100 KB final-text / 128 KB envelope ceilings; AI-generated file proposals remain capped at 20 KB with 8 KB current-file context.
+- Added dummy TLS-file creation to config-only CI validation to avoid false Compose config failures from absent bind-mount paths.
+- No code test/build has executed. Latest Actions jobs are still runner-infrastructure blocked (zero steps, no runner name).
