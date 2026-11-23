@@ -686,20 +686,21 @@ const TEAM_AGENT_IDS: readonly AgentId[] = [
   "mira", "scout", "echo", "verity", "atlas", "pixel", "forge", "sentinel", "skeptic"
 ];
 
+export interface AgentTeamRunEvent {
+  eventType: string;
+  payload: Record<string, unknown>;
+  createdAt: string;
+}
 export interface AgentTeamRunStatus {
   runId: string;
   goal: string;
   status: "queued" | "running" | "cancel_requested" | "completed" | "failed" | "cancelled" | "interrupted";
   currentTaskId: string | null;
+  events?: AgentTeamRunEvent[];
   report: Omit<AgentTeamRunResult, "teamId"> | null;
   errorCode: string | null;
   createdAt: string;
   updatedAt: string;
-}
-export interface AgentTeamRunEvent {
-  eventType: string;
-  payload: Record<string, unknown>;
-  createdAt: string;
 }
 export async function cancelRemoteTeamRun(
   session: AgentGatewaySession, runId: string
