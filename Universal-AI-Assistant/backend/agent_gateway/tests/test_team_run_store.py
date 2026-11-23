@@ -36,6 +36,15 @@ class TeamRunStoreTests(unittest.TestCase):
         with self.assertRaises(KeyError):
             team_run_store.get_run(run_id, "another-owner", "personal")
 
+    def test_active_run_capacity_is_bounded_per_owner(self):
+        team_run_store.create_run(actor_id="owner", workspace_id="personal", goal="One")
+        team_run_store.create_run(actor_id="owner", workspace_id="personal", goal="Two")
+        with self.assertRaisesRegex(RuntimeError, "team_run_capacity_reached"):
+            team_run_store.create_run(actor_id="owner", workspace_id="personal", goal="Three")
+        # Another workspace has an independent capacity bucket.
+        other = team_run_store.create_run(actor_id="owner", workspace_id="work", goal="Other workspace")
+        self.assertEqual(other["status"], "queued")
+
     def test_history_is_owner_and_workspace_scoped(self):
         owned = team_run_store.create_run(actor_id="owner", workspace_id="personal", goal="Private goal")
         team_run_store.create_run(actor_id="other", workspace_id="personal", goal="Other goal")
