@@ -63,3 +63,11 @@ This is source code, not a verified APK. APK generation and real-device verifica
 - The mobile Admin screen can select APK and source ZIP files through Android's document picker, upload them into private quarantine, request trusted scanning, create typed broker jobs, refresh/cancel jobs and review owner-scoped artifact/job history.
 - APK scanning requires the configured MobSF verdict policy. Source ZIP scanning requires Semgrep, redacted Gitleaks, Trivy and an explicit `SOURCE_VERDICT_POLICY` module:function. No finding score is interpreted as approval automatically.
 - Artifact and job history endpoints are restricted to the signed owner and exact workspace. Mobile never receives object-storage paths, worker URLs or worker credentials.
+
+
+## Coordinated team execution and proposal workflow
+- The Team tab supports dependency-ordered Research and Engineering plans, peer handoffs and a separate Skeptic review.
+- Team runs now return a run ID, persist owner/workspace-scoped status and final results in a private SQLite database, expose recent task progress events, support owner cancellation and show saved run history.
+- Unfinished runs are marked interrupted on gateway restart rather than silently replayed. Current executor requires one gateway process/replica and a persistent private `/data` volume; it is not yet a distributed Postgres worker queue.
+- Atlas, Forge and Sentinel can draft one complete file change through the private gateway. The draft is stored as a pending proposal and requires full preview plus explicit owner approval before any feature-branch commit.
+- These code paths are not considered live until a free-tier provider credential is configured server-side, the gateway and worker are deployed, CI executes successfully, and the Android app is physically tested.
