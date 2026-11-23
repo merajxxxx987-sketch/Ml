@@ -257,3 +257,12 @@
 - Latest commits: `529c3d0a7fb3559013e17617bf71388cb28f225b` and `1526104b8f9badfad8b237b7b4eb993c7cb962de`.
 - Latest CI runs (45100899135, 45100899031) failed before runner steps; no test/typecheck/image/APK execution is confirmed.
 - Project remains approximately 59%; PR #1 Draft/Unmerged; no deployment or physical-device verification.
+
+
+### 2026-11-23 — Private worker stack and shared workspace hardening
+- Added private Compose stack for broker consumer and general/reverse/source specialist workers; no published ports, workers isolated on an internal network, broker alone has separate egress for PostgreSQL/S3.
+- Added internal TLS trust/cert mounts, independent worker tokens, managed PostgreSQL/private object storage, offline read-only Trivy cache, read-only root filesystems, cap_drop ALL, no-new-privileges, PID/memory/CPU limits and tmpfs.
+- Added CI compose-config/security invariant job; actual run is not confirmed because current GitHub connector view has no latest PR run result and no manual workflow-dispatch capability.
+- Fixed shared-volume permissions between consumer UID 10002 and worker UID/GID 10001; source scan extraction now exposes only group-readable source files. Added regression tests for these permissions.
+- Compose template is not deployed; operator-managed secrets, TLS, PostgreSQL, bucket and Trivy DB are prerequisites. No live worker test or device test.
+- Approximate progress: 65%; PR #1 remains Draft/Unmerged.
