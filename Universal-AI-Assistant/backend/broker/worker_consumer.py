@@ -84,7 +84,7 @@ def _prepare_workspace(root: Path, job_id: str) -> Path:
     if target.exists():
         # The job ID is broker-generated. Never follow a symlink while cleaning a retry.
         shutil.rmtree(target)
-    target.mkdir(mode=0o700)
+    target.mkdir(mode=0o2770)
     return target
 
 
