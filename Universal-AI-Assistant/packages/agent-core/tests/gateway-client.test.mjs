@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { fetchAgentDirectory, fetchProviderRateLimits, runRemoteAgent, unlockOwner, createGitHubChangeProposal, listGitHubChangeProposals, approveGitHubChangeProposal, createDeviceLockRegistrationChallenge, verifyDeviceLockRegistration, createDeviceLockAuthenticationChallenge, authenticateOwnerWithDeviceLock, revokeOwnerSession, fetchWorkerToolProbe, uploadQuarantinedArtifact, scanQuarantinedArtifact, createArtifactJob, fetchBrokerArtifactJob, cancelBrokerArtifactJob, fetchOwnedArtifacts, fetchBrokerJobs, cancelAgentToolJob } from "../src/gateway-client.ts";
+import { fetchAgentDirectory, fetchProviderRateLimits, runRemoteAgent, unlockOwner, createGitHubChangeProposal, listGitHubChangeProposals, approveGitHubChangeProposal, createDeviceLockRegistrationChallenge, verifyDeviceLockRegistration, createDeviceLockAuthenticationChallenge, authenticateOwnerWithDeviceLock, revokeOwnerSession, fetchWorkerToolProbe, uploadQuarantinedArtifact, scanQuarantinedArtifact, createArtifactJob, fetchBrokerArtifactJob, cancelBrokerArtifactJob, fetchOwnedArtifacts, fetchBrokerJobs, cancelAgentToolJob, runRemoteTeam } from "../src/gateway-client.ts";
 
 const session = { baseUrl: "https://gateway.example.test", accessToken: "signed-user-session-token-123456" };
 
@@ -363,4 +363,56 @@ test("legacy agent tool cancellation client reflects durable broker terminal sta
   } finally {
     globalThis.fetch=originalFetch;
   }
+});
+
+
+test("gateway client submits bounded team plans with signed owner session", async () => {
+  const originalFetch = globalThis.fetch;
+  let captured;
+  globalThis.fetch = async (url, init) => {
+    captured = {url: String(url), init};
+    return new Response(JSON.stringify({
+      teamId: "team-123", accepted: true, goal: "Research and verify",
+      executions: [
+        {taskId:"research", agentId:"scout", status:"completed", summary:"Evidence"},
+        {taskId:"verify", agentId:"verity", status:"completed", summary:"Verified"}
+      ],
+      reviewStatus:"passed",
+      review:{agentId:"skeptic", approved:true, summary:"Independent review passed.", findings:[]},
+      completed:2, total:2
+    }), {status:200, headers:{"Content-Type":"application/json"}});
+  };
+  try {
+    const result = await runRemoteTeam(session, {
+      goal:"Research and verify",
+      tasks:[
+        {id:"research",title:"Research",description:"Find evidence",assignedTo:"scout"},
+        {id:"verify",title:"Verify",description:"Check evidence",assignedTo:"verity",dependsOn:["research"]}
+      ]
+    });
+    assert.equal(result.reviewStatus,"passed");
+    assert.equal(captured.url,"https://gateway.example.test/v1/teams/run");
+    assert.equal(captured.init.headers.Authorization,"Bearer "+session.accessToken);
+    const body = JSON.parse(captured.init.body);
+    assert.equal(body.tasks[1].dependsOn[0],"research");
+    assert.equal(body.requireIndependentReview,true);
+    assert.equal("apiKey" in body,false);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("gateway client rejects invalid team plans before network access", () => {
+  assert.throws(() => runRemoteTeam(session, {
+    goal:"bad plan",
+    tasks:[
+      {id:"review",title:"Review",description:"Review",assignedTo:"skeptic"}
+    ]
+  }), /separate Skeptic/);
+  assert.throws(() => runRemoteTeam(session, {
+    goal:"bad dependency",
+    tasks:[
+      {id:"one",title:"One",description:"One",assignedTo:"scout",dependsOn:["missing"]}
+    ]
+  }), /dependencies are invalid/);
 });
