@@ -203,3 +203,48 @@ jobs:
         run: python -m unittest discover -s tests -v
       - name: Build unprivileged durable broker consumer image
         run: docker build --progress=plain -f consumer.Dockerfile -t uaa-broker-consumer:test .
+
+
+  private-gateway-compose:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: Universal-AI-Assistant/backend/agent_gateway
+    env:
+      UAA_DATABASE_URL: postgresql://uaa_test:uaa_test_only@localhost:5432/uaa_test
+      UAA_OBJECT_STORAGE_BUCKET: uaa-test-private
+      UAA_OBJECT_STORAGE_ACCESS_KEY_ID: test-access-key
+      UAA_OBJECT_STORAGE_SECRET_ACCESS_KEY: test-secret-not-real
+      UAA_OBJECT_STORAGE_ENDPOINT: https://objects.invalid
+      WORKER_CA_FILE: /tmp/worker-ca.crt
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate private gateway stack and security invariants
+        run: |
+          touch .env
+          docker compose -f compose.gateway.yml config --format json > /tmp/uaa-gateway-compose.json
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          config = json.loads(Path("/tmp/uaa-gateway-compose.json").read_text())
+          service = config["services"]["gateway"]
+          assert set(config["services"]) == {"gateway"}
+          assert not service.get("ports")
+          assert service.get("expose") == ["8080"]
+          assert service.get("read_only") is True
+          assert "ALL" in service.get("cap_drop", [])
+          assert "no-new-privileges:true" in service.get("security_opt", [])
+          assert "10001" in service.get("group_add", [])
+          assert set(service["networks"]) == {"gateway-ingress", "worker-private", "broker-egress"}
+          assert config["volumes"]["gateway-state"]["external"] is True
+          assert config["volumes"]["broker-scratch"]["external"] is True
+          assert config["volumes"]["worker-workspaces"]["external"] is True
+          assert all(config["networks"][name]["external"] for name in
+                     ("gateway-ingress", "worker-private", "broker-egress"))
+          assert any(m.get("target") == "/workspaces" and m.get("source") == "worker-workspaces"
+                     for m in service.get("volumes", []) if isinstance(m, dict))
+          assert any(m.get("target") == "/run/worker-ca/ca.crt" and m.get("read_only") is True
+                     for m in service.get("volumes", []) if isinstance(m, dict))
+          print("Private gateway compose invariants validated.")
+          PY
