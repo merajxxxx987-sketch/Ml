@@ -686,10 +686,48 @@ const TEAM_AGENT_IDS: readonly AgentId[] = [
   "mira", "scout", "echo", "verity", "atlas", "pixel", "forge", "sentinel", "skeptic"
 ];
 
-export function runRemoteTeam(
+export interface AgentTeamRunStatus {
+  runId: string;
+  goal: string;
+  status: "queued" | "running" | "cancel_requested" | "completed" | "failed" | "cancelled" | "interrupted";
+  currentTaskId: string | null;
+  report: Omit<AgentTeamRunResult, "teamId"> | null;
+  errorCode: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+export interface AgentTeamRunEvent {
+  eventType: string;
+  payload: Record<string, unknown>;
+  createdAt: string;
+}
+export async function cancelRemoteTeamRun(
+  session: AgentGatewaySession, runId: string
+): Promise<{runId:string;status:string;cancelled:boolean}> {
+  if (!/^[0-9a-f]{32}$/.test(runId)) throw new Error("Team run identifier is invalid.");
+  return requestJson(session, "/v1/teams/" + runId + "/cancel", {method:"POST",body:"{}"});
+}
+function waitForTeamPoll(milliseconds: number, signal?: AbortSignal): Promise<void> {
+  return new Promise((resolve,reject) => {
+    if (signal?.aborted) { reject(new Error("Team request was cancelled.")); return; }
+    const timer = setTimeout(() => {
+      signal?.removeEventListener("abort", onAbort);
+      resolve();
+    }, milliseconds);
+    const onAbort = () => {
+      clearTimeout(timer);
+      signal?.removeEventListener("abort", onAbort);
+      reject(new Error("Team request was cancelled."));
+    };
+    signal?.addEventListener("abort", onAbort, {once:true});
+  });
+}
+
+export async function runRemoteTeam(
   session: AgentGatewaySession,
   request: AgentTeamRunRequest,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  onProgress?: (status: AgentTeamRunStatus) => void
 ): Promise<AgentTeamRunResult> {
   if (!request || typeof request.goal !== "string" || !request.goal.trim() ||
       request.goal.length > 2000 || !Array.isArray(request.tasks) ||
@@ -727,25 +765,61 @@ export function runRemoteTeam(
       (!Number.isInteger(request.maxOutputTokens) || request.maxOutputTokens < 64 || request.maxOutputTokens > 8192)) {
     throw new Error("Agent team output-token limit is invalid.");
   }
-  return requestJson<AgentTeamRunResult>(session, "/v1/teams/run", {
-    method: "POST",
-    signal,
-    body: JSON.stringify({
-      goal: request.goal,
-      tasks: request.tasks,
-      requireIndependentReview: requireReview,
-      ...(request.artifactId ? {artifactId: request.artifactId} : {}),
-      maxOutputTokens: request.maxOutputTokens ?? 1024
-    })
-  }).then(result => {
-    if (!result || typeof result.teamId !== "string" || result.accepted !== true ||
-        !Array.isArray(result.executions) || result.executions.length !== request.tasks.length ||
-        typeof result.completed !== "number" || result.total !== request.tasks.length ||
-        !["not-required", "pending", "passed", "changes-requested", "failed"].includes(result.reviewStatus)) {
-      throw new Error("Gateway returned an invalid agent team report.");
+
+  const accepted = await requestJson<{runId:string;status:string;accepted:boolean}>(
+    session, "/v1/teams/run", {
+      method:"POST",
+      signal,
+      body:JSON.stringify({
+        goal:request.goal, tasks:request.tasks, requireIndependentReview:requireReview,
+        ...(request.artifactId?{artifactId:request.artifactId}:{}),
+        maxOutputTokens:request.maxOutputTokens??1024
+      })
     }
-    return result;
-  });
+  );
+  if (!accepted || accepted.accepted !== true || !/^[0-9a-f]{32}$/.test(accepted.runId)) {
+    throw new Error("Gateway returned an invalid team run acknowledgement.");
+  }
+
+  const cancelOnAbort = () => {
+    void cancelRemoteTeamRun(session, accepted.runId).catch(() => undefined);
+  };
+  signal?.addEventListener("abort", cancelOnAbort, {once:true});
+  try {
+    while (true) {
+      if (signal?.aborted) throw new Error("Team request was cancelled.");
+      const status = await requestJson<AgentTeamRunStatus>(
+        session, "/v1/teams/" + accepted.runId, {method:"GET",signal}
+      );
+      if (status.runId !== accepted.runId ||
+          !["queued","running","cancel_requested","completed","failed","cancelled","interrupted"].includes(status.status)) {
+        throw new Error("Gateway returned an invalid team run status.");
+      }
+      onProgress?.(status);
+      if (status.status === "completed") {
+        const report = status.report;
+        if (!report || !Array.isArray(report.executions) ||
+            report.executions.length !== request.tasks.length ||
+            typeof report.completed !== "number" || report.total !== request.tasks.length ||
+            !["not-required","pending","passed","changes-requested","failed"].includes(report.reviewStatus)) {
+          throw new Error("Gateway returned an invalid completed team report.");
+        }
+        return {...report,teamId:accepted.runId};
+      }
+      if (status.status === "cancelled" || status.status === "cancel_requested") {
+        throw new Error("Team run was cancelled.");
+      }
+      if (status.status === "failed" || status.status === "interrupted") {
+        throw new Error("Team run did not complete: " + (status.errorCode ?? status.status));
+      }
+      await waitForTeamPoll(1500,signal);
+    }
+  } catch (error) {
+    if (signal?.aborted) cancelOnAbort();
+    throw error;
+  } finally {
+    signal?.removeEventListener("abort",cancelOnAbort);
+  }
 }
 
 function endpoint(session: AgentGatewaySession, path: string): string {
