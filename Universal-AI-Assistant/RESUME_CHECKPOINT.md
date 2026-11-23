@@ -1089,3 +1089,12 @@ This section is the authoritative handoff point. If the user opens a new chat/ta
 - A public status check did not show an active GitHub Actions-wide outage. The exact cause is not exposed by the run/job APIs. Check the repository/account Actions settings and private-repository included compute/billing eligibility, and contact GitHub Support if those are enabled and within allowance. Do not enable paid usage or provision self-hosted runners without explicit owner approval.
 - PR #1 remains Open, Draft and Unmerged; main is untouched. Do not rerun repeatedly until runner eligibility/availability changes.
 - Estimated overall engineering progress remains 76% (estimate only; no test/deployment verification).
+
+
+## Resume update — 2026-11-23 (GitHub Actions runner allocation retry)
+- Rechecked latest feature-branch head `905a328ac16a3fe712ec33f241711894bb4df0ad` through workflow runs 45107990164 (Tool worker checks) and 45107990114 (Agent core checks).
+- Both workflows failed before any step. Raw GitHub job metadata confirms `runner_id=0`, empty `runner_name`, empty `steps`, and completion within roughly 2–3 seconds. This is pre-runner failure, not a test assertion or source compilation error.
+- Retried failed jobs (attempt 2) for both runs. The same pre-runner failure recurred; no logs or steps were created.
+- The GitHub connector cannot inspect private account billing/Actions quota or account-level restrictions. Do not claim a confirmed GitHub outage or code fix. The exact root cause remains unresolved between hosted-runner provisioning and account/Actions usage restriction.
+- Required account-side check: GitHub Settings → Billing and licensing → Usage → Actions; inspect included minutes/usage and any budget or usage-blocked status. If usage is not blocked, provide the run IDs and runner metadata to GitHub Support under Actions. No payment or paid hosting is authorized.
+- Do not change runner labels or weaken workflows blindly; the current failure occurs before the runner reads the workflow steps. Continue code work only where it can be safely reviewed, and keep all changes on this feature branch. Latest code remains CI-unverified; PR #1 remains Draft/Unmerged; main unchanged; no APK release.
