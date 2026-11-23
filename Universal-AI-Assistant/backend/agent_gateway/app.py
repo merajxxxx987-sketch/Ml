@@ -1269,7 +1269,10 @@ def _cancel_team_tool_jobs(
     run_id: str, principal: SessionPrincipal, payload: AgentTeamRunRequest
 ) -> None:
     """Cancel any active durable broker jobs started by this team before its task is marked cancelled."""
-    jobs = _job_store()
+    try:
+        jobs = _job_store()
+    except Exception:
+        return
     task_ids = [
         "team-" + run_id[:12] + "-" + hashlib.sha256(item.task_id.encode("utf-8")).hexdigest()[:20]
         for item in payload.tasks
