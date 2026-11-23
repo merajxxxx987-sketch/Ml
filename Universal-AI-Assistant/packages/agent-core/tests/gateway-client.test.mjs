@@ -414,14 +414,14 @@ test("gateway client submits bounded team plans, polls persistent status and han
   }
 });
 
-test("gateway client rejects invalid team plans before network access", () => {
-  assert.throws(() => runRemoteTeam(session, {
+test("gateway client rejects invalid team plans before network access", async () => {
+  await assert.rejects(() => runRemoteTeam(session, {
     goal:"bad plan",
     tasks:[
       {id:"review",title:"Review",description:"Review",assignedTo:"skeptic"}
     ]
   }), /separate Skeptic/);
-  assert.throws(() => runRemoteTeam(session, {
+  await assert.rejects(() => runRemoteTeam(session, {
     goal:"bad dependency",
     tasks:[
       {id:"one",title:"One",description:"One",assignedTo:"scout",dependsOn:["missing"]}
