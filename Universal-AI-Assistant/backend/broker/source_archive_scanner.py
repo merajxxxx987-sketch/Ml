@@ -211,7 +211,10 @@ class SourceArchiveScannerBackend:
     def scan(self, stream: BinaryIO, *, expected_sha256: str, scan_job_id: str) -> ScannerVerdict:
         job_root: Path | None = None
         try:
-            self.workspace_root.mkdir(mode=0o700, parents=True, exist_ok=True)
+            self.workspace_root.mkdir(mode=0o2770, parents=True, exist_ok=True)
+            if self.workspace_root.is_symlink():
+                raise SourceArchiveScanError("scanner workspace root cannot be a symlink")
+            os.chmod(self.workspace_root, 0o2770)
             if self.workspace_root.is_symlink():
                 raise SourceArchiveScanError("scanner workspace root cannot be a symlink")
             root = self.workspace_root.resolve()
@@ -222,7 +225,8 @@ class SourceArchiveScannerBackend:
             if job_root.exists() or job_root.is_symlink():
                 raise SourceArchiveScanError("scanner job workspace already exists")
             source_dir = job_root / "source"
-            job_root.mkdir(mode=0o700)
+            job_root.mkdir(mode=0o2770)
+            os.chmod(job_root, 0o2770)
             measured = self._extract_validated(stream, source_dir)
             if not hmac.compare_digest(measured, expected_sha256):
                 raise SourceArchiveScanError("source archive digest does not match scanner lease")
