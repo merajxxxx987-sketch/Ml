@@ -105,3 +105,6 @@ The owner approval queue endpoints are:
 
 
 The mobile-safe `@uaa/agent-core` gateway client now exposes `runRemoteTeam()` with local request validation and a typed team report. It sends only the signed owner session, task plan, optional approved artifact ID and bounded generation settings; it never accepts provider credentials, arbitrary endpoints or tool paths. The UI has not yet been wired to this method.
+
+
+The mobile Team tab now offers a bounded Research workflow (Scout → Verity → Echo) and Engineering workflow (Atlas → Pixel → Forge → Sentinel), followed by independent Skeptic review. The screen clearly states that this coordination does not yet edit GitHub files or execute code changes. Team goals/results are kept in memory only and are cleared, with the in-flight request aborted, when the owner session locks.
