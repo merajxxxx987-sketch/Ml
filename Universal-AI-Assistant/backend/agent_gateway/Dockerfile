@@ -17,6 +17,7 @@ COPY backend/agent_gateway/worker_bridge.py ./worker_bridge.py
 COPY backend/agent_gateway/tool_dispatcher.py ./tool_dispatcher.py
 COPY backend/agent_gateway/agent_tool_loop.py ./agent_tool_loop.py
 COPY backend/agent_gateway/agent_team.py ./agent_team.py
+COPY backend/agent_gateway/team_run_store.py ./team_run_store.py
 COPY backend/agent_gateway/tool_audit.py ./tool_audit.py
 COPY backend/broker/audit_log.py ./audit_log.py
 COPY backend/broker/artifact_store.py ./artifact_store.py
