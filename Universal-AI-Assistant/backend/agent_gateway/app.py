@@ -242,7 +242,7 @@ def _provider_config(provider: str) -> dict | None:
     if provider == "gemini":
         key, model = os.getenv("GEMINI_API_KEY", ""), os.getenv("GEMINI_MODEL", "")
         return {"id": provider, "key": key, "model": model, "url": "https://generativelanguage.googleapis.com/v1beta"} if (
-            key and model and _provider_allowed(provider, model) and _free_tier_data_sharing_allowed()
+            key and model and _provider_allowed(provider, model) and (not _free_only() or _free_tier_data_sharing_allowed())
         ) else None
     if provider == "qwen":
         key = os.getenv("QWEN_API_KEY", "") or os.getenv("DASHSCOPE_API_KEY", "")
