@@ -60,6 +60,12 @@ def _free_only() -> bool:
     return os.getenv("UAA_FREE_ONLY", "true").strip().lower() not in ("0", "false", "no", "off")
 
 
+def _free_tier_data_sharing_allowed() -> bool:
+    # Google's free-tier terms state that submitted content may be used to improve products.
+    # Require an explicit server-operator opt-in before private user/code data is sent.
+    return os.getenv("UAA_ALLOW_FREE_TIER_DATA_SHARING", "false").strip().lower() in ("1", "true", "yes", "on")
+
+
 def _provider_allowed(provider: str, model: str) -> bool:
     # Safe default: only the explicitly documented Gemini free-tier model may run.
     # Other providers/models stay disabled unless the owner deliberately opts out.
@@ -235,7 +241,9 @@ def require_owner_session(principal: SessionPrincipal | None = Depends(require_g
 def _provider_config(provider: str) -> dict | None:
     if provider == "gemini":
         key, model = os.getenv("GEMINI_API_KEY", ""), os.getenv("GEMINI_MODEL", "")
-        return {"id": provider, "key": key, "model": model, "url": "https://generativelanguage.googleapis.com/v1beta"} if key and model and _provider_allowed(provider, model) else None
+        return {"id": provider, "key": key, "model": model, "url": "https://generativelanguage.googleapis.com/v1beta"} if (
+            key and model and _provider_allowed(provider, model) and _free_tier_data_sharing_allowed()
+        ) else None
     if provider == "qwen":
         key = os.getenv("QWEN_API_KEY", "") or os.getenv("DASHSCOPE_API_KEY", "")
         model, base = os.getenv("QWEN_MODEL", ""), os.getenv("QWEN_BASE_URL", "")
