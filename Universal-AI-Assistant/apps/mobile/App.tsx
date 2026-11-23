@@ -89,6 +89,9 @@ export default function App() {
       setTeamReport(null);
       setTeamGoalInput("");
       setTeamMessage("Owner session locked. Team report and goal were cleared.");
+      setProposalGoal("");
+      setProposalPreview(null);
+      setProposalMessage("Owner session locked. Proposal queue is hidden.");
     }
   }, [ownerToken]);
 
