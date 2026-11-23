@@ -50,6 +50,23 @@ class AgentTeamTests(unittest.IsolatedAsyncioTestCase):
             await execute_team("goal", [task("a", dependencies=["b"]), task("b", dependencies=["a"])], run)
         self.assertFalse(called)
 
+    async def test_failed_task_marks_independent_review_failed(self):
+        async def run(agent_id, task_id, prompt):
+            raise RuntimeError("provider credential should never be exposed")
+        async def review(*_args):
+            self.fail("Skeptic must not review an incomplete team result")
+        report = await execute_team("goal", [task("broken")], run, review)
+        self.assertEqual(report["reviewStatus"], "failed")
+        self.assertEqual(report["review"]["agentId"], "skeptic")
+        self.assertNotIn("credential", report["executions"][0]["error"])
+
+    async def test_missing_independent_reviewer_fails_closed(self):
+        async def run(agent_id, task_id, prompt):
+            return {"agentId": agent_id, "taskId": task_id, "text": "complete"}
+        report = await execute_team("goal", [task("one")], run, require_review=True)
+        self.assertEqual(report["reviewStatus"], "failed")
+        self.assertIn("unavailable", report["review"]["error"])
+
     async def test_skeptic_cannot_be_assigned_when_independent_review_is_required(self):
         self.assertTrue(any("Skeptic" in item for item in validate_team_plan(
             "goal", [task("review", "skeptic")], True
