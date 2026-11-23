@@ -962,3 +962,15 @@ This section is the authoritative handoff point. If the user opens a new chat/ta
 - No gateway/consumer/worker deployment, trusted scanner policy, live scanner database, private TLS network, shared volume, physical Redmi 13C verification or release APK is available/confirmed.
 - PR #1 remains Draft and Unmerged. No APK download link until the full application, coordinated AI agents and all end-to-end release gates are complete.
 - Approximate overall UAA progress remains **59%**; this integrity fix improves correctness but does not close deployment or verification gates.
+
+
+## Resume update — 2026-11-23 (private worker deployment + shared workspace)
+- Added `backend/broker/compose.workers.yml`: a private broker consumer plus three specialist workers (general APK inspect, reverse-engineering, source scanner). No public ports; workers are on an internal-only network. Broker has a separate egress network for managed PostgreSQL and private object storage.
+- Added TLS-only worker endpoints with operator-provided internal CA/certificate/key paths, three independent worker tokens, shared private PostgreSQL + S3-compatible artifact store, offline read-only Trivy DB volume, read-only root filesystems, dropped capabilities, no-new-privileges, PID/memory/CPU limits and tmpfs.
+- Added deployment prerequisites and exact startup/validation instructions to `backend/broker/README.md`. This is a template only: no secrets, certs, database, object bucket, Trivy DB or deployment exists yet.
+- Added `private-worker-compose` CI job in `.github/workflows/tool-worker.yml`. It runs Docker Compose config validation and asserts no published ports, read-only filesystems, dropped capabilities, no-new-privileges, internal worker network, broker egress separation and expected shared mounts. CI execution is not yet confirmed; the GitHub connector's commit-run query returned no PR runs for the newest head and does not expose a workflow-dispatch action.
+- Fixed cross-container workspace permission incompatibilities: broker UID 10002 joins worker GID 10001; worker images initialize the shared workspace as setgid group-writable; consumer job dirs and worker outputs use group-writable modes; source archive scan staging now uses group-readable files and setgid directories. Added regression tests for workspace mode and source scanner tree permissions.
+- Important design note: workers have no egress network; broker has egress only to reach managed DB/object storage. Docker Compose limits are guardrails, not per-job disposable VM isolation. TLS SAN must cover `general-worker`, `reverse-worker`, `source-worker`.
+- Code changes are committed to `work/universal-ai-assistant-foundation`; PR #1 remains Draft and Unmerged. Latest commit is recorded in GitHub after this checkpoint update.
+- CI, Docker image builds, live TLS probe, real DB/S3/Trivy cache, worker deployment, live agent tool-call, two-agent communication and Redmi 13C tests remain unverified.
+- Approximate overall progress: **65%**. This is an engineering estimate, not a test or deployment completion claim.
