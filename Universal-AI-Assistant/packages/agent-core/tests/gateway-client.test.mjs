@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { fetchAgentDirectory, fetchProviderRateLimits, runRemoteAgent, unlockOwner, createGitHubChangeProposal, listGitHubChangeProposals, approveGitHubChangeProposal, createDeviceLockRegistrationChallenge, verifyDeviceLockRegistration, createDeviceLockAuthenticationChallenge, authenticateOwnerWithDeviceLock, revokeOwnerSession, fetchWorkerToolProbe, uploadQuarantinedArtifact, scanQuarantinedArtifact, createArtifactJob, fetchBrokerArtifactJob, cancelBrokerArtifactJob, fetchOwnedArtifacts, fetchBrokerJobs, cancelAgentToolJob, runRemoteTeam, createAgentGitHubProposal } from "../src/gateway-client.ts";
+import { fetchAgentDirectory, fetchProviderRateLimits, runRemoteAgent, unlockOwner, createGitHubChangeProposal, listGitHubChangeProposals, approveGitHubChangeProposal, createDeviceLockRegistrationChallenge, verifyDeviceLockRegistration, createDeviceLockAuthenticationChallenge, authenticateOwnerWithDeviceLock, revokeOwnerSession, fetchWorkerToolProbe, uploadQuarantinedArtifact, scanQuarantinedArtifact, createArtifactJob, fetchBrokerArtifactJob, cancelBrokerArtifactJob, fetchOwnedArtifacts, fetchBrokerJobs, cancelAgentToolJob, runRemoteTeam, listRemoteTeamRuns, createAgentGitHubProposal } from "../src/gateway-client.ts";
 
 const session = { baseUrl: "https://gateway.example.test", accessToken: "signed-user-session-token-123456" };
 
@@ -474,4 +474,24 @@ test("AI proposal client rejects paths outside the project workspace before netw
   assert.throws(()=>createAgentGitHubProposal(session,"forge",{
     taskId:"proposal-002",path:"../../secrets.txt",goal:"Read secrets"
   }),/invalid/);
+});
+
+
+test("gateway client loads owner-scoped persistent team history", async () => {
+  const originalFetch=globalThis.fetch;
+  let captured;
+  globalThis.fetch=async (url,init)=>{
+    captured={url:String(url),init};
+    return new Response(JSON.stringify({runs:[{
+      runId:"d".repeat(32),goal:"Saved team goal",status:"interrupted",
+      currentTaskId:null,errorCode:"gateway_restarted",
+      createdAt:"2026-11-23T00:00:00Z",updatedAt:"2026-11-23T00:01:00Z"
+    }]}),{status:200,headers:{"Content-Type":"application/json"}});
+  };
+  try{
+    const result=await listRemoteTeamRuns(session,10);
+    assert.equal(result.runs[0].status,"interrupted");
+    assert.equal(captured.url,"https://gateway.example.test/v1/teams?limit=10");
+    assert.equal(captured.init.headers.Authorization,"Bearer "+session.accessToken);
+  }finally{globalThis.fetch=originalFetch;}
 });
