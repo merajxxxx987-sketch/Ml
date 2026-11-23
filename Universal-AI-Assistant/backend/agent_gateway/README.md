@@ -128,3 +128,17 @@ The mobile Team tab now offers a bounded Research workflow (Scout → Verity →
 - Current executor is intentionally single-process and single-replica. On gateway startup, unfinished runs are marked `interrupted`; they are not silently replayed. This is persisted run history and cooperative cancellation, not yet a distributed Postgres-backed worker/lease queue. Do not scale the gateway horizontally until that executor is replaced.
 - If a cancellation occurs during an active provider/tool call, cancellation is best-effort at the async task boundary; any already-started external worker operation must still be monitored/cancelled through the existing broker. A cancelled HTTP client alone is not proof that remote work stopped.
 - CI tests cover status persistence, owner scoping, progress events, restart interruption and cancellation. They remain unverified until Actions runs on a working runner.
+
+
+## Private gateway deployment template
+`compose.gateway.yml` builds the gateway and attaches it to three separate networks: the trusted HTTPS reverse-proxy ingress, the internal worker network, and the broker/database/object-storage egress network. It publishes no host ports, keeps worker APIs off the ingress network, mounts the same named worker workspace and broker data volumes as the consumer, and mounts the worker CA read-only. The gateway has read-only root, dropped capabilities, no-new-privileges, resource limits and a persistent private team-run volume.
+
+Operator sequence (not executed by this repository change):
+1. Copy `.env.example` to `.env` in this directory and fill secrets directly in the deployment host's secret store. Do not commit `.env`.
+2. Create the reverse-proxy network and gateway state volume: `docker network create uaa-gateway-ingress` and `docker volume create uaa-gateway-state`.
+3. From `backend/broker`, run the worker stack with the same private environment file, e.g. `docker compose --env-file ../agent_gateway/.env -f compose.workers.yml up -d --build`. The external Trivy cache must be preloaded and the internal CA/certificates provisioned first.
+4. From `backend/agent_gateway`, run `docker compose -f compose.gateway.yml up -d --build`.
+5. Attach a trusted HTTPS reverse proxy to `uaa-gateway-ingress` and route to `gateway:8080`. Do not attach that proxy to `uaa-worker-private` or `uaa-broker-egress`; do not publish worker ports.
+6. Keep one gateway replica/process. The current team executor uses local SQLite/in-process tasks; unfinished runs are marked interrupted on restart.
+
+This is a deployment template only. It does not create cloud accounts, provision PostgreSQL/S3, generate CA material, set DNS, or deploy services. The shared PostgreSQL URL, private object storage, worker tokens, TLS CA/certificates, GitHub credential, owner unlock hash and session signing secret must be configured by the operator. Free-tier Gemini remains disabled unless `UAA_ALLOW_FREE_TIER_DATA_SHARING=true` is explicitly set.
