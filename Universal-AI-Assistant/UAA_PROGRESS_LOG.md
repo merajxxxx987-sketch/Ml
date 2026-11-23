@@ -287,3 +287,10 @@
 - Added typed `runRemoteTeam()` client method with request validation and authenticated POST to the team endpoint.
 - Added client tests for safe request payload and malformed-plan rejection. UI wiring and runtime/CI execution remain pending.
 - Estimated overall progress: 68%.
+
+
+## 2026-11-23 — Mobile Team tab integration
+- Added Research and Engineering multi-agent workflows to the Team tab using the authenticated team endpoint.
+- Results show per-agent status and independent Skeptic review; owner lock aborts in-flight team requests and clears private goal/results from memory.
+- The UI explicitly avoids claiming repository edits or code execution. CI, TypeScript build, live provider and device tests remain pending.
+- Estimated overall engineering progress: 69%.
