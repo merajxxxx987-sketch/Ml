@@ -1015,3 +1015,16 @@ This section is the authoritative handoff point. If the user opens a new chat/ta
 - The mobile Team tab now aborts its in-flight request when the owner session locks, clears team goals/results, and suppresses the abort error from overwriting the lock message.
 - Reviewed the durable consumer's stage/lease/worker/cancel/result path and found no additional safe patch to make without runtime or integration evidence; no live worker was available.
 - Rechecked PR #1: open, Draft, Unmerged. Latest head at this checkpoint is the current feature-branch head. GitHub reports no workflow runs and no combined status entries for the newest commit, so the newly added tests, mobile typecheck, Docker image build and APK build remain unexecuted/unverified.
+
+
+## Resume update — 2026-11-23 (AI proposal workflow and review hardening)
+- Added owner-authenticated `POST /v1/agents/{agent_id}/propose`, restricted to Atlas, Forge and Sentinel. The owner selects one project path and goal; the gateway reads that file, bounds its context, asks the selected agent for a strict complete-file JSON draft, checks exact path match and content/message bounds, then creates a pending GitHub proposal. It does not commit.
+- Added a typed mobile client method and a Tools-tab proposal form with engineering-agent selector, target path and goal. The UI opens the full pending proposal preview; approve/reject remain separate explicit owner actions.
+- Added backend route tests for pending proposal creation, path mismatch rejection and disallowed agent rejection, plus client tests for authenticated payload and local path validation.
+- Hardened team-review status: a failed/blocked task now makes independent review explicitly failed/skipped rather than leaving a misleading pending status. Missing reviewer also fails closed. Provider exception details are no longer returned to the user as raw error strings.
+- Added regression tests for the review fail-closed cases.
+- Static review found that the team-run endpoint remains synchronous and does not yet provide durable team-run records, live progress polling or a server-side cancellation endpoint. Mobile AbortController only stops waiting from the client; it must not be described as confirmed backend cancellation. These are still open tasks.
+- Live AI provider calls remain blocked until a supported free-tier provider model and server-side credential are configured. No credential was supplied or added. The existing free-only provider policy remains enabled.
+- Worker deployment, persistent team-run lifecycle, live provider test, CI execution and Redmi 13C physical verification remain pending.
+- Latest changes are committed only to the existing feature branch; PR #1 remains Draft and Unmerged. Do not publish APK.
+- Approximate engineering progress: **71%**; this is not a test or deployment completion percentage.
