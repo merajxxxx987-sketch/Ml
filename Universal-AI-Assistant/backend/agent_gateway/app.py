@@ -444,7 +444,7 @@ async def _call_provider(config: dict, system_prompt: str, request: AgentRunRequ
         usage_data = payload.get("usage") or {}
         usage = {"inputTokens": usage_data.get("prompt_tokens"),
                  "outputTokens": usage_data.get("completion_tokens")}
-    if not isinstance(text, str) or not text.strip() or len(text) > 12000:
+    if not isinstance(text, str) or not text.strip() or len(text) > 100000:
         raise RuntimeError("AI provider response text is empty or outside the protocol limit.")
     return {"text": text, "finishReason": finish_reason, "usage": usage}
 
