@@ -974,3 +974,11 @@ This section is the authoritative handoff point. If the user opens a new chat/ta
 - Code changes are committed to `work/universal-ai-assistant-foundation`; PR #1 remains Draft and Unmerged. Latest commit is recorded in GitHub after this checkpoint update.
 - CI, Docker image builds, live TLS probe, real DB/S3/Trivy cache, worker deployment, live agent tool-call, two-agent communication and Redmi 13C tests remain unverified.
 - Approximate overall progress: **65%**. This is an engineering estimate, not a test or deployment completion claim.
+
+
+### Follow-up details after the private worker stack checkpoint
+- Source-archive scan staging now creates the job/source tree with setgid group permissions and source files mode `0640`, so the private scanner can read them across the shared volume. The gateway scanner must mount `uaa-worker-workspaces` at `/workspaces`, join group `10001`, and connect to the private source worker over the internal TLS CA; these exact prerequisites are documented.
+- Compose now gives the broker consumer a separate egress network for managed PostgreSQL/object storage while specialist workers remain only on the internal worker network. Shared workspace volume has stable name `uaa-worker-workspaces` for gateway attachment.
+- CI smoke checks were added to the three worker image builds to verify `/workspaces` is group-writable/setgid; the compose validation job checks network, mount, no-public-port and container hardening invariants.
+- Latest observed CI for code head `23e76bcb4e7aaa7c88c1c33b876605e11de2b131`: Tool Worker run `45103001656` and Agent Core run `45103001670` both failed before job steps; selected jobs have empty step lists and logs are unavailable. This is still runner/infrastructure-level and does not represent test assertions. No CI tests or builds ran.
+- The newest code is therefore committed but CI-unverified. PR #1 remains Draft/Unmerged. Estimated project progress remains **65%**.
