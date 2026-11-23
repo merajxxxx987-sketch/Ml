@@ -1008,3 +1008,10 @@ This section is the authoritative handoff point. If the user opens a new chat/ta
 - Updated the Home status copy and gateway README to reflect the new source-code capability without claiming live provider execution.
 - CI and mobile TypeScript/Android build remain unverified; no live provider key, worker deployment or device test is configured.
 - Approximate overall UAA engineering progress: **69%**.
+
+
+### Follow-up — gateway image and final static review
+- Added the new `agent_team.py` module to `backend/agent_gateway/Dockerfile`; without this copy, the container would fail to import the gateway after the new endpoint was added. The existing CI Docker build + `/health` smoke test will cover this when a runner is available.
+- The mobile Team tab now aborts its in-flight request when the owner session locks, clears team goals/results, and suppresses the abort error from overwriting the lock message.
+- Reviewed the durable consumer's stage/lease/worker/cancel/result path and found no additional safe patch to make without runtime or integration evidence; no live worker was available.
+- Rechecked PR #1: open, Draft, Unmerged. Latest head at this checkpoint is the current feature-branch head. GitHub reports no workflow runs and no combined status entries for the newest commit, so the newly added tests, mobile typecheck, Docker image build and APK build remain unexecuted/unverified.
