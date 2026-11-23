@@ -179,6 +179,13 @@ class WorkerConsumerTests(unittest.TestCase):
             with self.assertRaises(ConsumerError):
                 _prepare_workspace(nested, "d2d4d55e-3a84-4f83-9ac2-6a2b7d15f2a1")
 
+    def test_staged_workspace_is_shared_with_worker_group(self):
+        with tempfile.TemporaryDirectory() as temp:
+            job_dir = _prepare_workspace(
+                Path(temp), "d2d4d55e-3a84-4f83-9ac2-6a2b7d15f2a1"
+            )
+            self.assertEqual(job_dir.stat().st_mode & 0o2770, 0o2770)
+
     def test_consumer_stages_verified_apk_and_completes_job(self):
         data = b"approved-apk-bytes"
         job = self.make_job(data)
