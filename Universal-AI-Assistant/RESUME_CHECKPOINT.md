@@ -949,3 +949,16 @@ This section is the authoritative handoff point. If the user opens a new chat/ta
 - Latest CI reruns on 2026-11-23 still failed before runner allocation (runner_name empty, steps empty) for both Agent Core and Worker workflows. This is infrastructure/no-runner failure, not evidence of test assertion failures.
 - CI is unverified for latest changes. No deployment, live scanner, physical Redmi 13C test, or APK release.
 - PR #1 remains Draft and Unmerged.
+
+
+## Resume update — 2026-11-23 (worker response integrity)
+- Refreshed branch and PR before continuing: PR #1 is still open, Draft and Unmerged; the feature branch remains `work/universal-ai-assistant-foundation`.
+- Reviewed the durable worker consumer, source archive staging/scanning path, private specialist-worker routing, lease renewal, cancellation relay, worker Dockerfiles, mobile Admin history/polling and gateway scan route.
+- Found and fixed a worker-response integrity gap: the consumer previously checked only the status field and could accept a response with a different/missing job ID or operation. `_validate_worker_payload` now requires the exact leased job ID and requested operation, as well as a valid terminal worker status, before any result is persisted.
+- Added regression coverage for wrong job IDs, wrong operations, missing identity fields and invalid statuses.
+- Changes committed on the feature branch: consumer `529c3d0a7fb3559013e17617bf71388cb28f225b`; regression test `1526104b8f9badfad8b237b7b4eb993c7cb962de`.
+- CI was triggered for the latest commit (Agent Core run 45100899135; Tool Worker run 45100899031), but both failed before any job steps executed. The inspected unit-tests and broker-tests jobs have empty step lists. No tests, typecheck, image build or APK build executed; latest code remains CI-unverified.
+- The source scan route correctly selects `SOURCE_VERDICT_POLICY` for source archives and requires the three specialist scanner reports before policy evaluation. This is code inspection only, not a live scan.
+- No gateway/consumer/worker deployment, trusted scanner policy, live scanner database, private TLS network, shared volume, physical Redmi 13C verification or release APK is available/confirmed.
+- PR #1 remains Draft and Unmerged. No APK download link until the full application, coordinated AI agents and all end-to-end release gates are complete.
+- Approximate overall UAA progress remains **59%**; this integrity fix improves correctness but does not close deployment or verification gates.
