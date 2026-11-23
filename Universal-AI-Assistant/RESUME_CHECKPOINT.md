@@ -1042,3 +1042,12 @@ This section is the authoritative handoff point. If the user opens a new chat/ta
 - Latest CI remains blocked before runner allocation: all jobs in the latest run have `runner_name=""` and `steps=[]`; this is infrastructure failure, not evidence that code tests passed or failed.
 - PR #1 remains Open, Draft and Unmerged. Main branch unchanged. No APK link.
 - Approximate engineering progress: **74%**; this does not represent verified or deployed completion.
+
+
+### Follow-up — deployment topology and privacy gate
+- Added `backend/agent_gateway/compose.gateway.yml`: private gateway ingress separated from worker-private and broker egress networks, no published ports, shared worker workspace/broker data volumes, read-only worker CA, resource limits, read-only root and dropped capabilities.
+- Added `private-gateway-compose` CI validation for network separation, volumes, CA mount and security invariants. Compose has not yet been executed on a functioning GitHub runner.
+- Added operator sequence for external network/volume creation, worker stack startup, gateway startup and reverse-proxy attachment. No cloud infrastructure, PostgreSQL, object storage, DNS, certificates, secrets or containers were provisioned/deployed.
+- Added explicit free-tier data-sharing consent gate: Gemini free tier is disabled unless `UAA_ALLOW_FREE_TIER_DATA_SHARING=true`; the free-tier policy may permit provider use of submitted data to improve products. This avoids silently sending private repository/user data to the free provider. The user has not explicitly approved that data-sharing tradeoff, so no live provider call is enabled.
+- Updated proposal protocol bounds to align with the model envelope: 8 KB current-file context, up to 20 KB generated replacement, bounded to 8,192 output tokens; provider/tool-loop output ceilings remain bounded. The shared proposal store retains its 64 KB cap for non-agent proposals.
+- Added test for the free-tier privacy gate. CI remains blocked before runner allocation.
