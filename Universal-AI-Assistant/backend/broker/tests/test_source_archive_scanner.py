@@ -73,6 +73,42 @@ class SourceArchiveScannerTests(unittest.TestCase):
             self.assertEqual(self.policy_report["scanners"]["secrets.gitleaks"]["summary"]["finding_count"], 0)
             self.assertEqual(list(Path(temp).iterdir()), [])
 
+    def test_extracted_source_tree_is_readable_by_private_worker_group(self):
+        payload = make_zip()
+        with tempfile.TemporaryDirectory() as temp:
+            backend, _ = self.make_backend(Path(temp))
+            observed = []
+
+            def inspect_staged_tree(job_id, operation, input_path):
+                root = Path(temp) / job_id
+                source = root / input_path
+                staged_file = source / "src" / "main.py"
+                observed.append((
+                    root.stat().st_mode & 0o2770,
+                    source.stat().st_mode & 0o2770,
+                    (source / "src").stat().st_mode & 0o2770,
+                    staged_file.stat().st_mode & 0o640,
+                ))
+                return {
+                    "job_id": job_id, "operation": operation, "status": "completed",
+                    "tool": operation.split(".")[-1], "tool_version": "1.0.0",
+                    "scanned_file_count": 1, "scanned_bytes": 12,
+                    "summary": {"finding_count": 0, "findings": []},
+                }
+
+            backend._call_worker = inspect_staged_tree
+            verdict = backend.scan(
+                io.BytesIO(payload), expected_sha256=hashlib.sha256(payload).hexdigest(),
+                scan_job_id="owner-scan-shared-permissions",
+            )
+            self.assertEqual(verdict.result, "approved")
+            self.assertEqual(len(observed), 3)
+            for root_mode, source_mode, nested_mode, file_mode in observed:
+                self.assertEqual(root_mode, 0o2770)
+                self.assertEqual(source_mode, 0o2770)
+                self.assertEqual(nested_mode, 0o2770)
+                self.assertEqual(file_mode, 0o640)
+
     def test_policy_rejection_is_preserved(self):
         payload = make_zip()
         with tempfile.TemporaryDirectory() as temp:
