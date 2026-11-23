@@ -326,3 +326,12 @@
 - Added free-tier Gemini data-sharing consent gate (default off) and test; private prompts/code are not sent until owner explicitly opts in.
 - Tightened AI proposal context/output limits to fit the model response envelope.
 - No infrastructure or live provider configured; CI still fails before runner allocation.
+
+
+## 2026-11-23 — Team history, cancellation relay and deployment gates
+- Added persistent team history listing and saved-report loading to the mobile Team tab; status responses include recent task events.
+- Team cancellation now attempts to cancel audited broker jobs as well as the orchestrator task.
+- Added explicit opt-in gate for Google free-tier data sharing; disabled by default.
+- Latest CI attempts have no runner allocation or steps. Tests/builds remain unexecuted.
+- Remaining: provider consent/key, external infrastructure deployment, distributed Postgres team executor, CI runner recovery and Redmi 13C test.
+- Estimated engineering progress: 76%.
