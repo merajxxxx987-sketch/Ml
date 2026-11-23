@@ -274,3 +274,10 @@
 - Added CI smoke assertions for workspace directory mode in general, reverse-engineering and source-scanner images, and Compose network/volume/security invariants.
 - CI run IDs 45103001656 (Tool Worker) and 45103001670 (Agent Core) for code head `23e76bcb4e7aaa7c88c1c33b876605e11de2b131` again failed before any job steps; selected job step lists are empty and log blobs unavailable. No code test/build ran.
 - Current work remains un-deployed and unverified on a real worker or phone; estimated progress 65%; PR #1 Draft/Unmerged.
+
+
+## 2026-11-23 — Multi-agent team execution foundation
+- Added bounded owner-authenticated team execution API and dependency-aware handoff engine.
+- Independent Skeptic review is separate from assigned task agents and fails closed when the response is malformed.
+- Added tests and docs; execution/deployment/CI remain unverified pending a functioning runner and live free-tier provider configuration.
+- Estimated overall progress: 67%.
