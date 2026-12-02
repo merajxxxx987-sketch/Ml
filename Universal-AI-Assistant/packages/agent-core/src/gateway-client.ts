@@ -691,11 +691,38 @@ export interface AgentTeamRunEvent {
   payload: Record<string, unknown>;
   createdAt: string;
 }
-export function fetchRemoteTeamRun(
+function validateTeamRunStatus(status: AgentTeamRunStatus, expectedRunId: string): AgentTeamRunStatus {
+  const validStatuses = ["queued","running","cancel_requested","completed","failed","cancelled","interrupted"];
+  if (!status || typeof status !== "object" || status.runId !== expectedRunId ||
+      typeof status.goal !== "string" || !status.goal.trim() || status.goal.length > 2000 ||
+      !validStatuses.includes(status.status) ||
+      !(status.currentTaskId === null || (typeof status.currentTaskId === "string" && status.currentTaskId.length <= 128)) ||
+      !(status.errorCode === null || (typeof status.errorCode === "string" && status.errorCode.length <= 100)) ||
+      typeof status.createdAt !== "string" || status.createdAt.length > 64 ||
+      typeof status.updatedAt !== "string" || status.updatedAt.length > 64 ||
+      !(status.report === null || (typeof status.report === "object" && !Array.isArray(status.report)))) {
+    throw new Error("Gateway returned an invalid team run status.");
+  }
+  if (status.events !== undefined && (!Array.isArray(status.events) || status.events.length > 200 ||
+      status.events.some(event => {
+        if (!event || typeof event !== "object" ||
+            typeof event.eventType !== "string" || !/^[A-Za-z0-9_.:-]{1,100}$/.test(event.eventType) ||
+            typeof event.createdAt !== "string" || event.createdAt.length > 64 ||
+            !event.payload || typeof event.payload !== "object" || Array.isArray(event.payload)) return true;
+        try { return Object.keys(event.payload).length > 32 || JSON.stringify(event.payload).length > 16384; }
+        catch { return true; }
+      }))) {
+    throw new Error("Gateway returned invalid or oversized team progress events.");
+  }
+  return status;
+}
+
+export async function fetchRemoteTeamRun(
   session: AgentGatewaySession, runId: string
 ): Promise<AgentTeamRunStatus> {
   if (!/^[0-9a-f]{32}$/.test(runId)) throw new Error("Team run identifier is invalid.");
-  return requestJson(session, "/v1/teams/" + runId + "/events", {method:"GET"});
+  const status = await requestJson<AgentTeamRunStatus>(session, "/v1/teams/" + runId + "/events", {method:"GET"});
+  return validateTeamRunStatus(status, runId);
 }
 export interface AgentTeamRunStatus {
   runId: string;
@@ -817,10 +844,7 @@ export async function runRemoteTeam(
       const status = await requestJson<AgentTeamRunStatus>(
         session, "/v1/teams/" + accepted.runId + "/events", {method:"GET",signal}
       );
-      if (status.runId !== accepted.runId ||
-          !["queued","running","cancel_requested","completed","failed","cancelled","interrupted"].includes(status.status)) {
-        throw new Error("Gateway returned an invalid team run status.");
-      }
+      validateTeamRunStatus(status, accepted.runId);
       onProgress?.(status);
       if (status.status === "completed") {
         const report = status.report;
