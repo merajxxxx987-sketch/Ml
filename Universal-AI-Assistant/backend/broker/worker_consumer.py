@@ -332,19 +332,113 @@ class DurableWorkerConsumer:
 
     @staticmethod
     def _safe_result(operation: str, payload: dict) -> dict:
-        """Persist bounded structured metadata only; never store raw tool stdout/stderr."""
+        """Validate and persist only bounded, operation-specific worker metadata."""
+        if not isinstance(payload, dict) or payload.get("operation") != operation:
+            raise ConsumerError("worker_result_operation_invalid")
+
+        def count(value: object, maximum: int, code: str) -> int:
+            if type(value) is not int or value < 0 or value > maximum:
+                raise ConsumerError(code)
+            return value
+
+        def short_text(value: object, maximum: int, code: str, *, allow_empty: bool = False) -> str:
+            if (not isinstance(value, str) or len(value) > maximum
+                    or (not allow_empty and not value.strip())
+                    or any(ord(char) < 32 and char not in "\\t" for char in value)):
+                raise ConsumerError(code)
+            return value
+
         if operation == "apk.inspect":
-            allowed = ("operation", "artifact", "apk")
-        elif operation in {"apk.decompile", "apk.decode_resources"}:
-            allowed = ("operation", "tool", "output_directory", "output_file_count")
-        elif operation in SOURCE_OPERATIONS:
-            allowed = ("operation", "tool", "tool_version", "scanned_file_count", "scanned_bytes", "summary")
-        else:
+            artifact = payload.get("artifact")
+            apk = payload.get("apk")
+            if not isinstance(artifact, dict) or not isinstance(apk, dict):
+                raise ConsumerError("apk_inspection_result_invalid")
+            name = short_text(artifact.get("name"), 128, "apk_artifact_name_invalid")
+            digest = artifact.get("sha256")
+            if name != "input.apk" or not isinstance(digest, str) or not re.fullmatch(r"[a-f0-9]{64}", digest):
+                raise ConsumerError("apk_artifact_metadata_invalid")
+            size = count(artifact.get("size_bytes"), 512 * 1024 * 1024, "apk_artifact_size_invalid")
+            entry_count = count(apk.get("entry_count"), 100_000, "apk_entry_count_invalid")
+            if type(apk.get("has_android_manifest")) is not bool:
+                raise ConsumerError("apk_manifest_flag_invalid")
+            samples = apk.get("sample_entries")
+            if (not isinstance(samples, list) or len(samples) > 500
+                    or any(not isinstance(item, str) or len(item) > 1024 for item in samples)):
+                raise ConsumerError("apk_sample_entries_invalid")
+            return {"operation": operation,
+                    "artifact": {"name": name, "size_bytes": size, "sha256": digest},
+                    "apk": {"entry_count": entry_count,
+                            "has_android_manifest": apk["has_android_manifest"],
+                            "sample_entries": samples}}
+
+        if operation in {"apk.decompile", "apk.decode_resources"}:
+            expected_tool = "jadx" if operation == "apk.decompile" else "apktool"
+            expected_directory = "jadx-output" if operation == "apk.decompile" else "apktool-output"
+            tool = short_text(payload.get("tool"), 32, "apk_tool_invalid")
+            directory = short_text(payload.get("output_directory"), 64, "apk_output_directory_invalid")
+            if tool != expected_tool or directory != expected_directory:
+                raise ConsumerError("apk_output_identity_invalid")
+            files = count(payload.get("output_file_count"), 100_000, "apk_output_count_invalid")
+            return {"operation": operation, "tool": tool,
+                    "output_directory": directory, "output_file_count": files}
+
+        if operation not in SOURCE_OPERATIONS:
             raise ConsumerError("unsupported_result_operation")
-        result = {key: payload[key] for key in allowed if key in payload}
-        if operation in SOURCE_OPERATIONS and not isinstance(result.get("summary"), dict):
+        expected_tool = {"source.semgrep": "semgrep", "secrets.gitleaks": "gitleaks",
+                         "filesystem.trivy": "trivy"}[operation]
+        tool = short_text(payload.get("tool"), 32, "scanner_tool_invalid")
+        version = short_text(payload.get("tool_version"), 100, "scanner_version_invalid")
+        if tool != expected_tool:
+            raise ConsumerError("scanner_tool_mismatch")
+        file_count = count(payload.get("scanned_file_count"), 100_000, "scan_file_count_invalid")
+        scanned_bytes = count(payload.get("scanned_bytes"), 2 * 1024 * 1024 * 1024,
+                              "scan_byte_count_invalid")
+        summary = payload.get("summary")
+        if not isinstance(summary, dict):
             raise ConsumerError("worker_scan_summary_invalid")
-        return result or {"operation": operation, "workerStatus": "completed"}
+        findings = summary.get("findings")
+        if not isinstance(findings, list) or len(findings) > 1000:
+            raise ConsumerError("worker_scan_findings_invalid")
+        safe_findings = []
+        for item in findings:
+            if not isinstance(item, dict):
+                raise ConsumerError("worker_scan_finding_invalid")
+            safe_item = {}
+            for key in ("rule_id", "path", "severity", "target", "id", "category"):
+                if key in item and item[key] is not None:
+                    safe_item[key] = short_text(item[key], 1024, "worker_scan_finding_field_invalid",
+                                                allow_empty=True)
+            if "line" in item and item["line"] is not None:
+                safe_item["line"] = count(item["line"], 10_000_000, "worker_scan_line_invalid")
+            if item.get("redacted") is True:
+                safe_item["redacted"] = True
+            if not safe_item:
+                raise ConsumerError("worker_scan_finding_empty")
+            safe_findings.append(safe_item)
+        safe_summary = {
+            "finding_count": count(summary.get("finding_count"), 10_000_000,
+                                   "worker_scan_finding_count_invalid"),
+            "findings": safe_findings,
+        }
+        if operation == "source.semgrep":
+            safe_summary["error_count"] = count(summary.get("error_count"), 10_000_000,
+                                                "worker_scan_error_count_invalid")
+        elif operation == "filesystem.trivy":
+            counts = summary.get("counts")
+            if not isinstance(counts, dict) or set(counts) != {
+                "vulnerabilities", "misconfigurations", "secrets", "licenses"
+            }:
+                raise ConsumerError("trivy_summary_counts_invalid")
+            safe_summary["counts"] = {
+                key: count(value, 10_000_000, "trivy_summary_count_invalid")
+                for key, value in counts.items()
+            }
+            safe_summary["secret_values_returned"] = False
+        else:
+            safe_summary["secret_values_returned"] = False
+        return {"operation": operation, "tool": tool, "tool_version": version,
+                "scanned_file_count": file_count, "scanned_bytes": scanned_bytes,
+                "summary": safe_summary}
 
     def _job_is_cancelled(self, lease: Lease) -> bool:
         current = self.jobs.get_job(job_id=lease.job.job_id, actor_id=lease.job.actor_id)
