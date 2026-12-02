@@ -155,9 +155,9 @@ class AgentProposalRouteTests(unittest.TestCase):
             messages=[app.ChatMessage(role="user", content="Draft a safe helper.")],
         )
         principal = app.SessionPrincipal("owner", "personal", "owner", "test-session")
-        with patch.object(app, "_provider_config", return_value={"id": "test", "model": "test"}), \\
-             patch.object(app, "_call_provider", new=AsyncMock(side_effect=model_outputs)), \\
-             patch.object(app.github_proposals, "create", new=AsyncMock(return_value=proposal)) as create, \\
+        with patch.object(app, "_provider_config", return_value={"id": "test", "model": "test"}), \
+             patch.object(app, "_call_provider", new=AsyncMock(side_effect=model_outputs)), \
+             patch.object(app.github_proposals, "create", new=AsyncMock(return_value=proposal)) as create, \
              patch.object(app.tool_audit, "record_event"):
             result = asyncio.run(app._run_agent("forge", request, principal))
         create.assert_awaited_once_with(arguments["path"], arguments["content"], arguments["message"])
@@ -173,9 +173,9 @@ class AgentProposalRouteTests(unittest.TestCase):
             taskId="proposal-tool-no-session-test",
             messages=[app.ChatMessage(role="user", content="Try to write a file.")],
         )
-        with patch.object(app, "_provider_config", return_value={"id": "test", "model": "test"}), \\
-             patch.object(app, "_call_provider", new=AsyncMock(return_value={"text": raw, "finishReason": "stop"})), \\
-             patch.object(app.github_proposals, "create", new=AsyncMock()) as create, \\
+        with patch.object(app, "_provider_config", return_value={"id": "test", "model": "test"}), \
+             patch.object(app, "_call_provider", new=AsyncMock(return_value={"text": raw, "finishReason": "stop"})), \
+             patch.object(app.github_proposals, "create", new=AsyncMock()) as create, \
              patch.object(app.tool_audit, "record_event"):
             result = asyncio.run(app._run_agent("forge", request, None))
         create.assert_not_awaited()
@@ -190,9 +190,9 @@ class AgentProposalRouteTests(unittest.TestCase):
             messages=[app.ChatMessage(role="user", content="Try to write a file.")],
         )
         principal = app.SessionPrincipal("owner", "personal", "owner", "test-session")
-        with patch.object(app, "_provider_config", return_value={"id": "test", "model": "test"}), \\
-             patch.object(app, "_call_provider", new=AsyncMock(return_value={"text": raw, "finishReason": "stop"})), \\
-             patch.object(app.github_proposals, "create", new=AsyncMock()) as create, \\
+        with patch.object(app, "_provider_config", return_value={"id": "test", "model": "test"}), \
+             patch.object(app, "_call_provider", new=AsyncMock(return_value={"text": raw, "finishReason": "stop"})), \
+             patch.object(app.github_proposals, "create", new=AsyncMock()) as create, \
              patch.object(app.tool_audit, "record_event"):
             result = asyncio.run(app._run_agent("mira", request, principal))
         create.assert_not_awaited()
