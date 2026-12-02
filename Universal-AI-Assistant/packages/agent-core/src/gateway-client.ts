@@ -767,14 +767,14 @@ export async function runRemoteTeam(
         !task.description.trim() || task.description.length > 4000 ||
         !TEAM_AGENT_IDS.includes(task.assignedTo) ||
         (task.dependsOn !== undefined && (!Array.isArray(task.dependsOn) ||
-          task.dependsOn.length > 8 || task.dependsOn.some(dep => typeof dep !== "string") ||
+          task.dependsOn.length > 8 || task.dependsOn.some((dep: unknown) => typeof dep !== "string") ||
           new Set(task.dependsOn).size !== task.dependsOn.length))) {
       throw new Error("An agent team task is invalid.");
     }
     ids.add(task.id);
   }
   for (const task of request.tasks) {
-    if ((task.dependsOn ?? []).some(dep => !ids.has(dep) || dep === task.id)) {
+    if ((task.dependsOn ?? []).some((dep: string) => !ids.has(dep) || dep === task.id)) {
       throw new Error("Agent team dependencies are invalid.");
     }
   }
