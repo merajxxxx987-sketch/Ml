@@ -90,9 +90,12 @@ export default function App() {
   const teamAbortRef = useRef<AbortController|null>(null);
   const teamRunIdRef = useRef<string|null>(null);
   const teamHistoryRefreshRef = useRef(false);
+  const brokerHistoryRefreshRef = useRef(false);
+  const toolAuditRefreshRef = useRef(false);
   const ownerTokenRef = useRef<string | null>(ownerToken);
   const gatewayBaseUrl = process.env.EXPO_PUBLIC_UAA_GATEWAY_URL ?? "";
   const hasRunningTasks = tasks.some(item => item.status === "running");
+  const hasActiveBrokerJobs = brokerJobs.some(item => ["queued","leased","running"].includes(item.status));
 
   useEffect(() => {
     ownerTokenRef.current = ownerToken;
@@ -144,6 +147,15 @@ export default function App() {
     const interval = setInterval(() => { void refreshTeamHistory(true); }, 10000);
     return () => clearInterval(interval);
   }, [ownerToken, gatewayBaseUrl, teamBusy, hasRunningTasks]);
+
+  useEffect(() => {
+    if (!ownerToken || !gatewayBaseUrl || !hasActiveBrokerJobs) return;
+    const interval = setInterval(() => {
+      void refreshBrokerJobHistory(true);
+      void refreshToolAudit(true);
+    }, 8000);
+    return () => clearInterval(interval);
+  }, [ownerToken, gatewayBaseUrl, hasActiveBrokerJobs]);
 
   useEffect(() => {
     AsyncStorage.getItem(PERSONAL_MEMORY_KEY).then(raw => {
@@ -547,17 +559,23 @@ export default function App() {
     }
   }
 
-  async function refreshToolAudit() {
-    if (!ownerToken || !gatewayBaseUrl) return;
-    setToolAuditMessage("Loading private task and worker activity…");
+  async function refreshToolAudit(silent = false) {
+    const token = ownerToken;
+    if (!token || !gatewayBaseUrl || toolAuditRefreshRef.current) return;
+    toolAuditRefreshRef.current = true;
+    if (!silent) setToolAuditMessage("Loading private task and worker activity…");
     try {
-      const result = await fetchToolAudit({baseUrl:gatewayBaseUrl,accessToken:ownerToken}, 100);
+      const result = await fetchToolAudit({baseUrl:gatewayBaseUrl,accessToken:token}, 100);
+      if (ownerTokenRef.current !== token) return;
       setToolAuditEvents(result.events);
-      setToolAuditMessage(result.events.length
+      if (!silent) setToolAuditMessage(result.events.length
         ? result.events.length + " recent event(s) · " + result.retentionDays + "-day retention · prompt and file contents are not shown."
         : "No task or worker activity has been recorded yet.");
     } catch (error) {
-      setToolAuditMessage(error instanceof Error ? error.message : "Could not load task activity.");
+      if (ownerTokenRef.current !== token) return;
+      if (!silent) setToolAuditMessage(error instanceof Error ? error.message : "Could not load task activity.");
+    } finally {
+      toolAuditRefreshRef.current = false;
     }
   }
 
@@ -588,13 +606,19 @@ export default function App() {
     }
   }
 
-  async function refreshBrokerJobHistory() {
-    if (!ownerToken || !gatewayBaseUrl) return;
+  async function refreshBrokerJobHistory(silent = false) {
+    const token = ownerToken;
+    if (!token || !gatewayBaseUrl || brokerHistoryRefreshRef.current) return;
+    brokerHistoryRefreshRef.current = true;
     try {
-      const result = await fetchBrokerJobs({baseUrl:gatewayBaseUrl,accessToken:ownerToken}, 50);
+      const result = await fetchBrokerJobs({baseUrl:gatewayBaseUrl,accessToken:token}, 50);
+      if (ownerTokenRef.current !== token) return;
       setBrokerJobs(result.jobs);
     } catch (error) {
-      setArtifactMessage(error instanceof Error ? error.message : "Broker job history could not be loaded.");
+      if (ownerTokenRef.current !== token) return;
+      if (!silent) setArtifactMessage(error instanceof Error ? error.message : "Broker job history could not be loaded.");
+    } finally {
+      brokerHistoryRefreshRef.current = false;
     }
   }
 
