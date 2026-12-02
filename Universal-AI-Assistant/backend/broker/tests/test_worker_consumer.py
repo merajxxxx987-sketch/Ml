@@ -262,8 +262,14 @@ class WorkerConsumerTests(unittest.TestCase):
         job = self.make_job(data)
 
         class CancelledJobs(FakeJobs):
+            def __init__(self, job):
+                super().__init__(job)
+                self.reads = 0
+
             def get_job(self, *, job_id, actor_id):
-                return SimpleNamespace(status="cancelled")
+                self.reads += 1
+                # First check occurs before dispatch; cancellation arrives during worker execution.
+                return SimpleNamespace(status="running" if self.reads == 1 else "cancelled")
 
         jobs = CancelledJobs(job)
         with tempfile.TemporaryDirectory() as temp:
