@@ -112,7 +112,7 @@ test("agent handoffs are bounded before dependent agents receive them",async()=>
  const report=await executePlan(p,{run:async(t,_signal,context)=>{
   if(t.id==="research") return {
    taskId:t.id,agentId:t.assignedTo,summary:"s".repeat(1000),details:"d".repeat(4000),
-   evidence:Array.from({length:10},(_,i)=>({label:"e".repeat(120),url:"https://example.test/"+"x".repeat(2020),note:"n".repeat(500)})),
+   evidence:Array.from({length:10},(_,i)=>({label:"e".repeat(120),url:"https://example.test/"+"x".repeat(2027),note:"n".repeat(500)})),
    warnings:Array.from({length:10},()=>"w".repeat(500)),completedAt:"now"
   };
   handoff=context.dependencyResults[0];
