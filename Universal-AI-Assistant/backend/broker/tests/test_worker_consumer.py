@@ -273,12 +273,12 @@ class WorkerConsumerTests(unittest.TestCase):
                 heartbeat_interval=0.01, lease_seconds=30,
             )
             relayed = []
-            consumer._relay_cancel = lambda job_id: relayed.append(job_id)
+            consumer._relay_cancel = lambda job_id, operation: relayed.append((job_id, operation))
             consumer._invoke_worker = lambda *args: (
                 time.sleep(0.04) or {"status": "completed", "job_id": job.job_id}
             )
             self.assertTrue(consumer.run_once())
-            self.assertEqual(relayed, [job.job_id])
+            self.assertEqual(relayed, [(job.job_id, "apk.inspect")])
             self.assertIsNone(jobs.completed)
             self.assertIsNone(jobs.failed)
 
