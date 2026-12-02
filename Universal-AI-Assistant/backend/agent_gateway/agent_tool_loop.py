@@ -71,6 +71,19 @@ async def run_tool_loop(
             "jobId": safe_result["jobId"],
             "status": safe_result["status"],
         })
+        # A model may only continue after a tool has actually completed. Never
+        # let failed, cancelled, rejected, or still-running jobs become a final
+        # answer that could be mistaken for successful execution.
+        tool_status = result.get("status")
+        if tool_status != "completed":
+            pending = isinstance(tool_status, str) and tool_status in {"queued", "leased", "running", "pending"}
+            outcome = "tool_pending" if pending else "tool_failed"
+            detail = "is still pending" if pending else "did not complete successfully"
+            return {
+                "text": "The requested tool operation " + detail + ". Status: " + safe_result["status"] + ". I stopped without treating it as a successful result.",
+                "toolCalls": executions,
+                "finishReason": outcome,
+            }
         conversation.append({"role": "assistant", "content": json.dumps(envelope, separators=(",", ":"))})
         conversation.append({
             "role": "user",
