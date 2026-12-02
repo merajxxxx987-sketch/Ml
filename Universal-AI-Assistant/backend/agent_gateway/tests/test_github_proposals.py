@@ -90,7 +90,7 @@ class GitHubProposalTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_owner_must_open_full_preview_before_approval(self):
         with patch.object(github_proposals.github_bridge, "read_file",
-                          new=AsyncMock(return_value={"sha": "base-blob"})), \\
+                          new=AsyncMock(return_value={"sha": "base-blob"})), \
              patch.object(github_proposals.github_bridge, "write_file",
                           new=AsyncMock(return_value={"commitSha": "approved-commit", "branch": "work/universal-ai-assistant-foundation"})) as write:
             proposal = await github_proposals.create(
