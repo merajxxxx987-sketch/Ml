@@ -50,6 +50,19 @@ class AgentTeamRouteTests(unittest.TestCase):
         session_store.register_session(claims["jti"], claims["iat"], claims["exp"])
         return signing + "." + signature
 
+    def test_team_task_correlation_ids_are_stable_and_distinct(self):
+        run_id = "a" * 32
+        first = app._team_agent_task_id(run_id, "research")
+        repeated = app._team_agent_task_id(run_id, "research")
+        second = app._team_agent_task_id(run_id, "verify")
+        self.assertEqual(first, repeated)
+        self.assertNotEqual(first, second)
+        self.assertTrue(first.startswith("team-" + run_id[:12] + "-"))
+        with self.assertRaises(ValueError):
+            app._team_agent_task_id("../invalid", "research")
+        with self.assertRaises(ValueError):
+            app._team_agent_task_id(run_id, "../invalid")
+
     def test_team_route_requires_signed_owner_session(self):
         response = self.client.post("/v1/teams/run", json={
             "goal": "coordinate", "tasks": [{
