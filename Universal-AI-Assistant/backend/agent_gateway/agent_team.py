@@ -44,7 +44,7 @@ def validate_team_plan(goal: str, tasks: list[dict], require_review: bool) -> li
         if task.get("assignedTo") not in AGENT_IDS:
             errors.append(f"Task {task_id} has an unknown agent.")
         deps = task.get("dependsOn", [])
-        if not isinstance(deps, list) or len(deps) > MAX_TASKS or any(not isinstance(dep, str) for dep in deps):
+        if not isinstance(deps, list) or len(deps) > MAX_TASKS or any(not isinstance(dep, str) or not _ID.fullmatch(dep) for dep in deps):
             errors.append(f"Task {task_id} has invalid dependencies.")
         elif len(set(deps)) != len(deps):
             errors.append(f"Task {task_id} contains duplicate dependencies.")
@@ -147,7 +147,7 @@ async def execute_team(
                     or response.get("taskId") != task["id"]
                     or not isinstance(response.get("text"), str) or not response["text"].strip()):
                 raise RuntimeError("Agent returned a mismatched or empty result.")
-            summary = response["text"][:8000]
+            if len(response["text"]) > 1000:\n                raise RuntimeError("Agent result exceeds the 1,000-character handoff limit.")\n            summary = response["text"]
             result = {"taskId": task["id"], "agentId": task["assignedTo"], "summary": summary}
             results[task["id"]] = result
             status[task["id"]] = "completed"
