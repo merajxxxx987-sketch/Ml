@@ -292,6 +292,7 @@ class AgentGatewayTests(unittest.TestCase):
         stored = jobs.list_jobs(actor_id="owner", workspace_id="personal", limit=10)
         self.assertEqual(len(stored), 1)
         self.assertEqual(stored[0].status, "succeeded")
+        import tool_audit
         events = tool_audit.list_events(task_id="agent-tool-complete-1")
         self.assertIn("tool.completed", [event["eventType"] for event in events])
 
