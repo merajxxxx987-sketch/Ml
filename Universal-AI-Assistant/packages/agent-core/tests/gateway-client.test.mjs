@@ -338,8 +338,8 @@ test("artifact and broker history are owner-session scoped and bounded", async (
     assert.equal(calls[0].url,"https://gateway.example.test/v1/admin/artifacts?limit=25");
     assert.equal(calls[1].url,"https://gateway.example.test/v1/admin/jobs?limit=10");
     assert.equal(calls[0].init.headers.Authorization,"Bearer "+session.accessToken);
-    assert.throws(()=>fetchOwnedArtifacts(session,101),/limit is invalid/);
-    assert.throws(()=>fetchBrokerJobs(session,0),/limit is invalid/);
+    await assert.rejects(fetchOwnedArtifacts(session,101),/limit is invalid/);
+    await assert.rejects(fetchBrokerJobs(session,0),/limit is invalid/);
   } finally {
     globalThis.fetch=originalFetch;
   }
