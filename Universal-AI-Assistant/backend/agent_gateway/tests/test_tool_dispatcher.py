@@ -45,6 +45,18 @@ class ToolDispatcherTests(unittest.TestCase):
                 with self.assertRaises(tool_dispatcher.ToolDispatchError):
                     asyncio.run(tool_dispatcher.dispatch(PLAYBOOKS, "atlas", "apk.inspect", job_id, path))
 
+    def test_dispatch_rejects_worker_job_identity_operation_and_status_mismatch(self):
+        for result in (
+            {"job_id":"12345678-1234-4234-8234-123456789012","status":"completed"},
+            {"job_id":JOB_ID,"status":"completed","operation":"source.semgrep"},
+            {"job_id":JOB_ID,"status":"unknown"},
+            {"job_id":JOB_ID},
+        ):
+            with patch.object(tool_dispatcher.worker_bridge, "run_job", new=AsyncMock(return_value=result)):
+                with self.subTest(result=result), self.assertRaises(tool_dispatcher.ToolDispatchError) as raised:
+                    asyncio.run(tool_dispatcher.dispatch(PLAYBOOKS, "atlas", "apk.inspect", JOB_ID, "upload/app.apk"))
+            self.assertEqual(raised.exception.status_code, 502)
+
     def test_worker_failure_is_sanitized_and_propagated(self):
         with patch.object(tool_dispatcher.worker_bridge, "run_job", new=AsyncMock(
             side_effect=HTTPException(status_code=503, detail="Private tool worker is not configured.")
