@@ -924,6 +924,10 @@ export default function App() {
   async function decideGitHubProposal(proposalId: string, approve: boolean) {
     const token = ownerToken;
     if (!token || !gatewayBaseUrl) return;
+    if (approve && (!proposalPreview || proposalPreview.proposalId !== proposalId || proposalPreview.status !== "pending")) {
+      setProposalMessage("Open the complete pending proposal preview before approving this change.");
+      return;
+    }
     setProposalMessage(approve ? "Checking proposal and committing approved change…" : "Rejecting proposal…");
     try {
       if (approve) await approveGitHubChangeProposal({baseUrl:gatewayBaseUrl,accessToken:token}, proposalId);
