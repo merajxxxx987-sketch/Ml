@@ -10,6 +10,7 @@ type ModelOption = {
   id: ModelId;
   name: string;
   size: string;
+  minimumBytes: number;
   filename: string;
   url: string;
   description: string;
@@ -22,6 +23,7 @@ const MODELS: ModelOption[] = [
     id: "qwen3-1.7b-q4",
     name: "Qwen3 1.7B · Q4_K_M",
     size: "প্রায় 1.28 GB",
+    minimumBytes: 1_150_000_000,
     filename: "Qwen3-1.7B-Q4_K_M.gguf",
     url: "https://huggingface.co/ggml-org/Qwen3-1.7B-GGUF/resolve/main/Qwen3-1.7B-Q4_K_M.gguf",
     description: "ভালো মানের উত্তর দেওয়ার জন্য বড় মডেল; ফোনে ধীর হতে পারে।",
@@ -30,6 +32,7 @@ const MODELS: ModelOption[] = [
     id: "qwen3-0.6b-q4",
     name: "Qwen3 0.6B · Q4_K_M",
     size: "প্রায় 0.48 GB",
+    minimumBytes: 430_000_000,
     filename: "Qwen3-0.6B-Q4_K_M.gguf",
     url: "https://huggingface.co/ggml-org/Qwen3-0.6B-GGUF/resolve/main/Qwen3-0.6B-Q4_K_M.gguf",
     description: "কম RAM ও দ্রুত পরীক্ষার জন্য হালকা বিকল্প; উত্তর তুলনামূলক দুর্বল হতে পারে।",
@@ -39,6 +42,7 @@ const MODELS: ModelOption[] = [
 export default function LocalAI() {
   const [selected, setSelected] = useState<ModelId>("qwen3-1.7b-q4");
   const [downloaded, setDownloaded] = useState<Partial<Record<ModelId, string>>>({});
+  const [modelIndexReady, setModelIndexReady] = useState(false);
   const [progress, setProgress] = useState(0);
   const [busy, setBusy] = useState<"download" | "load" | "chat" | null>(null);
   const [loadedModel, setLoadedModel] = useState<ModelId | null>(null);
@@ -46,13 +50,12 @@ export default function LocalAI() {
   const [input, setInput] = useState("");
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const contextRef = useRef<Awaited<ReturnType<typeof initLlama>> | null>(null);
-  const downloadRef = useRef<ReturnType<typeof FileSystem.createDownloadResumable> | null>(null);
   const mountedRef = useRef(true);
 
   useEffect(() => {
     mountedRef.current = true;
     AsyncStorage.getItem(MODEL_KEY).then(raw => {
-      if (!raw) return;
+      if (!raw) { setModelIndexReady(true); return; }
       const parsed: unknown = JSON.parse(raw);
       if (!parsed || typeof parsed !== "object") return;
       const safe: Partial<Record<ModelId, string>> = {};
@@ -60,7 +63,7 @@ export default function LocalAI() {
         const path = (parsed as Record<string, unknown>)[model.id];
         if (typeof path === "string" && path.startsWith("file://")) safe[model.id] = path;
       }
-      if (mountedRef.current) setDownloaded(safe);
+      if (mountedRef.current) { setDownloaded(safe); setModelIndexReady(true); }
     }).catch(() => setStatus("আগের মডেল তালিকা পড়া যায়নি; ফাইল মুছে ফেলা হয়নি।"));
     return () => {
       mountedRef.current = false;
@@ -71,10 +74,11 @@ export default function LocalAI() {
   }, []);
 
   useEffect(() => {
+    if (!modelIndexReady) return;
     void AsyncStorage.setItem(MODEL_KEY, JSON.stringify(downloaded)).catch(() => {
       setStatus("মডেলটি আছে, কিন্তু তার local index সংরক্ষণ করা যায়নি।");
     });
-  }, [downloaded]);
+  }, [downloaded, modelIndexReady]);
 
   const model = MODELS.find(item => item.id === selected) ?? MODELS[0];
   const modelPath = downloaded[selected];
@@ -92,7 +96,7 @@ export default function LocalAI() {
     const destination = directory + model.filename;
     try {
       const existing = await FileSystem.getInfoAsync(destination);
-      if (existing.exists && typeof existing.size === "number" && existing.size > 100_000_000 && existing.size <= MAX_MODEL_BYTES) {
+      if (existing.exists && typeof existing.size === "number" && existing.size >= model.minimumBytes && existing.size <= MAX_MODEL_BYTES) {
         setDownloaded(current => ({ ...current, [selected]: destination }));
         setStatus("আগে থেকেই থাকা মডেল ফাইল পাওয়া গেছে।");
         return;
@@ -108,12 +112,10 @@ export default function LocalAI() {
           }
         },
       );
-      downloadRef.current = task;
       const result = await task.downloadAsync();
-      downloadRef.current = null;
       if (!result?.uri) throw new Error("ডাউনলোড সম্পূর্ণ হয়নি।");
       const info = await FileSystem.getInfoAsync(result.uri);
-      if (!info.exists || typeof info.size !== "number" || info.size < 100_000_000 || info.size > MAX_MODEL_BYTES) {
+      if (!info.exists || typeof info.size !== "number" || info.size < model.minimumBytes || info.size > MAX_MODEL_BYTES) {
         await FileSystem.deleteAsync(result.uri, { idempotent: true });
         throw new Error("মডেল ফাইলের আকার সঠিক নয়; অসম্পূর্ণ ফাইল মুছে দেওয়া হয়েছে।");
       }
@@ -121,7 +123,6 @@ export default function LocalAI() {
       setProgress(100);
       setStatus("মডেল ডাউনলোড সম্পূর্ণ। এখন Load Model চাপো।");
     } catch (error) {
-      downloadRef.current = null;
       setStatus(error instanceof Error ? error.message : "মডেল ডাউনলোড ব্যর্থ হয়েছে।");
     } finally {
       setBusy(null);
