@@ -53,7 +53,7 @@ test("unknown agent assignments and oversized plans are rejected",()=>{
  const unknown=plan([task("bad")]); unknown.tasks[0].assignedTo="admin";
  assert.ok(validatePlan(unknown).some(x=>x.includes("unknown agent")));
  const many=plan(Array.from({length:101},(_,i)=>task("t"+i)));
- assert.ok(validatePlan(many).some(x=>x.includes("100 tasks")));
+ assert.ok(validatePlan(many).some(x=>x.includes("8 tasks")));
 });
 
 test("required independent review stays pending until a separate reviewer is configured",async()=>{
@@ -163,4 +163,19 @@ test("independent review is skipped when execution is cancelled",async()=>{
  assert.equal(reviewed,false);
  assert.equal(report.reviewStatus,"pending");
  assert.ok(report.errors.some(item=>item.includes("cancelled")));
+});
+
+
+test("agent plan limits match the authenticated gateway contract",()=>{
+ const eight=plan(Array.from({length:8},(_,i)=>task("t"+i)));
+ assert.deepEqual(validatePlan(eight),[]);
+ const nine=plan(Array.from({length:9},(_,i)=>task("t"+i)));
+ assert.ok(validatePlan(nine).some(item=>item.includes("8 tasks")));
+ const longDescription=plan([task("long")]);
+ longDescription.tasks[0].description="x".repeat(4001);
+ assert.ok(validatePlan(longDescription).some(item=>item.includes("1–4000 characters")));
+ const tooManyDependencies=plan([task("root"),task("child",Array.from({length:9},(_,i)=>"d"+i))]);
+ assert.ok(validatePlan(tooManyDependencies).some(item=>item.includes("invalid dependencies")));
+ const unsafeId=plan([task("../escape")]);
+ assert.ok(validatePlan(unsafeId).some(item=>item.includes("safe characters")));
 });
