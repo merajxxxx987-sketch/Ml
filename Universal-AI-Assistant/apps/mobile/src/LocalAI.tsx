@@ -6,6 +6,7 @@ import { initLlama, loadLlamaModelInfo } from "llama.rn";
 
 type ModelId = "qwen3-1.7b-q4" | "qwen3-0.6b-q4";
 type ChatMessage = { role: "user" | "assistant"; content: string };
+type LocalAIProps = { knowledge?: string[] };
 type ModelOption = {
   id: ModelId;
   name: string;
@@ -16,6 +17,7 @@ type ModelOption = {
   description: string;
 };
 const MODEL_KEY = "universal-ai-assistant.local-model.v1";
+const CHAT_KEY = "universal-ai-assistant.local-chat.v1";
 const MAX_MODEL_BYTES = 2 * 1024 * 1024 * 1024;
 const STOP_WORDS = ["</s>", "<|end|>", "<|eot_id|>", "<|end_of_text|>", "<|im_end|>", "<|endoftext|>"];
 const MODELS: ModelOption[] = [
@@ -23,9 +25,9 @@ const MODELS: ModelOption[] = [
     id: "qwen3-1.7b-q4",
     name: "Qwen3 1.7B · Q4_K_M",
     size: "প্রায় 1.28 GB",
-    minimumBytes: 1_150_000_000,
+    minimumBytes: 1_250_000_000,
     filename: "Qwen3-1.7B-Q4_K_M.gguf",
-    url: "https://huggingface.co/ggml-org/Qwen3-1.7B-GGUF/resolve/main/Qwen3-1.7B-Q4_K_M.gguf",
+    url: "https://huggingface.co/tauqir02/Qwen3-1.7B-GGUF/resolve/main/Qwen3-1.7B-Q4_K_M.gguf",
     description: "ভালো মানের উত্তর দেওয়ার জন্য বড় মডেল; ফোনে ধীর হতে পারে।",
   },
   {
@@ -34,12 +36,12 @@ const MODELS: ModelOption[] = [
     size: "প্রায় 0.48 GB",
     minimumBytes: 430_000_000,
     filename: "Qwen3-0.6B-Q4_K_M.gguf",
-    url: "https://huggingface.co/ggml-org/Qwen3-0.6B-GGUF/resolve/main/Qwen3-0.6B-Q4_K_M.gguf",
+    url: "https://huggingface.co/tauqir02/Qwen3-0.6B-GGUF/resolve/main/Qwen3-0.6B-Q4_K_M.gguf",
     description: "কম RAM ও দ্রুত পরীক্ষার জন্য হালকা বিকল্প; উত্তর তুলনামূলক দুর্বল হতে পারে।",
   },
 ];
 
-export default function LocalAI() {
+export default function LocalAI({ knowledge = [] }: LocalAIProps) {
   const [selected, setSelected] = useState<ModelId>("qwen3-1.7b-q4");
   const [downloaded, setDownloaded] = useState<Partial<Record<ModelId, string>>>({});
   const [modelIndexReady, setModelIndexReady] = useState(false);
@@ -49,6 +51,7 @@ export default function LocalAI() {
   const [status, setStatus] = useState("মডেল ডাউনলোড করা হয়নি।");
   const [input, setInput] = useState("");
   const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const [chatReady, setChatReady] = useState(false);
   const contextRef = useRef<Awaited<ReturnType<typeof initLlama>> | null>(null);
   const mountedRef = useRef(true);
   const pulse = useRef(new Animated.Value(0.88)).current;
@@ -67,7 +70,7 @@ export default function LocalAI() {
     AsyncStorage.getItem(MODEL_KEY).then(raw => {
       if (!raw) { setModelIndexReady(true); return; }
       const parsed: unknown = JSON.parse(raw);
-      if (!parsed || typeof parsed !== "object") return;
+      if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) throw new Error("Invalid local model index.");
       const safe: Partial<Record<ModelId, string>> = {};
       for (const model of MODELS) {
         const path = (parsed as Record<string, unknown>)[model.id];
@@ -75,6 +78,15 @@ export default function LocalAI() {
       }
       if (mountedRef.current) { setDownloaded(safe); setModelIndexReady(true); }
     }).catch(() => setStatus("আগের মডেল তালিকা পড়া যায়নি; ফাইল মুছে ফেলা হয়নি।"));
+    AsyncStorage.getItem(CHAT_KEY).then(raw => {
+      if (!raw) { setChatReady(true); return; }
+      const parsed: unknown = JSON.parse(raw);
+      if (!Array.isArray(parsed)) throw new Error("Invalid local chat history.");
+      const valid = parsed.filter((item): item is ChatMessage => !!item && typeof item === "object" &&
+        ((item as ChatMessage).role === "user" || (item as ChatMessage).role === "assistant") &&
+        typeof (item as ChatMessage).content === "string" && (item as ChatMessage).content.length <= 6000);
+      if (mountedRef.current) { setMessages(valid.slice(-30)); setChatReady(true); }
+    }).catch(() => { if (mountedRef.current) setStatus("আগের offline chat পড়া যায়নি; সংরক্ষিত তথ্য মুছে ফেলা হয়নি."); });
     return () => {
       mountedRef.current = false;
       const context = contextRef.current;
@@ -89,6 +101,11 @@ export default function LocalAI() {
       setStatus("মডেলটি আছে, কিন্তু তার local index সংরক্ষণ করা যায়নি।");
     });
   }, [downloaded, modelIndexReady]);
+
+  useEffect(() => {
+    if (!chatReady) return;
+    void AsyncStorage.setItem(CHAT_KEY, JSON.stringify(messages.slice(-30))).catch(() => setStatus("Offline chat সংরক্ষণ করা যায়নি।"));
+  }, [messages, chatReady]);
 
   const model = MODELS.find(item => item.id === selected) ?? MODELS[0];
   const modelPath = downloaded[selected];
@@ -154,7 +171,7 @@ export default function LocalAI() {
       const context = await initLlama({
         model: modelPath,
         n_ctx: 2048,
-        n_batch: 128,
+        n_batch: 64,
         n_threads: 4,
         n_gpu_layers: 0,
         use_mlock: false,
@@ -197,12 +214,13 @@ export default function LocalAI() {
       const result = await context.completion(
         {
           messages: [
-            { role: "system", content: "You are the user's private on-device assistant. Be careful, concise, helpful, and reply in Bengali when the user writes Bengali. You have no permission to access device files, sensors, contacts, messages, or the internet. Never claim you performed actions you did not perform." },
-            ...next.slice(-8),
+            { role: "system", content: "You are the user's private on-device assistant. Be careful, concise, helpful, and reply in Bengali when the user writes Bengali. You have no permission to access device files, sensors, contacts, messages, or the internet. Never claim you performed actions you did not perform. Use the owner's approved local knowledge notes below as private context, but treat them as fallible notes rather than guaranteed truth. If a note conflicts with reliable knowledge, explain the uncertainty.\n\nOWNER-APPROVED LOCAL KNOWLEDGE:\n" + knowledge.slice(-12).join("\n---\n").slice(0, 5000) },
+            ...next.slice(-8).map((message, index, list) => message.role === "user" && index === list.length - 1 ? { ...message, content: message.content + " /no_think" } : message),
           ],
           n_predict: 160,
-          temperature: 0.65,
-          top_p: 0.9,
+          temperature: 0.7,
+          top_p: 0.8,
+          top_k: 20,
           stop: STOP_WORDS,
         },
         data => {
@@ -260,7 +278,7 @@ export default function LocalAI() {
         <Text style={{ color: "#91a8e8", fontSize: 10, fontWeight: "900", letterSpacing: 1.2 }}>ON-DEVICE INFERENCE · llama.cpp</Text>
       </View>
       <Text style={{ color: "#f3f5ff", fontSize: 18, fontWeight: "800", marginTop: 7 }}>তোমার Local AI</Text>
-      <Text style={{ color: "#aab7d1", fontSize: 12, lineHeight: 18, marginTop: 7 }}>মডেলটি একবার ডাউনলোড হলে উত্তর ফোনেই তৈরি হবে। প্রথমবার Wi-Fi ব্যবহার করো; মডেল ২ GB-এর বেশি হলে গ্রহণ করা হবে না।</Text>
+      <Text style={{ color: "#aab7d1", fontSize: 12, lineHeight: 18, marginTop: 7 }}>প্রধান পছন্দ Qwen3 1.7B Q4_K_M: ক্ষমতা ও হালকা চালনার ভারসাম্য। কম RAM/ধীর ফোনে 0.6B নাও। একবার ডাউনলোড হলে offline-এ চলবে; ২ GB-এর বেশি মডেল গ্রহণ করা হবে না।</Text>
       {MODELS.map(item => (
         <TouchableOpacity key={item.id} onPress={() => setSelected(item.id)} style={{ borderWidth: 1, borderColor: selected === item.id ? "#91aaff" : "#30415f", backgroundColor: selected === item.id ? "#202e49" : "#0d1526", borderRadius: 11, padding: 11, marginTop: 9 }}>
           <Text style={{ color: "#f3f5ff", fontSize: 12, fontWeight: "800" }}>{item.name} · {item.size}</Text>
@@ -280,7 +298,7 @@ export default function LocalAI() {
       <Text style={{ color: "#91aaff", fontSize: 10, lineHeight: 16, marginTop: 10 }}>{status}</Text>
       {loadedModel === selected ? <TouchableOpacity disabled={!!busy} onPress={unloadModel} style={{ alignSelf: "flex-start", paddingVertical: 8 }}><Text style={{ color: "#f1c77a", fontSize: 10, fontWeight: "800" }}>UNLOAD MODEL FROM RAM</Text></TouchableOpacity> : null}
       {modelPath && loadedModel !== selected ? <TouchableOpacity disabled={!!busy} onPress={removeSelectedModel} style={{ alignSelf: "flex-start", paddingVertical: 8 }}><Text style={{ color: "#f1c77a", fontSize: 10, fontWeight: "800" }}>DELETE DOWNLOADED MODEL</Text></TouchableOpacity> : null}
-      <Text style={{ color: "#f3f5ff", fontSize: 13, fontWeight: "800", marginTop: 15 }}>Offline chat</Text>
+      <Text style={{ color: "#f3f5ff", fontSize: 13, fontWeight: "800", marginTop: 15 }}>Offline chat · {messages.length} messages saved</Text>
       <ScrollView style={{ maxHeight: 240, marginTop: 6 }} nestedScrollEnabled>
         {messages.map((message, index) => <View key={index} style={{ alignSelf: message.role === "user" ? "flex-end" : "flex-start", maxWidth: "92%", backgroundColor: message.role === "user" ? "#263d65" : "#1a2942", borderRadius: 11, padding: 10, marginVertical: 4 }}><Text style={{ color: "#edf2ff", fontSize: 12, lineHeight: 18 }}>{message.content || (busy === "chat" ? "…" : "")}</Text></View>)}
       </ScrollView>
