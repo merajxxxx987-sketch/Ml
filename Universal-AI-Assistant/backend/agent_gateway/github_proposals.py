@@ -42,9 +42,13 @@ def _database():
             created_at TEXT NOT NULL,
             expires_at TEXT NOT NULL,
             decided_at TEXT,
+            previewed_at TEXT,
             commit_sha TEXT
         )
     """)
+    columns = {row["name"] for row in db.execute("PRAGMA table_info(github_change_proposals)").fetchall()}
+    if "previewed_at" not in columns:
+        db.execute("ALTER TABLE github_change_proposals ADD COLUMN previewed_at TEXT")
     return db
 
 
@@ -127,9 +131,14 @@ def list_pending() -> dict:
         db.close()
 
 
-def get(proposal_id: str) -> dict:
+def _validate_proposal_id(proposal_id: str) -> str:
     if not isinstance(proposal_id, str) or len(proposal_id) != 32 or any(c not in "0123456789abcdef" for c in proposal_id):
         raise HTTPException(status_code=400, detail="Proposal ID is invalid.")
+    return proposal_id
+
+
+def _read_proposal(proposal_id: str) -> dict:
+    _validate_proposal_id(proposal_id)
     db = _database()
     try:
         row = db.execute("SELECT * FROM github_change_proposals WHERE proposal_id=?", (proposal_id,)).fetchone()
@@ -140,14 +149,31 @@ def get(proposal_id: str) -> dict:
             "content": row["content"], "contentSha256": row["content_sha256"],
             "message": row["message"], "baseSha": row["base_sha"],
             "status": row["status"], "createdAt": row["created_at"],
-            "expiresAt": row["expires_at"], "commitSha": row["commit_sha"],
+            "expiresAt": row["expires_at"], "previewedAt": row["previewed_at"],
+            "commitSha": row["commit_sha"],
         }
     finally:
         db.close()
 
 
+def get(proposal_id: str) -> dict:
+    _validate_proposal_id(proposal_id)
+    now = _now().isoformat()
+    db = _database()
+    try:
+        db.execute("""
+            UPDATE github_change_proposals SET previewed_at=?
+            WHERE proposal_id=? AND status='pending' AND expires_at>? AND previewed_at IS NULL
+        """, (now, proposal_id, now))
+    finally:
+        db.close()
+    return _read_proposal(proposal_id)
+
+
 async def approve(proposal_id: str) -> dict:
-    proposal = get(proposal_id)
+    proposal = _read_proposal(proposal_id)
+    if not proposal.get("previewedAt"):
+        raise HTTPException(status_code=409, detail="Open the complete proposal preview before approving this change.")
     if _validate(proposal["path"], proposal["content"], proposal["message"]) != proposal["contentSha256"]:
         raise HTTPException(status_code=409, detail="Stored proposal integrity verification failed.")
     now = _now().isoformat()
@@ -271,9 +297,11 @@ def _postgres_database():
             created_at TEXT NOT NULL,
             expires_at TEXT NOT NULL,
             decided_at TEXT,
+            previewed_at TEXT,
             commit_sha TEXT
         )
     """)
+    connection.execute("ALTER TABLE github_change_proposals ADD COLUMN IF NOT EXISTS previewed_at TEXT")
     connection.execute("CREATE INDEX IF NOT EXISTS uaa_github_proposals_created ON github_change_proposals(created_at)")
     connection.execute("CREATE INDEX IF NOT EXISTS uaa_github_proposals_expiry ON github_change_proposals(status,expires_at)")
     return _PostgresProposalConnection(connection)
