@@ -20,7 +20,7 @@ def parse_agent_envelope(raw: str) -> dict:
         raise ToolLoopProtocolError("Agent response is outside the protocol size limit.")
     try:
         value = json.loads(raw)
-    except (ValueError, TypeError) as error:
+    except (ValueError, TypeError, RecursionError) as error:
         raise ToolLoopProtocolError("Agent response must be a JSON tool-loop envelope.") from error
     if not isinstance(value, dict) or value.get("type") not in ("final", "tool_call"):
         raise ToolLoopProtocolError("Agent response has an unsupported envelope.")
@@ -40,7 +40,7 @@ def parse_agent_envelope(raw: str) -> dict:
         raise ToolLoopProtocolError("Tool arguments must be a bounded JSON object.")
     try:
         argument_size = len(json.dumps(arguments, ensure_ascii=False).encode("utf-8"))
-    except (TypeError, ValueError, UnicodeEncodeError) as error:
+    except (TypeError, ValueError, UnicodeEncodeError, RecursionError) as error:
         raise ToolLoopProtocolError("Tool arguments must contain valid UTF-8 JSON values.") from error
     if argument_size > 64_000:
         raise ToolLoopProtocolError("Tool arguments must be a bounded JSON object.")
