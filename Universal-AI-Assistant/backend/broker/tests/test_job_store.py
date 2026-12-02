@@ -163,6 +163,13 @@ class JobStoreTests(unittest.TestCase):
             self.store.mark_running(
                 job_id=job.job_id, worker_id="worker-a", lease_token=lease.lease_token
             )
+        with self.assertRaises(Unauthorized):
+            self.store.complete(
+                job_id=job.job_id, worker_id="worker-a",
+                lease_token=lease.lease_token, result={"late": True},
+            )
+        self.assertEqual(self.store.get_job(job_id=job.job_id, actor_id="owner-1").status,
+                         "cancelled")
 
     def test_result_size_is_bounded(self):
         job = self.create()
