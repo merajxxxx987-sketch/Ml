@@ -96,3 +96,71 @@ test("plans that do not require peer review report that state explicitly",async(
  const report=await executePlan(p,{run:async t=>({taskId:t.id,agentId:t.assignedTo,summary:"done",completedAt:"now"})});
  assert.equal(report.reviewStatus,"not-required");
 });
+
+
+test("plan validation rejects invalid task states and duplicate dependencies",()=>{
+ const invalid=plan([task("root"),task("child",["root","root"])]);
+ invalid.tasks[1].status="mystery";
+ const errors=validatePlan(invalid);
+ assert.ok(errors.some(item=>item.includes("invalid status")));
+ assert.ok(errors.some(item=>item.includes("duplicate dependencies")));
+});
+
+test("agent handoffs are bounded before dependent agents receive them",async()=>{
+ const p=plan([task("research"),{...task("implement",["research"]),assignedTo:"forge"}]);
+ let handoff;
+ const report=await executePlan(p,{run:async(t,_signal,context)=>{
+  if(t.id==="research") return {
+   taskId:t.id,agentId:t.assignedTo,summary:"s".repeat(1400),details:"d".repeat(5000),
+   evidence:Array.from({length:12},(_,i)=>({label:"e".repeat(150),url:"https://example.test/"+"x".repeat(2100),note:"n".repeat(700)})),
+   warnings:Array.from({length:12},()=>"w".repeat(600)),completedAt:"now"
+  };
+  handoff=context.dependencyResults[0];
+  return {taskId:t.id,agentId:t.assignedTo,summary:"implemented",completedAt:"now"};
+ }});
+ assert.equal(report.executions.every(item=>item.status==="completed"),true);
+ assert.equal(handoff.summary.length,1000);
+ assert.equal(handoff.details.length,4000);
+ assert.equal(handoff.evidence.length,10);
+ assert.equal(handoff.evidence[0].label.length,120);
+ assert.equal(handoff.evidence[0].url.length,2048);
+ assert.equal(handoff.evidence[0].note.length,500);
+ assert.equal(handoff.warnings.length,10);
+ assert.equal(handoff.warnings[0].length,500);
+});
+
+test("malformed and oversized agent results fail closed",async()=>{
+ const cases=[
+  {summary:""},
+  {summary:"x".repeat(1001)},
+  {summary:"ok",details:"x".repeat(4001)},
+  {summary:"ok",evidence:[{label:"x".repeat(121)}]},
+  {summary:"ok",warnings:Array.from({length:11},()=>"warning")}
+ ];
+ for(const partial of cases){
+  const report=await executePlan(plan([task("one")]),{
+   run:async t=>({taskId:t.id,agentId:t.assignedTo,completedAt:"now",...partial})
+  });
+  assert.equal(report.executions[0].status,"failed");
+ }
+});
+
+test("malformed independent reviewer findings are rejected",async()=>{
+ const report=await executePlan(plan([task("one")]),{
+  run:async t=>({taskId:t.id,agentId:t.assignedTo,summary:"done",completedAt:"now"}),
+  review:async()=>({reviewerId:"skeptic",approved:true,summary:"Looks good.",findings:["x".repeat(501)]})
+ });
+ assert.equal(report.reviewStatus,"failed");
+});
+
+test("independent review is skipped when execution is cancelled",async()=>{
+ const controller=new AbortController();
+ let reviewed=false;
+ const report=await executePlan(plan([task("one")]),{
+  run:async t=>{controller.abort();return {taskId:t.id,agentId:t.assignedTo,summary:"done",completedAt:"now"};},
+  review:async()=>{reviewed=true;return {reviewerId:"skeptic",approved:true,summary:"reviewed"};}
+ },controller.signal);
+ assert.equal(reviewed,false);
+ assert.equal(report.reviewStatus,"pending");
+ assert.ok(report.errors.some(item=>item.includes("cancelled")));
+});
