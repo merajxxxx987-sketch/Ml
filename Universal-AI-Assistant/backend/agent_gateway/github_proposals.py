@@ -49,11 +49,21 @@ def _database():
 
 
 def _validate(path: str, content: str, message: str) -> str:
+    if not isinstance(path, str) or not path.strip():
+        raise HTTPException(status_code=400, detail="A project-relative file path is required.")
     path = github_bridge.validate_project_path(path)
-    if not isinstance(content, str) or len(content.encode("utf-8")) > MAX_PROPOSAL_BYTES:
+    if not isinstance(content, str):
+        raise HTTPException(status_code=400, detail="Proposal content must be valid text.")
+    try:
+        content_size = len(content.encode("utf-8"))
+    except UnicodeEncodeError as error:
+        raise HTTPException(status_code=400, detail="Proposal content contains invalid Unicode text.") from error
+    if content_size > MAX_PROPOSAL_BYTES:
         raise HTTPException(status_code=413, detail="Owner-reviewed proposals are limited to 64 KB so the complete change can be previewed in the app.")
     if not isinstance(message, str) or not message.strip() or len(message) > 160:
         raise HTTPException(status_code=400, detail="A concise commit message is required.")
+    if any(ord(character) < 32 and character not in "\\t" for character in message):
+        raise HTTPException(status_code=400, detail="Commit message contains unsupported control characters.")
     if any(pattern.search(content) for pattern in github_bridge.SECRET_PATTERNS):
         raise HTTPException(status_code=400, detail="Potential credential material was detected; the proposal was blocked.")
     import hashlib
