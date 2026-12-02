@@ -89,8 +89,13 @@ export default function App() {
   const teamAbortRef = useRef<AbortController|null>(null);
   const teamRunIdRef = useRef<string|null>(null);
   const teamHistoryRefreshRef = useRef(false);
+  const ownerTokenRef = useRef<string | null>(ownerToken);
   const gatewayBaseUrl = process.env.EXPO_PUBLIC_UAA_GATEWAY_URL ?? "";
   const hasRunningTasks = tasks.some(item => item.status === "running");
+
+  useEffect(() => {
+    ownerTokenRef.current = ownerToken;
+  }, [ownerToken]);
 
   useEffect(() => {
     if (!ownerToken) {
@@ -376,11 +381,12 @@ export default function App() {
   }
 
   async function refreshTeamHistory(silent = false) {
-    if (!ownerToken || !gatewayBaseUrl || teamHistoryRefreshRef.current) return;
+    if (!ownerToken || !gatewayBaseUrl || ownerTokenRef.current !== ownerToken || teamHistoryRefreshRef.current) return;
     teamHistoryRefreshRef.current = true;
     if (!silent) setTeamHistoryMessage("Loading saved team runs…");
     try {
       const result = await listRemoteTeamRuns({baseUrl:gatewayBaseUrl,accessToken:ownerToken},20);
+      if (ownerTokenRef.current !== ownerToken) return;
       setTeamHistory(result.runs);
       // Reconcile locally persisted queue items with their private server-side runs.
       // Match by the explicit Task ID embedded in the submitted goal for legacy items
@@ -399,6 +405,7 @@ export default function App() {
         const nextStatus: TaskStatus = resolveRecoveredTaskStatus(remote.status,report);
         return {id:item.id,status:nextStatus,remoteRunId:remote.runId};
       }));
+      if (ownerTokenRef.current !== ownerToken) return;
       if (reconciled.length) {
         setTasks(current => current.map(item => {
           const update = reconciled.find(entry => entry.id === item.id);
