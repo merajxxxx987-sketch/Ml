@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
-import { ActivityIndicator, ScrollView, Text, TextInput, TouchableOpacity, View } from "react-native";
+import { ActivityIndicator, Animated, ScrollView, Text, TextInput, TouchableOpacity, View } from "react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import * as FileSystem from "expo-file-system/legacy";
 import { initLlama } from "llama.rn";
@@ -51,6 +51,16 @@ export default function LocalAI() {
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const contextRef = useRef<Awaited<ReturnType<typeof initLlama>> | null>(null);
   const mountedRef = useRef(true);
+  const pulse = useRef(new Animated.Value(0.88)).current;
+
+  useEffect(() => {
+    const animation = Animated.loop(Animated.sequence([
+      Animated.timing(pulse, { toValue: 1, duration: 1800, useNativeDriver: true }),
+      Animated.timing(pulse, { toValue: 0.88, duration: 1800, useNativeDriver: true }),
+    ]));
+    animation.start();
+    return () => animation.stop();
+  }, [pulse]);
 
   useEffect(() => {
     mountedRef.current = true;
@@ -239,8 +249,11 @@ export default function LocalAI() {
   }
 
   return (
-    <View style={{ backgroundColor: "#111a2d", borderColor: "#30415f", borderWidth: 1, borderRadius: 16, padding: 15, marginTop: 14 }}>
-      <Text style={{ color: "#91a8e8", fontSize: 10, fontWeight: "900", letterSpacing: 1.2 }}>ON-DEVICE INFERENCE · llama.cpp</Text>
+    <View style={{ backgroundColor: "#111a2d", borderColor: "#30415f", borderWidth: 1, borderRadius: 16, padding: 15, marginTop: 14, elevation: 5, shadowColor: "#000", shadowOpacity: 0.2, shadowRadius: 12, shadowOffset: { width: 0, height: 6 } }}>
+      <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+        <Animated.View style={{ width: 8, height: 8, borderRadius: 5, backgroundColor: "#91aaff", opacity: pulse, transform: [{ scale: pulse }] }} />
+        <Text style={{ color: "#91a8e8", fontSize: 10, fontWeight: "900", letterSpacing: 1.2 }}>ON-DEVICE INFERENCE · llama.cpp</Text>
+      </View>
       <Text style={{ color: "#f3f5ff", fontSize: 18, fontWeight: "800", marginTop: 7 }}>তোমার Local AI</Text>
       <Text style={{ color: "#aab7d1", fontSize: 12, lineHeight: 18, marginTop: 7 }}>মডেলটি একবার ডাউনলোড হলে উত্তর ফোনেই তৈরি হবে। প্রথমবার Wi-Fi ব্যবহার করো; মডেল ২ GB-এর বেশি হলে গ্রহণ করা হবে না।</Text>
       {MODELS.map(item => (
