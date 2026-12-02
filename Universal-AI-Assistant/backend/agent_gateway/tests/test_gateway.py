@@ -664,7 +664,10 @@ class AgentGatewayTests(unittest.TestCase):
         tool_audit.record_event("cancel-task", "atlas", "tool.requested",
                                 operation="apk.inspect", job_id=job, status="requested")
         secret = "session-signing-secret-that-is-at-least-32-bytes"
-        with patch.dict(os.environ, {"UAA_SESSION_SIGNING_SECRET": secret}):
+        with patch.dict(os.environ, {
+            "UAA_SESSION_SIGNING_SECRET": secret,
+            "UAA_JOB_DB_PATH": self.temp.name + "/owner-cancel-jobs.sqlite3",
+        }, clear=False):
             owner_token = self.make_session(secret)
             with patch.object(app.worker_bridge, "cancel_job",
                               new=AsyncMock(return_value={"jobId": job, "cancelled": True})) as cancel:
