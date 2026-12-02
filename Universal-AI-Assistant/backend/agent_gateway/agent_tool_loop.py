@@ -61,7 +61,7 @@ async def run_tool_loop(
             raise ToolLoopProtocolError("Trusted tool adapter returned an invalid result shape.")
         # Only bounded typed metadata is returned to the model; never forward raw logs or secrets.
         safe_result = {
-            "status": str(result.get("status", "unknown"))[:32],
+            "status": result.get("status")[:32] if isinstance(result.get("status"), str) else "invalid",
             "operation": envelope["operation"],
             "jobId": str(result.get("job_id", result.get("jobId", "")))[:36],
             "summary": str(result.get("summary", result.get("message", "")))[:MAX_TOOL_RESULT_CHARS],
