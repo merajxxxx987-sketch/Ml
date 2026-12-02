@@ -14,7 +14,7 @@ import { unlockOwner, fetchGitHubBridgeStatus, dispatchGitHubBuild, fetchLatestG
 import { getDeviceId, createDevicePublicKey, signWithDeviceLock, isDeviceKeyAvailable } from "uaa-device-lock";
 
 type Tab = "home" | "team" | "tasks" | "personal" | "admin" | "tools";
-type Task = { id:string; title:string; mode:string; priority:"normal"|"urgent"; assignedTo:AgentId; status:TaskStatus; createdAt:string; requiresApproval:boolean };
+type Task = { id:string; title:string; mode:string; priority:"normal"|"urgent"; assignedTo:AgentId; status:TaskStatus; createdAt:string; requiresApproval:boolean; remoteRunId?:string };
 const KEY = "universal-ai-assistant.tasks.v1";
 const PROVIDER_LIMITS_KEY = "universal-ai-assistant.provider-limits.v1";
 const PERSONAL_MEMORY_KEY = "universal-ai-assistant.personal-memory.v1";
@@ -32,7 +32,8 @@ function isStoredTask(value: unknown): value is Task {
     AGENTS.some(agent => agent.id === item.assignedTo) &&
     typeof item.status === "string" && TASK_STATUSES.has(item.status as TaskStatus) &&
     typeof item.createdAt === "string" && Number.isFinite(Date.parse(item.createdAt)) &&
-    typeof item.requiresApproval === "boolean";
+    typeof item.requiresApproval === "boolean" &&
+    (item.remoteRunId === undefined || (typeof item.remoteRunId === "string" && /^[0-9a-f]{32}$/.test(item.remoteRunId)));
 }
 
 export default function App() {
@@ -371,7 +372,34 @@ export default function App() {
     try {
       const result = await listRemoteTeamRuns({baseUrl:gatewayBaseUrl,accessToken:ownerToken},20);
       setTeamHistory(result.runs);
-      setTeamHistoryMessage(result.runs.length + " saved team run(s) · private to this owner session.");
+      // Reconcile locally persisted queue items with their private server-side runs.
+      // Match by the explicit Task ID embedded in the submitted goal for legacy items
+      // that were created before remoteRunId was persisted on acceptance.
+      const runningTasks = tasks.filter(item => item.status === "running");
+      const reconciled = await Promise.all(runningTasks.map(async item => {
+        const remote = result.runs.find(run =>
+          (item.remoteRunId && run.runId === item.remoteRunId) ||
+          run.goal.includes("Task ID: " + item.id)
+        );
+        if (!remote) return {id:item.id,status:"running" as const,remoteRunId:item.remoteRunId};
+        let nextStatus: TaskStatus = "running";
+        if (remote.status === "completed") {
+          try {
+            const saved = await fetchRemoteTeamRun({baseUrl:gatewayBaseUrl,accessToken:ownerToken},remote.runId);
+            nextStatus = saved.report && saved.report.completed === saved.report.total &&
+              saved.report.reviewStatus === "passed" ? "completed" : "failed";
+          } catch { nextStatus = "failed"; }
+        } else if (remote.status === "failed" || remote.status === "interrupted") nextStatus = "failed";
+        else if (remote.status === "cancelled") nextStatus = "cancelled";
+        return {id:item.id,status:nextStatus,remoteRunId:remote.runId};
+      }));
+      if (reconciled.length) {
+        setTasks(current => current.map(item => {
+          const update = reconciled.find(entry => entry.id === item.id);
+          return update ? {...item,status:update.status,remoteRunId:update.remoteRunId} : item;
+        }));
+      }
+      setTeamHistoryMessage(result.runs.length + " saved team run(s) · local task recovery checked for " + reconciled.length + " interrupted/running task(s).");
     } catch (error) {
       setTeamHistoryMessage(error instanceof Error ? error.message : "Could not load saved team runs.");
     }
@@ -439,7 +467,12 @@ export default function App() {
             (status.report ? " · " + status.report.completed + "/" + status.report.total + " tasks complete" : "")
           );
         },
-        runId => { teamRunIdRef.current = runId; }
+        runId => {
+          teamRunIdRef.current = runId;
+          if (queueTask) setTasks(current => current.map(item =>
+            item.id === queueTask.id ? {...item,remoteRunId:runId,status:"running"} : item
+          ));
+        }
       );
       if (controller.signal.aborted) return;
       setTeamReport(result);
