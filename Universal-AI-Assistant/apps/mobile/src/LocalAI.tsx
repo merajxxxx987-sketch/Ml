@@ -1,0 +1,275 @@
+import React, { useEffect, useRef, useState } from "react";
+import { ActivityIndicator, ScrollView, Text, TextInput, TouchableOpacity, View } from "react-native";
+import AsyncStorage from "@react-native-async-storage/async-storage";
+import * as FileSystem from "expo-file-system/legacy";
+import { initLlama } from "llama.rn";
+
+type ModelId = "qwen3-1.7b-q4" | "qwen3-0.6b-q4";
+type ChatMessage = { role: "user" | "assistant"; content: string };
+type ModelOption = {
+  id: ModelId;
+  name: string;
+  size: string;
+  filename: string;
+  url: string;
+  description: string;
+};
+const MODEL_KEY = "universal-ai-assistant.local-model.v1";
+const MAX_MODEL_BYTES = 2 * 1024 * 1024 * 1024;
+const STOP_WORDS = ["</s>", "<|end|>", "<|eot_id|>", "<|end_of_text|>", "<|im_end|>", "<|endoftext|>"];
+const MODELS: ModelOption[] = [
+  {
+    id: "qwen3-1.7b-q4",
+    name: "Qwen3 1.7B · Q4_K_M",
+    size: "প্রায় 1.28 GB",
+    filename: "Qwen3-1.7B-Q4_K_M.gguf",
+    url: "https://huggingface.co/ggml-org/Qwen3-1.7B-GGUF/resolve/main/Qwen3-1.7B-Q4_K_M.gguf",
+    description: "ভালো মানের উত্তর দেওয়ার জন্য বড় মডেল; ফোনে ধীর হতে পারে।",
+  },
+  {
+    id: "qwen3-0.6b-q4",
+    name: "Qwen3 0.6B · Q4_K_M",
+    size: "প্রায় 0.48 GB",
+    filename: "Qwen3-0.6B-Q4_K_M.gguf",
+    url: "https://huggingface.co/ggml-org/Qwen3-0.6B-GGUF/resolve/main/Qwen3-0.6B-Q4_K_M.gguf",
+    description: "কম RAM ও দ্রুত পরীক্ষার জন্য হালকা বিকল্প; উত্তর তুলনামূলক দুর্বল হতে পারে।",
+  },
+];
+
+export default function LocalAI() {
+  const [selected, setSelected] = useState<ModelId>("qwen3-1.7b-q4");
+  const [downloaded, setDownloaded] = useState<Partial<Record<ModelId, string>>>({});
+  const [progress, setProgress] = useState(0);
+  const [busy, setBusy] = useState<"download" | "load" | "chat" | null>(null);
+  const [loadedModel, setLoadedModel] = useState<ModelId | null>(null);
+  const [status, setStatus] = useState("মডেল ডাউনলোড করা হয়নি।");
+  const [input, setInput] = useState("");
+  const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const contextRef = useRef<Awaited<ReturnType<typeof initLlama>> | null>(null);
+  const downloadRef = useRef<ReturnType<typeof FileSystem.createDownloadResumable> | null>(null);
+  const mountedRef = useRef(true);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    AsyncStorage.getItem(MODEL_KEY).then(raw => {
+      if (!raw) return;
+      const parsed: unknown = JSON.parse(raw);
+      if (!parsed || typeof parsed !== "object") return;
+      const safe: Partial<Record<ModelId, string>> = {};
+      for (const model of MODELS) {
+        const path = (parsed as Record<string, unknown>)[model.id];
+        if (typeof path === "string" && path.startsWith("file://")) safe[model.id] = path;
+      }
+      if (mountedRef.current) setDownloaded(safe);
+    }).catch(() => setStatus("আগের মডেল তালিকা পড়া যায়নি; ফাইল মুছে ফেলা হয়নি।"));
+    return () => {
+      mountedRef.current = false;
+      const context = contextRef.current;
+      contextRef.current = null;
+      if (context) void context.release().catch(() => undefined);
+    };
+  }, []);
+
+  useEffect(() => {
+    void AsyncStorage.setItem(MODEL_KEY, JSON.stringify(downloaded)).catch(() => {
+      setStatus("মডেলটি আছে, কিন্তু তার local index সংরক্ষণ করা যায়নি।");
+    });
+  }, [downloaded]);
+
+  const model = MODELS.find(item => item.id === selected) ?? MODELS[0];
+  const modelPath = downloaded[selected];
+
+  async function downloadSelectedModel() {
+    if (busy) return;
+    const directory = FileSystem.documentDirectory;
+    if (!directory) {
+      setStatus("এই ডিভাইসে private app storage পাওয়া যায়নি।");
+      return;
+    }
+    setBusy("download");
+    setProgress(0);
+    setStatus("মডেল ডাউনলোড হচ্ছে… অ্যাপ বন্ধ না করে অপেক্ষা করো।");
+    const destination = directory + model.filename;
+    try {
+      const existing = await FileSystem.getInfoAsync(destination);
+      if (existing.exists && typeof existing.size === "number" && existing.size > 100_000_000 && existing.size <= MAX_MODEL_BYTES) {
+        setDownloaded(current => ({ ...current, [selected]: destination }));
+        setStatus("আগে থেকেই থাকা মডেল ফাইল পাওয়া গেছে।");
+        return;
+      }
+      if (existing.exists) await FileSystem.deleteAsync(destination, { idempotent: true });
+      const task = FileSystem.createDownloadResumable(
+        model.url,
+        destination,
+        {},
+        report => {
+          if (report.totalBytesExpectedToWrite > 0) {
+            setProgress(Math.min(100, Math.floor(report.totalBytesWritten / report.totalBytesExpectedToWrite * 100)));
+          }
+        },
+      );
+      downloadRef.current = task;
+      const result = await task.downloadAsync();
+      downloadRef.current = null;
+      if (!result?.uri) throw new Error("ডাউনলোড সম্পূর্ণ হয়নি।");
+      const info = await FileSystem.getInfoAsync(result.uri);
+      if (!info.exists || typeof info.size !== "number" || info.size < 100_000_000 || info.size > MAX_MODEL_BYTES) {
+        await FileSystem.deleteAsync(result.uri, { idempotent: true });
+        throw new Error("মডেল ফাইলের আকার সঠিক নয়; অসম্পূর্ণ ফাইল মুছে দেওয়া হয়েছে।");
+      }
+      setDownloaded(current => ({ ...current, [selected]: result.uri }));
+      setProgress(100);
+      setStatus("মডেল ডাউনলোড সম্পূর্ণ। এখন Load Model চাপো।");
+    } catch (error) {
+      downloadRef.current = null;
+      setStatus(error instanceof Error ? error.message : "মডেল ডাউনলোড ব্যর্থ হয়েছে।");
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  async function loadSelectedModel() {
+    if (busy || !modelPath) return;
+    setBusy("load");
+    setStatus("মডেল RAM-এ লোড হচ্ছে… প্রথমবার কিছুটা সময় লাগতে পারে।");
+    try {
+      if (contextRef.current) {
+        await contextRef.current.release();
+        contextRef.current = null;
+        setLoadedModel(null);
+      }
+      const context = await initLlama({
+        model: modelPath,
+        n_ctx: 2048,
+        n_batch: 128,
+        n_threads: 4,
+        n_gpu_layers: 0,
+        use_mlock: false,
+      });
+      contextRef.current = context;
+      setLoadedModel(selected);
+      setStatus("Local AI প্রস্তুত। এখন ইন্টারনেট ছাড়াই চ্যাট করতে পারবে।");
+    } catch (error) {
+      setStatus(error instanceof Error ? error.message : "মডেল লোড করা যায়নি।");
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  async function unloadModel() {
+    if (busy || !contextRef.current) return;
+    setBusy("load");
+    try {
+      await contextRef.current.release();
+      contextRef.current = null;
+      setLoadedModel(null);
+      setStatus("মডেল RAM থেকে unload করা হয়েছে; স্টোরেজের ফাইল থাকবে।");
+    } catch (error) {
+      setStatus(error instanceof Error ? error.message : "মডেল unload করা যায়নি।");
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  async function sendMessage() {
+    const prompt = input.trim();
+    const context = contextRef.current;
+    if (!prompt || !context || busy) return;
+    const next = [...messages, { role: "user" as const, content: prompt }];
+    setMessages([...next, { role: "assistant", content: "" }]);
+    setInput("");
+    setBusy("chat");
+    setStatus("ফোনেই উত্তর তৈরি হচ্ছে…");
+    try {
+      const result = await context.completion(
+        {
+          messages: [
+            { role: "system", content: "You are the user's private on-device assistant. Be careful, concise, helpful, and reply in Bengali when the user writes Bengali. You have no permission to access device files, sensors, contacts, messages, or the internet. Never claim you performed actions you did not perform." },
+            ...next.slice(-8),
+          ],
+          n_predict: 160,
+          temperature: 0.65,
+          top_p: 0.9,
+          stop: STOP_WORDS,
+        },
+        data => {
+          if (data.token) {
+            setMessages(current => {
+              const copy = [...current];
+              const last = copy[copy.length - 1];
+              if (last?.role === "assistant") copy[copy.length - 1] = { ...last, content: last.content + data.token };
+              return copy;
+            });
+          }
+        },
+      );
+      setMessages(current => {
+        const copy = [...current];
+        const last = copy[copy.length - 1];
+        if (last?.role === "assistant" && !last.content) copy[copy.length - 1] = { ...last, content: result.text || "উত্তর তৈরি হয়নি।" };
+        return copy;
+      });
+      setStatus("সম্পূর্ণ offline inference · " + model.name);
+    } catch (error) {
+      setMessages(current => {
+        const copy = [...current];
+        const last = copy[copy.length - 1];
+        if (last?.role === "assistant") copy[copy.length - 1] = { ...last, content: "ত্রুটি: " + (error instanceof Error ? error.message : "Local inference ব্যর্থ হয়েছে।") };
+        return copy;
+      });
+      setStatus("Local AI উত্তর তৈরি করতে পারেনি।");
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  async function removeSelectedModel() {
+    if (busy) return;
+    if (loadedModel === selected) await unloadModel();
+    const path = downloaded[selected];
+    if (path) await FileSystem.deleteAsync(path, { idempotent: true }).catch(() => undefined);
+    setDownloaded(current => {
+      const next = { ...current };
+      delete next[selected];
+      return next;
+    });
+    setMessages([]);
+    setStatus("মডেল ফাইল এই ফোন থেকে মুছে ফেলা হয়েছে।");
+  }
+
+  return (
+    <View style={{ backgroundColor: "#111a2d", borderColor: "#30415f", borderWidth: 1, borderRadius: 16, padding: 15, marginTop: 14 }}>
+      <Text style={{ color: "#91a8e8", fontSize: 10, fontWeight: "900", letterSpacing: 1.2 }}>ON-DEVICE INFERENCE · llama.cpp</Text>
+      <Text style={{ color: "#f3f5ff", fontSize: 18, fontWeight: "800", marginTop: 7 }}>তোমার Local AI</Text>
+      <Text style={{ color: "#aab7d1", fontSize: 12, lineHeight: 18, marginTop: 7 }}>মডেলটি একবার ডাউনলোড হলে উত্তর ফোনেই তৈরি হবে। প্রথমবার Wi-Fi ব্যবহার করো; মডেল ২ GB-এর বেশি হলে গ্রহণ করা হবে না।</Text>
+      {MODELS.map(item => (
+        <TouchableOpacity key={item.id} onPress={() => setSelected(item.id)} style={{ borderWidth: 1, borderColor: selected === item.id ? "#91aaff" : "#30415f", backgroundColor: selected === item.id ? "#202e49" : "#0d1526", borderRadius: 11, padding: 11, marginTop: 9 }}>
+          <Text style={{ color: "#f3f5ff", fontSize: 12, fontWeight: "800" }}>{item.name} · {item.size}</Text>
+          <Text style={{ color: "#aab7d1", fontSize: 10, marginTop: 4 }}>{item.description}</Text>
+        </TouchableOpacity>
+      ))}
+      <View style={{ flexDirection: "row", gap: 8, marginTop: 10 }}>
+        <TouchableOpacity disabled={!!busy || !!modelPath} onPress={downloadSelectedModel} style={{ flex: 1, backgroundColor: "#8ba6ed", opacity: busy || modelPath ? 0.45 : 1, borderRadius: 10, padding: 12, alignItems: "center" }}>
+          <Text style={{ color: "#10182b", fontWeight: "900", fontSize: 10 }}>DOWNLOAD MODEL</Text>
+        </TouchableOpacity>
+        <TouchableOpacity disabled={!!busy || !modelPath || loadedModel === selected} onPress={loadSelectedModel} style={{ flex: 1, backgroundColor: "#3a527c", opacity: busy || !modelPath || loadedModel === selected ? 0.45 : 1, borderRadius: 10, padding: 12, alignItems: "center" }}>
+          <Text style={{ color: "#f3f5ff", fontWeight: "900", fontSize: 10 }}>LOAD MODEL</Text>
+        </TouchableOpacity>
+      </View>
+      {busy === "download" ? <View style={{ marginTop: 10 }}><View style={{ height: 6, backgroundColor: "#273650", borderRadius: 5, overflow: "hidden" }}><View style={{ height: 6, width: progress + "%", backgroundColor: "#91aaff" }} /></View><Text style={{ color: "#aab7d1", fontSize: 10, marginTop: 5 }}>{progress}% · Downloading model…</Text></View> : null}
+      {busy === "load" ? <View style={{ flexDirection: "row", alignItems: "center", marginTop: 10, gap: 8 }}><ActivityIndicator color="#91aaff" /><Text style={{ color: "#aab7d1", fontSize: 10 }}>মডেল প্রস্তুত হচ্ছে…</Text></View> : null}
+      <Text style={{ color: "#91aaff", fontSize: 10, lineHeight: 16, marginTop: 10 }}>{status}</Text>
+      {loadedModel === selected ? <TouchableOpacity disabled={!!busy} onPress={unloadModel} style={{ alignSelf: "flex-start", paddingVertical: 8 }}><Text style={{ color: "#f1c77a", fontSize: 10, fontWeight: "800" }}>UNLOAD MODEL FROM RAM</Text></TouchableOpacity> : null}
+      {modelPath && loadedModel !== selected ? <TouchableOpacity disabled={!!busy} onPress={removeSelectedModel} style={{ alignSelf: "flex-start", paddingVertical: 8 }}><Text style={{ color: "#f1c77a", fontSize: 10, fontWeight: "800" }}>DELETE DOWNLOADED MODEL</Text></TouchableOpacity> : null}
+      <Text style={{ color: "#f3f5ff", fontSize: 13, fontWeight: "800", marginTop: 15 }}>Offline chat</Text>
+      <ScrollView style={{ maxHeight: 240, marginTop: 6 }} nestedScrollEnabled>
+        {messages.map((message, index) => <View key={index} style={{ alignSelf: message.role === "user" ? "flex-end" : "flex-start", maxWidth: "92%", backgroundColor: message.role === "user" ? "#263d65" : "#1a2942", borderRadius: 11, padding: 10, marginVertical: 4 }}><Text style={{ color: "#edf2ff", fontSize: 12, lineHeight: 18 }}>{message.content || (busy === "chat" ? "…" : "")}</Text></View>)}
+      </ScrollView>
+      <TextInput value={input} onChangeText={setInput} editable={loadedModel === selected && busy !== "chat"} multiline placeholder={loadedModel === selected ? "এখানে Local AI-কে লিখো…" : "আগে মডেল ডাউনলোড ও Load করো"} placeholderTextColor="#71809d" style={{ minHeight: 54, maxHeight: 110, backgroundColor: "#0b1424", borderColor: "#30415f", borderWidth: 1, borderRadius: 10, padding: 11, color: "#fff", textAlignVertical: "top", marginTop: 8 }} />
+      <TouchableOpacity disabled={loadedModel !== selected || !!busy || !input.trim()} onPress={sendMessage} style={{ backgroundColor: "#8ba6ed", opacity: loadedModel !== selected || !!busy || !input.trim() ? 0.45 : 1, borderRadius: 10, padding: 13, alignItems: "center", marginTop: 8 }}>
+        <Text style={{ color: "#10182b", fontWeight: "900", fontSize: 10 }}>{busy === "chat" ? "THINKING ON DEVICE…" : "SEND TO LOCAL AI →"}</Text>
+      </TouchableOpacity>
+      {busy === "chat" ? <View style={{ flexDirection: "row", alignItems: "center", gap: 7, marginTop: 7 }}><ActivityIndicator color="#91aaff" size="small" /><Text style={{ color: "#8090ae", fontSize: 10 }}>ফোনেই উত্তর তৈরি হচ্ছে</Text></View> : null}
+    </View>
+  );
+}
