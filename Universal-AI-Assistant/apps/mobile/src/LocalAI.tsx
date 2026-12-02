@@ -4,7 +4,7 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import * as FileSystem from "expo-file-system/legacy";
 import { initLlama, loadLlamaModelInfo } from "llama.rn";
 import { sha256PrivateFile } from "../modules/uaa-device-lock";
-import { LOCAL_MODEL_SHA256, type LocalModelId, matchesPinnedLocalModelSha256 } from "./local-model-integrity";
+import { LOCAL_MODEL_SHA256, type LocalModelId, matchesPinnedLocalModelSha256 } from "./local-model-integrity";\nimport { formatLocalKnowledgeContext } from "./local-knowledge-context";
 
 type ModelId = LocalModelId;
 type ChatMessage = { role: "user" | "assistant"; content: string };
