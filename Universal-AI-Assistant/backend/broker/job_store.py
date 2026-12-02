@@ -308,11 +308,19 @@ class JobStore:
 
     def _transition_worker(self, job_id: str, worker_id: str,
                            lease_token: str, status: str) -> Job:
+        if status != "running":
+            raise ValueError("workers may only transition a leased job to running")
         with self._connect() as db:
-            self._authorized_lease(db, job_id, worker_id, lease_token)
+            row = self._authorized_lease(db, job_id, worker_id, lease_token)
+            if row["status"] != "leased":
+                raise Conflict("job can enter running state only once from leased")
             now = _iso(_now())
-            db.execute("UPDATE jobs SET status=?, updated_at=? WHERE job_id=?",
-                       (status, now, job_id))
+            changed = db.execute(
+                "UPDATE jobs SET status='running', updated_at=? WHERE job_id=? AND status='leased'",
+                (now, job_id),
+            ).rowcount
+            if changed != 1:
+                raise Conflict("job state changed before worker start")
             updated = db.execute("SELECT * FROM jobs WHERE job_id=?", (job_id,)).fetchone()
             AuditLog.append_in_transaction(
                 db, event_type="job.started", actor_id=updated["actor_id"],
@@ -323,7 +331,9 @@ class JobStore:
     def _finish_worker(self, job_id: str, worker_id: str, lease_token: str,
                        status: str, result_json: str | None, error_code: str | None) -> Job:
         with self._connect() as db:
-            self._authorized_lease(db, job_id, worker_id, lease_token)
+            row = self._authorized_lease(db, job_id, worker_id, lease_token)
+            if row["status"] != "running":
+                raise Conflict("worker may finish a job only after it has entered running state")
             now = _iso(_now())
             db.execute("""
                 UPDATE jobs SET status=?, result_json=?, error_code=?,
