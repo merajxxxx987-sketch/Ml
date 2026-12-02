@@ -365,3 +365,12 @@ These are CI checks only. They do not prove a live provider, deployed gateway, p
 - Latest PR head checked: `039fd1fb974e0870312b05160ac7298b375da41a`; PR #1 remains Open/Draft/Unmerged on base `main` (base SHA `96b7b4b75159e91ff0741b17e993cc362bc47b9e`). GitHub Actions returned no runs for push or pull_request events on this head; all new tests remain unexecuted in CI.
 - No APK build was triggered. No final APK artifact, deployment, live provider execution or physical Redmi 13C test is confirmed.
 - Next: after runner eligibility is restored, execute Python gateway tests, TypeScript unit tests/typecheck and Android JS export without triggering the APK assemble step; inspect and fix failures, then do one final APK build after all planned work.
+
+
+## Final owner-lock UI cleanup follow-up — 2026-12-02
+- Latest implementation head before this checkpoint update: `294939e4447ea6642739d04ea0193db9e1e11785`.
+- Owner-session lock cleanup now also resets in-flight proposal and artifact busy flags, provider quota state, worker probe/tool availability, tool audit events, GitHub build status and the proposal list. This prevents private UI remnants or permanently stuck busy indicators after the token is cleared.
+- The earlier immediate-lock change clears `ownerTokenRef` and React owner-token state before awaiting cancellation/revocation; command and Android device unlock synchronize the ref as soon as a new token is issued.
+- Proposal approval is guarded in both layers: the app requires the matching pending preview to be open, and the backend independently requires a recorded full-preview GET before approval.
+- Latest PR #1 head is `294939e4447ea6642739d04ea0193db9e1e11785`, Open/Draft/Unmerged, based on main SHA `96b7b4b75159e91ff0741b17e993cc362bc47b9e`. GitHub's mergeability field has alternated between true and false during refresh; no merge was attempted and main was not modified. Recheck before any future merge decision.
+- No GitHub Actions workflow run was returned for this implementation head for either push or pull_request. The source/test changes remain CI-unverified. No APK build or artifact is claimed.
