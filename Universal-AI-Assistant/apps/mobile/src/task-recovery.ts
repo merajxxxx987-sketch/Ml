@@ -26,7 +26,13 @@ export function resolveRecoveredTaskStatus(
   remoteStatus: RecoverableRemoteStatus, report?: RecoverableReport | null
 ): RecoveredTaskStatus {
   if (remoteStatus === "completed") {
-    return report && report.total > 0 && report.completed === report.total &&
+    // A transient report-fetch failure is not proof that the completed run failed.
+    // Keep it recoverable so the next refresh can validate the durable report.
+    if (!report) return "running";
+    const validCounts = Number.isSafeInteger(report.completed) &&
+      Number.isSafeInteger(report.total) && report.completed >= 0 &&
+      report.total > 0 && report.completed <= report.total;
+    return validCounts && report.completed === report.total &&
       report.reviewStatus === "passed" ? "completed" : "failed";
   }
   if (remoteStatus === "failed" || remoteStatus === "interrupted") return "failed";
