@@ -78,6 +78,36 @@ class AgentTeamTests(unittest.IsolatedAsyncioTestCase):
         report = await execute_team("goal", [task("one", "forge")], run, require_review=False)
         self.assertEqual(report["executions"][0]["status"], "failed")
 
+    async def test_oversized_agent_handoff_is_rejected_and_child_is_blocked(self):
+        called = []
+        async def run(agent_id, task_id, prompt):
+            called.append(task_id)
+            return {"agentId": agent_id, "taskId": task_id, "text": "x" * 1001}
+        report = await execute_team("goal", [task("first", "scout"), task("second", "forge", ["first"])], run, require_review=False)
+        statuses = {item["taskId"]: item["status"] for item in report["executions"]}
+        self.assertEqual(statuses, {"first": "failed", "second": "blocked"})
+        self.assertEqual(called, ["first"])
+
+    async def test_invalid_dependency_identifier_is_rejected(self):
+        errors = validate_team_plan("goal", [task("safe", "scout", ["../unsafe"])], False)
+        self.assertTrue(any("invalid dependencies" in item for item in errors))
+
+    async def test_reviewer_output_obeys_mobile_contract_limits(self):
+        async def run(agent_id, task_id, prompt):
+            return {"agentId": agent_id, "taskId": task_id, "text": "complete"}
+        async def review(*_args):
+            return {"text": __import__("json").dumps({"approved": True, "summary": "x" * 2001, "findings": []})}
+        report = await execute_team("goal", [task("one", "forge")], run, review)
+        self.assertEqual(report["reviewStatus"], "failed")
+
+    async def test_reviewer_findings_are_bounded(self):
+        async def run(agent_id, task_id, prompt):
+            return {"agentId": agent_id, "taskId": task_id, "text": "complete"}
+        async def review(*_args):
+            return {"text": __import__("json").dumps({"approved": True, "summary": "Reviewed", "findings": ["x"] * 21})}
+        report = await execute_team("goal", [task("one", "forge")], run, review)
+        self.assertEqual(report["reviewStatus"], "failed")
+
 
 if __name__ == "__main__":
     unittest.main()
