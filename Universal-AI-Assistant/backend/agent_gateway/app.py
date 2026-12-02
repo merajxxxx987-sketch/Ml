@@ -1296,6 +1296,15 @@ async def create_agent_github_proposal(
     return {"proposal": proposal, "baseSha": proposal.get("baseSha"), "requiresOwnerApproval": True}
 
 
+def _team_agent_task_id(run_id: str, task_id: str) -> str:
+    if not isinstance(run_id, str) or not re.fullmatch(r"[0-9a-f]{32}", run_id):
+        raise ValueError("Team run identifier is invalid.")
+    if not isinstance(task_id, str) or not re.fullmatch(r"[A-Za-z0-9_.:-]{1,128}", task_id):
+        raise ValueError("Team task identifier is invalid.")
+    member_key = hashlib.sha256(task_id.encode("utf-8")).hexdigest()[:20]
+    return f"team-{run_id[:12]}-{member_key}"
+
+
 def _cancel_team_tool_jobs(
     run_id: str, principal: SessionPrincipal, payload: AgentTeamRunRequest
 ) -> None:
@@ -1305,7 +1314,7 @@ def _cancel_team_tool_jobs(
     except Exception:
         return
     task_ids = [
-        "team-" + run_id[:12] + "-" + hashlib.sha256(item.task_id.encode("utf-8")).hexdigest()[:20]
+        _team_agent_task_id(run_id, item.task_id)
         for item in payload.tasks
     ]
     if payload.require_independent_review:
@@ -1349,9 +1358,8 @@ async def _execute_persisted_team_run(
             await asyncio.to_thread(
                 team_run_store.update_task, run_id, actor_id, workspace_id, task_id, "running"
             )
-            member_key = hashlib.sha256(task_id.encode("utf-8")).hexdigest()[:20]
             request = AgentRunRequest(
-                taskId=f"team-{run_id[:12]}-{member_key}",
+                taskId=_team_agent_task_id(run_id, task_id),
                 messages=[ChatMessage(role="user", content=prompt[:12000])],
                 artifactId=payload.artifact_id,
                 maxOutputTokens=payload.max_output_tokens,
