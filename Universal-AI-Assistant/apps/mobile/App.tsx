@@ -796,7 +796,7 @@ export default function App() {
       return;
     }
     const now = new Date().toISOString();
-    setPersonalMemories(current => [{id:Date.now().toString(36)+"-"+Math.random().toString(36).slice(2,7),text:value,createdAt:now,sourceType:"owner",approvedAt:now},...current].slice(0,100));
+    setPersonalMemories(current => [{id:Date.now().toString(36)+"-"+Math.random().toString(36).slice(2,7),text:value,createdAt:now,sourceType:"owner" as const,approvedAt:now},...current].slice(0,100));
     setPersonalMemoryInput("");
     setPersonalMemoryMessage("Saved privately on this phone. It is not training data and is not shared with agents automatically.");
   }
@@ -807,7 +807,7 @@ export default function App() {
     const source = byId[chatAgent].name + " (" + chatAgent + ")";
     const text = "Agent lesson from " + source + ": " + answer.slice(0, 900);
     const approvedAt = new Date().toISOString();
-    setPersonalMemories(current => [{ id:Date.now().toString(36)+"-"+Math.random().toString(36).slice(2,7), text, createdAt:approvedAt, source, sourceType:"agent", sourceAgent:chatAgent, approvedAt }, ...current].slice(0,100));
+    setPersonalMemories(current => [{ id:Date.now().toString(36)+"-"+Math.random().toString(36).slice(2,7), text, createdAt:approvedAt, source, sourceType:"agent" as const, sourceAgent:chatAgent, approvedAt }, ...current].slice(0,100));
     setPersonalMemoryMessage("Agent lesson saved locally. It will be retrieved as context by your Personal AI; model weights were not retrained.");
     setTab("personal");
   }
@@ -868,7 +868,7 @@ export default function App() {
             </TouchableOpacity>
           </View>
           <TextInput value={teamGoalInput} onChangeText={setTeamGoalInput} multiline placeholder="Describe the goal for the AI team…" placeholderTextColor="#71809d" style={s.input}/>
-          <TouchableOpacity disabled={teamBusy||!teamGoalInput.trim()} onPress={runCoordinatedTeam} style={[s.button,(teamBusy||!teamGoalInput.trim())&&s.disabled]}>
+          <TouchableOpacity disabled={teamBusy||!teamGoalInput.trim()} onPress={()=>{void runCoordinatedTeam();}} style={[s.button,(teamBusy||!teamGoalInput.trim())&&s.disabled]}>
             <Text style={s.buttonText}>{teamBusy?"TEAM IS WORKING…":"START COORDINATED TEAM →"}</Text>
           </TouchableOpacity>
           {teamBusy ? <TouchableOpacity onPress={()=>teamAbortRef.current?.abort()} style={[s.button,{backgroundColor:"#53323a"}]}><Text style={[s.buttonText,{color:"#ffe2e7"}]}>CANCEL TEAM RUN</Text></TouchableOpacity> : null}
