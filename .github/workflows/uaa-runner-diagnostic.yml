@@ -1,0 +1,25 @@
+name: UAA runner diagnostic
+on:
+  push:
+    branches:
+      - work/universal-ai-assistant-foundation
+    paths:
+      - ".github/workflows/uaa-runner-diagnostic.yml"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  runner-diagnostic:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Confirm hosted runner allocation
+        run: |
+          echo "UAA runner diagnostic started"
+          echo "Runner: $RUNNER_NAME"
+          echo "OS: $RUNNER_OS"
+      - name: Check toolchain availability
+        run: |
+          git --version
+          node --version
+          python3 --version
