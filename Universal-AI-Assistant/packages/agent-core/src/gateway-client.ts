@@ -695,7 +695,7 @@ export function fetchRemoteTeamRun(
   session: AgentGatewaySession, runId: string
 ): Promise<AgentTeamRunStatus> {
   if (!/^[0-9a-f]{32}$/.test(runId)) throw new Error("Team run identifier is invalid.");
-  return requestJson(session, "/v1/teams/" + runId, {method:"GET"});
+  return requestJson(session, "/v1/teams/" + runId + "/events", {method:"GET"});
 }
 export interface AgentTeamRunStatus {
   runId: string;
@@ -815,7 +815,7 @@ export async function runRemoteTeam(
     while (true) {
       if (signal?.aborted) throw new Error("Team request was cancelled.");
       const status = await requestJson<AgentTeamRunStatus>(
-        session, "/v1/teams/" + accepted.runId, {method:"GET",signal}
+        session, "/v1/teams/" + accepted.runId + "/events", {method:"GET",signal}
       );
       if (status.runId !== accepted.runId ||
           !["queued","running","cancel_requested","completed","failed","cancelled","interrupted"].includes(status.status)) {
