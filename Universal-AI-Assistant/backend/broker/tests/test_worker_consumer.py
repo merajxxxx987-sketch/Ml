@@ -95,6 +95,47 @@ class WorkerConsumerTests(unittest.TestCase):
         self.assertNotIn("stdout", result)
         self.assertNotIn("stderr", result)
 
+    def test_safe_result_rejects_worker_selected_output_paths_and_invalid_counts(self):
+        valid = {"operation": "apk.decompile", "tool": "jadx",
+                 "output_directory": "jadx-output", "output_file_count": 3}
+        for payload in (
+            {**valid, "output_directory": "../../private"},
+            {**valid, "output_file_count": True},
+            {**valid, "output_file_count": 100001},
+            {**valid, "tool": "apktool"},
+        ):
+            with self.subTest(payload=payload), self.assertRaises(ConsumerError):
+                DurableWorkerConsumer._safe_result("apk.decompile", payload)
+
+    def test_safe_result_keeps_only_bounded_redacted_scan_findings(self):
+        payload = {
+            "operation": "secrets.gitleaks", "tool": "gitleaks",
+            "tool_version": "8.24.0", "scanned_file_count": 4, "scanned_bytes": 120,
+            "summary": {"finding_count": 1, "findings": [
+                {"rule_id": "generic-api-key", "path": "src/config.py",
+                 "line": 8, "severity": "secret", "redacted": True,
+                 "secret": "must-not-be-persisted"}
+            ]},
+            "stderr": "sensitive diagnostics",
+        }
+        result = DurableWorkerConsumer._safe_result("secrets.gitleaks", payload)
+        self.assertEqual(result["summary"]["findings"], [{
+            "rule_id": "generic-api-key", "path": "src/config.py",
+            "line": 8, "severity": "secret", "redacted": True,
+        }])
+        self.assertNotIn("stderr", result)
+        self.assertNotIn("secret", result["summary"]["findings"][0])
+
+    def test_safe_result_rejects_unbounded_scan_metadata(self):
+        payload = {
+            "operation": "source.semgrep", "tool": "semgrep",
+            "tool_version": "1.0", "scanned_file_count": 2, "scanned_bytes": 10,
+            "summary": {"finding_count": 1, "error_count": 0,
+                        "findings": [{"path": "x" * 2048}]},
+        }
+        with self.assertRaises(ConsumerError):
+            DurableWorkerConsumer._safe_result("source.semgrep", payload)
+
     def test_worker_response_must_match_leased_job_and_operation(self):
         job_id = "d2d4d55e-3a84-4f83-9ac2-6a2b7d15f2a1"
         valid = {
@@ -339,7 +380,9 @@ class WorkerConsumerTests(unittest.TestCase):
                 observed["content"] = staged.read_text()
                 observed["operation"] = operation
                 return {"status": "completed", "job_id": job_id, "operation": operation,
-                        "tool": "semgrep", "summary": {"finding_count": 0}}
+                        "tool": "semgrep", "tool_version": "1.0",
+                        "scanned_file_count": 1, "scanned_bytes": 14,
+                        "summary": {"finding_count": 0, "error_count": 0, "findings": []}}
 
             consumer._invoke_worker = fake_invoke
             self.assertTrue(consumer.run_once())
