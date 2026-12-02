@@ -48,8 +48,8 @@ export function createGatewayAgentRunner(session: AgentGatewaySession): AgentRun
       return {
         taskId: task.id,
         agentId: task.assignedTo,
-        summary: response.text.slice(0, 8000),
-        details: response.text,
+        summary: response.text.slice(0, 1000),
+        details: response.text.slice(0, 4000),
         warnings: response.finishReason === "stop" ? [] : ["Provider finish status: " + response.finishReason],
         completedAt: new Date().toISOString()
       };
@@ -98,8 +98,8 @@ export function createGatewayAgentRunner(session: AgentGatewaySession): AgentRun
       return {
         reviewerId: "skeptic",
         approved: value.approved,
-        summary: value.summary.slice(0, 4000),
-        findings: (value.findings as string[]).slice(0, 30).map(item => item.slice(0, 1000))
+        summary: value.summary.slice(0, 2000),
+        findings: (value.findings as string[]).slice(0, 20).map(item => item.slice(0, 500))
       };
     }
   };
