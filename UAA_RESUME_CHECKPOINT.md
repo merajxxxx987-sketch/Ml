@@ -253,3 +253,10 @@ These are CI checks only. They do not prove a live provider, deployed gateway, p
 - Repository safety: branch remains `work/universal-ai-assistant-foundation`; PR #1 remains Draft and unmerged; base `main` remains `96b7b4b75159e91ff0741b17e993cc362bc47b9e`. Do not merge or change main.
 - Next batch: verify latest CI and fix any real failures; complete end-to-end broker/worker lifecycle and agent coordination tests; add approved agent-to-Personal-AI knowledge proposal/review pipeline; pin GGUF model artifacts to immutable revisions and SHA-256; add LocalAI tests; continue device-lock and Redmi 13C validation. No physical-device testing, production deployment, live provider connectivity, or release is claimed.
 - APK remains withheld until the nine-agent system, private worker integration, required feature set, security checks, and owner approval are complete.
+
+
+## CI efficiency follow-up — 2026-12-02
+- Commit `b5d02222a466aa27e75fb6ecc6cfbda5f778efdf` removes the event-name segment from Tool Worker workflow concurrency grouping, matching the Agent Core workflow. Push and pull-request runs for the same branch now share a concurrency group so duplicate builds cancel rather than consume parallel runners.
+- Latest PR CI after the workflow updates: Agent Core run `46854546584`; Tool Worker run `46854546579`. At checkpoint refresh, Agent Core Unit Tests passed; mobile dependency install and gateway cleanup were still running. Worker private Compose, gateway Compose and MobSF Compose checks passed; worker image, broker tests, Android SDK, reverse-engineering and scanner image checks were running.
+- The mobile workflow now has a 45-minute job timeout and Gradle setup/cache; the invalid npm cache path has been removed because there is no package-lock.json in the app directory.
+- Latest branch head: `b5d02222a466aa27e75fb6ecc6cfbda5f778efdf`. Draft PR #1 remains unmerged; main SHA remains `96b7b4b75159e91ff0741b17e993cc362bc47b9e`.
