@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { fetchAgentDirectory, fetchProviderRateLimits, runRemoteAgent, unlockOwner, createGitHubChangeProposal, listGitHubChangeProposals, approveGitHubChangeProposal, createDeviceLockRegistrationChallenge, verifyDeviceLockRegistration, createDeviceLockAuthenticationChallenge, authenticateOwnerWithDeviceLock, revokeOwnerSession, fetchWorkerToolProbe, uploadQuarantinedArtifact, scanQuarantinedArtifact, createArtifactJob, fetchBrokerArtifactJob, cancelBrokerArtifactJob, fetchOwnedArtifacts, fetchBrokerJobs, cancelAgentToolJob, runRemoteTeam, listRemoteTeamRuns, createAgentGitHubProposal } from "../src/gateway-client.ts";
+import { fetchAgentDirectory, fetchProviderRateLimits, runRemoteAgent, unlockOwner, createGitHubChangeProposal, listGitHubChangeProposals, approveGitHubChangeProposal, createDeviceLockRegistrationChallenge, verifyDeviceLockRegistration, createDeviceLockAuthenticationChallenge, authenticateOwnerWithDeviceLock, revokeOwnerSession, fetchWorkerToolProbe, uploadQuarantinedArtifact, scanQuarantinedArtifact, createArtifactJob, fetchBrokerArtifactJob, cancelBrokerArtifactJob, fetchOwnedArtifacts, fetchBrokerJobs, cancelAgentToolJob, runRemoteTeam, listRemoteTeamRuns, fetchRemoteTeamRun, createAgentGitHubProposal } from "../src/gateway-client.ts";
 
 const session = { baseUrl: "https://gateway.example.test", accessToken: "signed-user-session-token-123456" };
 
@@ -379,6 +379,7 @@ test("gateway client submits bounded team plans, polls persistent status and han
     return new Response(JSON.stringify({
       runId:"a".repeat(32),goal:"Research and verify",status:"completed",
       currentTaskId:null,errorCode:null,createdAt:"2026-11-23T00:00:00Z",updatedAt:"2026-11-23T00:00:05Z",
+      events:[{eventType:"team.task.completed",payload:{taskId:"research"},createdAt:"2026-11-23T00:00:02Z"}],
       report:{
         accepted:true,goal:"Research and verify",
         executions:[
@@ -392,19 +393,21 @@ test("gateway client submits bounded team plans, polls persistent status and han
     }), {status:200,headers:{"Content-Type":"application/json"}});
   };
   try {
+    const progress = [];
     const result = await runRemoteTeam(session, {
       goal:"Research and verify",
       tasks:[
         {id:"research",title:"Research",description:"Find evidence",assignedTo:"scout"},
         {id:"verify",title:"Verify",description:"Check evidence",assignedTo:"verity",dependsOn:["research"]}
       ]
-    });
+    }, undefined, status => progress.push(status));
     assert.equal(result.reviewStatus,"passed");
+    assert.equal(progress[0].events[0].payload.taskId,"research");
     assert.equal(result.teamId,"a".repeat(32));
     assert.equal(calls.length,2);
     assert.equal(calls[0].url,"https://gateway.example.test/v1/teams/run");
     assert.equal(calls[0].init.headers.Authorization,"Bearer "+session.accessToken);
-    assert.equal(calls[1].url,"https://gateway.example.test/v1/teams/"+"a".repeat(32));
+    assert.equal(calls[1].url,"https://gateway.example.test/v1/teams/"+"a".repeat(32)+"/events");
     const body = JSON.parse(calls[0].init.body);
     assert.equal(body.tasks[1].dependsOn[0],"research");
     assert.equal(body.requireIndependentReview,true);
@@ -412,6 +415,25 @@ test("gateway client submits bounded team plans, polls persistent status and han
   } finally {
     globalThis.fetch = originalFetch;
   }
+});
+
+test("gateway client loads owner-scoped team report together with persisted progress events", async () => {
+  const originalFetch=globalThis.fetch;
+  let captured;
+  globalThis.fetch=async (url,init)=>{
+    captured={url:String(url),init};
+    return new Response(JSON.stringify({
+      runId:"e".repeat(32),goal:"Inspect progress",status:"running",currentTaskId:"inspect",
+      events:[{eventType:"team.task.running",payload:{taskId:"inspect"},createdAt:"2026-11-23T00:00:01Z"}],
+      report:null,errorCode:null,createdAt:"2026-11-23T00:00:00Z",updatedAt:"2026-11-23T00:00:01Z"
+    }),{status:200,headers:{"Content-Type":"application/json"}});
+  };
+  try{
+    const result=await fetchRemoteTeamRun(session,"e".repeat(32));
+    assert.equal(result.events[0].eventType,"team.task.running");
+    assert.equal(captured.url,"https://gateway.example.test/v1/teams/"+"e".repeat(32)+"/events");
+    assert.equal(captured.init.headers.Authorization,"Bearer "+session.accessToken);
+  }finally{globalThis.fetch=originalFetch;}
 });
 
 test("gateway client rejects invalid team plans before network access", async () => {
