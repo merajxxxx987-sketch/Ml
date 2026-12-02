@@ -128,7 +128,11 @@ export default function LocalAI({ knowledge = [] }: LocalAIProps) {
     setProgress(0);
     setStatus("মডেল ডাউনলোড হচ্ছে… অ্যাপ বন্ধ না করে অপেক্ষা করো।");
     const destination = directory + model.filename;
+    const partialDestination = destination + ".partial";
     try {
+      // Never download directly over the final model path. A process death or
+      // network interruption must leave only a disposable partial file.
+      await FileSystem.deleteAsync(partialDestination, { idempotent: true });
       const existing = await FileSystem.getInfoAsync(destination);
       if (existing.exists && typeof existing.size === "number" && existing.size >= model.minimumBytes && existing.size <= MAX_MODEL_BYTES) {
         try {
@@ -150,7 +154,7 @@ export default function LocalAI({ knowledge = [] }: LocalAIProps) {
       }
       const task = FileSystem.createDownloadResumable(
         model.url,
-        destination,
+        partialDestination,
         {},
         report => {
           if (report.totalBytesExpectedToWrite > 0) {
@@ -173,10 +177,16 @@ export default function LocalAI({ knowledge = [] }: LocalAIProps) {
         throw new Error("ডাউনলোড করা মডেলের SHA-256 মিলেনি; ফাইল মুছে দেওয়া হয়েছে।");
       }
       await loadLlamaModelInfo(result.uri);
-      setDownloaded(current => ({ ...current, [selected]: result.uri }));
+      // Promote only after size, digest and GGUF validation all succeed.
+      // The temporary and final files share app-private storage.
+      await FileSystem.deleteAsync(destination, { idempotent: true });
+      await FileSystem.moveAsync({ from: result.uri, to: destination });
+      setDownloaded(current => ({ ...current, [selected]: destination }));
       setProgress(100);
       setStatus("মডেল ডাউনলোড সম্পূর্ণ। এখন Load Model চাপো।");
     } catch (error) {
+      // A failed transfer or validation must never be mistaken for a usable model.
+      await FileSystem.deleteAsync(partialDestination, { idempotent: true }).catch(() => undefined);
       setStatus(error instanceof Error ? error.message : "মডেল ডাউনলোড ব্যর্থ হয়েছে।");
     } finally {
       setBusy(null);
