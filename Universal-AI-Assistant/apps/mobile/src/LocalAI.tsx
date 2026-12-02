@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from "react";
 import { ActivityIndicator, Animated, ScrollView, Text, TextInput, TouchableOpacity, View } from "react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import * as FileSystem from "expo-file-system/legacy";
-import { initLlama } from "llama.rn";
+import { initLlama, loadLlamaModelInfo } from "llama.rn";
 
 type ModelId = "qwen3-1.7b-q4" | "qwen3-0.6b-q4";
 type ChatMessage = { role: "user" | "assistant"; content: string };
@@ -107,8 +107,9 @@ export default function LocalAI() {
     try {
       const existing = await FileSystem.getInfoAsync(destination);
       if (existing.exists && typeof existing.size === "number" && existing.size >= model.minimumBytes && existing.size <= MAX_MODEL_BYTES) {
+        await loadLlamaModelInfo(destination);
         setDownloaded(current => ({ ...current, [selected]: destination }));
-        setStatus("আগে থেকেই থাকা মডেল ফাইল পাওয়া গেছে।");
+        setStatus("আগে থেকেই থাকা বৈধ GGUF মডেল ফাইল পাওয়া গেছে।");
         return;
       }
       if (existing.exists) await FileSystem.deleteAsync(destination, { idempotent: true });
@@ -129,6 +130,7 @@ export default function LocalAI() {
         await FileSystem.deleteAsync(result.uri, { idempotent: true });
         throw new Error("মডেল ফাইলের আকার সঠিক নয়; অসম্পূর্ণ ফাইল মুছে দেওয়া হয়েছে।");
       }
+      await loadLlamaModelInfo(result.uri);
       setDownloaded(current => ({ ...current, [selected]: result.uri }));
       setProgress(100);
       setStatus("মডেল ডাউনলোড সম্পূর্ণ। এখন Load Model চাপো।");
@@ -236,7 +238,10 @@ export default function LocalAI() {
 
   async function removeSelectedModel() {
     if (busy) return;
-    if (loadedModel === selected) await unloadModel();
+    if (loadedModel === selected) {
+      await unloadModel();
+      if (contextRef.current) return;
+    }
     const path = downloaded[selected];
     if (path) await FileSystem.deleteAsync(path, { idempotent: true }).catch(() => undefined);
     setDownloaded(current => {
