@@ -304,7 +304,7 @@ export default function LocalAI({ knowledge = [] }: LocalAIProps) {
           <Text style={{ color: "#f3f5ff", fontWeight: "900", fontSize: 10 }}>LOAD MODEL</Text>
         </TouchableOpacity>
       </View>
-      {busy === "download" ? <View style={{ marginTop: 10 }}><View style={{ height: 6, backgroundColor: "#273650", borderRadius: 5, overflow: "hidden" }}><View style={{ height: 6, width: progress + "%", backgroundColor: "#91aaff" }} /></View><Text style={{ color: "#aab7d1", fontSize: 10, marginTop: 5 }}>{progress}% · Downloading model…</Text></View> : null}
+      {busy === "download" ? <View style={{ marginTop: 10 }}><View style={{ height: 6, backgroundColor: "#273650", borderRadius: 5, overflow: "hidden" }}><View style={{ height: 6, width: (progress + "%") as `${number}%`, backgroundColor: "#91aaff" }} /></View><Text style={{ color: "#aab7d1", fontSize: 10, marginTop: 5 }}>{progress}% · Downloading model…</Text></View> : null}
       {busy === "load" ? <View style={{ flexDirection: "row", alignItems: "center", marginTop: 10, gap: 8 }}><ActivityIndicator color="#91aaff" /><Text style={{ color: "#aab7d1", fontSize: 10 }}>মডেল প্রস্তুত হচ্ছে…</Text></View> : null}
       <Text style={{ color: "#91aaff", fontSize: 10, lineHeight: 16, marginTop: 10 }}>{status}</Text>
       {loadedModel === selected ? <TouchableOpacity disabled={!!busy} onPress={unloadModel} style={{ alignSelf: "flex-start", paddingVertical: 8 }}><Text style={{ color: "#f1c77a", fontSize: 10, fontWeight: "800" }}>UNLOAD MODEL FROM RAM</Text></TouchableOpacity> : null}
