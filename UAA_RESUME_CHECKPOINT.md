@@ -310,3 +310,26 @@ These are CI checks only. They do not prove a live provider, deployed gateway, p
 - Root checkpoint file is intentionally updated outside the workflow path filters so it does not cancel the active Gradle build.
 - Next: wait for run `46856985954` mobile Gradle build and artifact upload; verify run artifacts. If build fails, inspect logs and fix. Then add strict validation/preservation for corrupted personal-memory storage, add tests, and checkpoint.
 - Do not claim a physical Redmi 13C install, live provider deployment, private gateway deployment or live agent-to-worker production connection. Keep APK unreleased until full UAA scope and user requirements are complete.
+
+
+## Expanded multi-agent + proposal security batch — 2026-12-02 (latest)
+- Implementation head before this checkpoint update: `eb9b2b4404b7b5fbc6feb2113b50ff1b0f89dbde`.
+- PR #1 remains Open, Draft, unmerged and based on `main`; base SHA remains `96b7b4b75159e91ff0741b17e993cc362bc47b9e`. No main-branch edits or merge were performed.
+- Connected AI tool-call proposals:
+  - `agent_tool_loop.py` parses optional structured JSON arguments, enforces a 64 KB argument limit, and rejects malformed UTF-8/unpaired surrogate and deeply nested envelopes as protocol errors.
+  - Atlas, Forge and Sentinel can call `github.propose` through the authenticated owner session. The tool validates exact argument keys and creates a pending proposal only; it never auto-commits.
+  - Added integration tests for authorized Forge proposal dispatch, denial for non-engineering agents, and denial when the signed owner session is absent.
+- Proposal input hardening:
+  - Reject non-string path/content/message, invalid UTF-8, empty/whitespace-only content, actual NUL characters, oversized UTF-8 content, control characters in commit messages, secret-like material and unsafe paths.
+  - Keep the 64 KB preview limit and SHA-256/base-blob stale-write checks.
+  - Added regression tests for malformed types, invalid Unicode in content/message, newline/control characters, empty/NUL content and multibyte UTF-8 byte-size enforcement.
+- Agent-team consistency:
+  - Backend validation now safely rejects unhashable/non-string agent assignments instead of raising an uncaught TypeError.
+  - TypeScript orchestrator now matches the Python gateway rule that Skeptic must remain unassigned when independent review is required.
+  - Added matching regression tests for malformed agent assignment and independent reviewer assignment.
+- Android app's hardware back navigation was already added in the previous batch; native device-lock implementation and Local AI integrity checks remain source-level only pending Android build and Redmi 13C testing.
+- Latest GitHub head checked: `eb9b2b4404b7b5fbc6feb2113b50ff1b0f89dbde`. GitHub Actions returned no runs for either `pull_request` or `push` events for that SHA. The new tests have NOT been executed; no fresh CI pass is claimed.
+- No APK build was triggered in this batch. No current APK artifact, production gateway/worker deployment, live provider call, GitHub write credential activation, or physical-device test is confirmed.
+- PR description was refreshed to remove the stale statement that AI proposal tool-calling was not connected and to record the current verification gates.
+- Next large batch: inspect end-to-end tool-job/task correlation and cancellation races; review device-lock enrollment/auth routes and native module compatibility; review Local AI download/integrity lifecycle; add targeted tests. After code integration, run the non-APK test/typecheck/export jobs where runner eligibility allows, then do one final APK build only when the feature set is ready.
+- Keep all source edits on `work/universal-ai-assistant-foundation`; never merge PR #1 or modify `main` without explicit owner approval.
