@@ -170,7 +170,7 @@ class AgentTeamRouteTests(unittest.TestCase):
         }
         with patch.object(app.github_bridge, "read_file", new=AsyncMock(return_value={
             "content": "# Existing README\\n", "sha": "c" * 40
-        })), patch.object(app.github_proposals, "create", new=AsyncMock(return_value=stored)) as create, \\
+        })), patch.object(app.github_proposals, "create", new=AsyncMock(return_value=stored)) as create, \
              patch.object(app, "_run_agent", new=AsyncMock(return_value={
                  "text": json.dumps(generated), "finishReason": "stop"
              })) as runner:
