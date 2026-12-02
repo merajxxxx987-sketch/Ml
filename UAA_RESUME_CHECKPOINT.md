@@ -374,3 +374,13 @@ These are CI checks only. They do not prove a live provider, deployed gateway, p
 - Proposal approval is guarded in both layers: the app requires the matching pending preview to be open, and the backend independently requires a recorded full-preview GET before approval.
 - Latest PR #1 head is `294939e4447ea6642739d04ea0193db9e1e11785`, Open/Draft/Unmerged, based on main SHA `96b7b4b75159e91ff0741b17e993cc362bc47b9e`. GitHub's mergeability field has alternated between true and false during refresh; no merge was attempted and main was not modified. Recheck before any future merge decision.
 - No GitHub Actions workflow run was returned for this implementation head for either push or pull_request. The source/test changes remain CI-unverified. No APK build or artifact is claimed.
+
+
+
+## Resume update — 2026-12-02 (Local AI interrupted-download recovery)
+- New implementation commit: `7febc3697c6b2dbe5f82006e99c4df2f8eae8c57` on `work/universal-ai-assistant-foundation`.
+- `apps/mobile/src/LocalAI.tsx` now downloads model bytes to a separate app-private `.partial` path instead of writing directly to the final GGUF path.
+- The downloader removes any stale partial file before starting, validates minimum/maximum file size, pinned SHA-256 and GGUF metadata on the temporary file, then promotes the verified file to its final model path. Failed transfers/validation clean up the partial file. This prevents a killed app or interrupted transfer from leaving a truncated file that looks like the installed model.
+- Existing verified model reuse remains unchanged; model downloads still require a live network connection and actual pinned digest verification against the published artifacts has not been performed in this environment.
+- This was a source-level reliability change only. No TypeScript tests, Android export, APK build or physical Redmi 13C test was run. The latest branch remains CI-unverified because no workflow runs were returned for the preceding head; check the new head before claiming any CI result.
+- No APK build was triggered. PR #1 remains Draft/Open/Unmerged; main is untouched. Do not publish an APK.
