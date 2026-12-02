@@ -60,6 +60,7 @@ class GitHubProposalTests(unittest.IsolatedAsyncioTestCase):
             proposal = await github_proposals.create(
                 "Universal-AI-Assistant/apps/mobile/example.ts", "export const safe = true;", "test: edit"
             )
+            github_proposals.get(proposal["proposalId"])
             with self.assertRaises(HTTPException) as raised:
                 await github_proposals.approve(proposal["proposalId"])
         self.assertEqual(raised.exception.status_code, 409)
@@ -73,6 +74,7 @@ class GitHubProposalTests(unittest.IsolatedAsyncioTestCase):
             proposal = await github_proposals.create(
                 "Universal-AI-Assistant/apps/mobile/example.ts", "export const safe = true;", "test: integrity"
             )
+            github_proposals.get(proposal["proposalId"])
             db = github_proposals._database()
             try:
                 db.execute(
@@ -85,6 +87,24 @@ class GitHubProposalTests(unittest.IsolatedAsyncioTestCase):
                 await github_proposals.approve(proposal["proposalId"])
         self.assertEqual(raised.exception.status_code, 409)
         write.assert_not_awaited()
+
+    async def test_owner_must_open_full_preview_before_approval(self):
+        with patch.object(github_proposals.github_bridge, "read_file",
+                          new=AsyncMock(return_value={"sha": "base-blob"})), \\
+             patch.object(github_proposals.github_bridge, "write_file",
+                          new=AsyncMock(return_value={"commitSha": "approved-commit", "branch": "work/universal-ai-assistant-foundation"})) as write:
+            proposal = await github_proposals.create(
+                "Universal-AI-Assistant/apps/mobile/example.ts",
+                "export const previewRequired = true;",
+                "test: preview gate",
+            )
+            with self.assertRaises(HTTPException) as raised:
+                await github_proposals.approve(proposal["proposalId"])
+            self.assertEqual(raised.exception.status_code, 409)
+            self.assertEqual(github_proposals.get(proposal["proposalId"])["previewedAt"] is not None, True)
+            result = await github_proposals.approve(proposal["proposalId"])
+        self.assertEqual(result["status"], "approved")
+        write.assert_awaited_once()
 
     async def test_proposal_rejects_secret_material(self):
         with self.assertRaises(HTTPException) as raised:
