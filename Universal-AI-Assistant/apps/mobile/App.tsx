@@ -285,22 +285,30 @@ export default function App() {
   }
 
   async function handleDeviceLockRegistration() {
-    if (!ownerToken || !gatewayBaseUrl) return;
+    const token = ownerToken;
+    const baseUrl = gatewayBaseUrl;
+    if (!token || !baseUrl) return;
     setDeviceLockMessage("Preparing this phone's secure Android Keystore key…");
     try {
       const deviceId = await getDeviceId();
+      if (ownerTokenRef.current !== token) return;
       const publicKey = await createDevicePublicKey();
+      if (ownerTokenRef.current !== token) return;
       const challenge = await createDeviceLockRegistrationChallenge(
-        {baseUrl:gatewayBaseUrl,accessToken:ownerToken}, deviceId
+        {baseUrl,accessToken:token}, deviceId
       );
+      if (ownerTokenRef.current !== token) return;
       setDeviceLockMessage("Confirm with your fingerprint or phone screen lock to enroll this device…");
       const signature = await signWithDeviceLock(challenge.message);
+      if (ownerTokenRef.current !== token) return;
       const result = await verifyDeviceLockRegistration(
-        {baseUrl:gatewayBaseUrl,accessToken:ownerToken},
+        {baseUrl,accessToken:token},
         {deviceId,challengeId:challenge.challengeId,publicKey,signature}
       );
+      if (ownerTokenRef.current !== token) return;
       setDeviceLockMessage("This phone is enrolled for fingerprint / PIN / pattern unlock. Enrolled device ID: " + result.deviceId + ".");
     } catch (error) {
+      if (ownerTokenRef.current !== token) return;
       setDeviceLockMessage(error instanceof Error ? error.message : "Device-lock enrollment failed.");
     }
   }
@@ -580,28 +588,36 @@ export default function App() {
   }
 
   async function cancelAuditedJob(jobId: string) {
-    if (!ownerToken || !gatewayBaseUrl) return;
+    const token = ownerToken;
+    if (!token || !gatewayBaseUrl) return;
     setToolAuditMessage("Requesting cancellation for the selected worker job…");
     try {
-      const cancellation = await cancelAgentToolJob({baseUrl:gatewayBaseUrl,accessToken:ownerToken}, jobId);
-      const job = await fetchBrokerArtifactJob({baseUrl:gatewayBaseUrl,accessToken:ownerToken}, jobId);
+      const cancellation = await cancelAgentToolJob({baseUrl:gatewayBaseUrl,accessToken:token}, jobId);
+      if (ownerTokenRef.current !== token) return;
+      const job = await fetchBrokerArtifactJob({baseUrl:gatewayBaseUrl,accessToken:token}, jobId);
+      if (ownerTokenRef.current !== token) return;
       setArtifactJob(job);
       setBrokerJobs(current=>[job,...current.filter(item=>item.jobId!==job.jobId)].slice(0,50));
       await refreshToolAudit();
+      if (ownerTokenRef.current !== token) return;
       setToolAuditMessage("Broker cancellation result: " + cancellation.status.toUpperCase() +
         ". The private consumer relays cancellation to the correct specialist worker.");
     } catch (error) {
+      if (ownerTokenRef.current !== token) return;
       setToolAuditMessage(error instanceof Error ? error.message : "Worker cancellation failed.");
       await refreshToolAudit();
     }
   }
 
   async function refreshArtifactHistory() {
-    if (!ownerToken || !gatewayBaseUrl) return;
+    const token = ownerToken;
+    if (!token || !gatewayBaseUrl) return;
     try {
-      const result = await fetchOwnedArtifacts({baseUrl:gatewayBaseUrl,accessToken:ownerToken}, 50);
+      const result = await fetchOwnedArtifacts({baseUrl:gatewayBaseUrl,accessToken:token}, 50);
+      if (ownerTokenRef.current !== token) return;
       setOwnedArtifacts(result.artifacts);
     } catch (error) {
+      if (ownerTokenRef.current !== token) return;
       setArtifactMessage(error instanceof Error ? error.message : "Artifact history could not be loaded.");
     }
   }
@@ -700,49 +716,62 @@ export default function App() {
   }
 
   async function refreshArtifactJob() {
-    if (!ownerToken || !gatewayBaseUrl || !artifactJob || artifactBusy) return;
+    const token = ownerToken;
+    const selectedJobId = artifactJob?.jobId;
+    if (!token || !gatewayBaseUrl || !selectedJobId || artifactBusy) return;
     setArtifactBusy(true);
     try {
       const result = await fetchBrokerArtifactJob(
-        {baseUrl:gatewayBaseUrl,accessToken:ownerToken}, artifactJob.jobId
+        {baseUrl:gatewayBaseUrl,accessToken:token}, selectedJobId
       );
+      if (ownerTokenRef.current !== token || artifactJob?.jobId !== selectedJobId) return;
       setArtifactJob(result);
       setBrokerJobs(current => [result,...current.filter(item=>item.jobId!==result.jobId)].slice(0,50));
       setArtifactMessage("Job status refreshed: " + result.status.toUpperCase());
     } catch (error) {
-      setArtifactMessage(error instanceof Error ? error.message : "Could not refresh broker job.");
+      if (ownerTokenRef.current === token && artifactJob?.jobId === selectedJobId) {
+        setArtifactMessage(error instanceof Error ? error.message : "Could not refresh broker job.");
+      }
     } finally {
       setArtifactBusy(false);
     }
   }
 
   async function cancelArtifactJob() {
-    if (!ownerToken || !gatewayBaseUrl || !artifactJob || artifactBusy) return;
+    const token = ownerToken;
+    const selectedJobId = artifactJob?.jobId;
+    if (!token || !gatewayBaseUrl || !selectedJobId || artifactBusy) return;
     setArtifactBusy(true);
     try {
       const result = await cancelBrokerArtifactJob(
-        {baseUrl:gatewayBaseUrl,accessToken:ownerToken}, artifactJob.jobId
+        {baseUrl:gatewayBaseUrl,accessToken:token}, selectedJobId
       );
+      if (ownerTokenRef.current !== token || artifactJob?.jobId !== selectedJobId) return;
       setArtifactJob(result);
       setBrokerJobs(current => [result,...current.filter(item=>item.jobId!==result.jobId)].slice(0,50));
       setArtifactMessage("Broker cancellation result: " + result.status.toUpperCase());
     } catch (error) {
-      setArtifactMessage(error instanceof Error ? error.message : "Broker cancellation failed.");
+      if (ownerTokenRef.current === token) {
+        setArtifactMessage(error instanceof Error ? error.message : "Broker cancellation failed.");
+      }
     } finally {
       setArtifactBusy(false);
     }
   }
 
   async function checkProviderLimits() {
-    if (!ownerToken || !gatewayBaseUrl) return;
+    const token = ownerToken;
+    if (!token || !gatewayBaseUrl) return;
     setProviderLimitMessage("Checking provider quota reset information…");
     try {
-      const result = await fetchProviderRateLimits({baseUrl:gatewayBaseUrl,accessToken:ownerToken});
+      const result = await fetchProviderRateLimits({baseUrl:gatewayBaseUrl,accessToken:token});
+      if (ownerTokenRef.current !== token) return;
       setProviderLimits(result.rateLimits);
       setProviderLimitMessage(result.rateLimits.length
         ? "Provider limit information updated from server response metadata."
         : "No active provider rate limits are recorded.");
     } catch (error) {
+      if (ownerTokenRef.current !== token) return;
       setProviderLimitMessage(error instanceof Error ? error.message : "Provider quota status check failed.");
     }
   }
