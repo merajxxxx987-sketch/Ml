@@ -946,7 +946,7 @@ export default function App() {
           </> : null}
         </View>
         <View style={s.card}>
-          <View style={s.taskTop}><Text style={s.label}>SAVED TEAM RUN HISTORY</Text><TouchableOpacity disabled={!ownerToken} onPress={refreshTeamHistory}><Text style={s.accent}>REFRESH</Text></TouchableOpacity></View>
+          <View style={s.taskTop}><Text style={s.label}>SAVED TEAM RUN HISTORY</Text><TouchableOpacity disabled={!ownerToken} onPress={()=>{void refreshTeamHistory();}}><Text style={s.accent}>REFRESH</Text></TouchableOpacity></View>
           <Text style={s.small}>{teamHistoryMessage}</Text>
           {teamHistory.map(item=><TouchableOpacity key={item.runId} onPress={()=>loadSavedTeamRun(item.runId)} style={s.command}><View style={{flex:1,marginRight:8}}><Text style={s.commandText}>{item.goal}</Text><Text style={s.small}>{item.status.toUpperCase()} · {new Date(item.updatedAt).toLocaleString()}</Text><Text style={s.small}>Run {item.runId.slice(0,12)}{item.currentTaskId?" · "+item.currentTaskId:""} · TAP TO LOAD</Text></View></TouchableOpacity>)}
         </View>
