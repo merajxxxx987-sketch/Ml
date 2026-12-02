@@ -67,6 +67,16 @@ test("required independent review stays pending until a separate reviewer is con
  assert.equal(passed.reviewStatus,"passed");
 });
 
+test("skeptic cannot be assigned to a task when independent review is required",()=>{
+ const p=plan([{...task("review"),assignedTo:"skeptic"}]);
+ assert.ok(validatePlan(p).some(item=>item.includes("Skeptic must remain unassigned")));
+ let called=0;
+ return executePlan(p,{run:async()=>{called++;return {};}}).then(report=>{
+  assert.equal(report.accepted,false);
+  assert.equal(called,0);
+ });
+});
+
 test("reviewer cannot be the same agent that executed the task",async()=>{
  const p=plan([task("one")]);
  const report=await executePlan(p,{
