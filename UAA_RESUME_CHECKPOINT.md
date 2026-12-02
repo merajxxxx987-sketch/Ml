@@ -218,3 +218,12 @@ These are CI checks only. They do not prove a live provider, deployed gateway, p
 - CI for the new head has not yet been confirmed by the PR workflow lookup. Recheck fresh Agent Core and Tool Worker runs before claiming the new tests or APK build passed.
 - PR #1 remains open Draft and unmerged. Keep `main` at `96b7b4b75159e91ff0741b17e993cc362bc47b9e`; all future writes must explicitly target `work/universal-ai-assistant-foundation`.
 - Next: verify the new tool-loop tests and all current CI jobs; add end-to-end tests for owner-approved artifact → specialist tool request → durable broker job → worker completion; then continue restart-safe cancellation/progress, private deployment and device validation. No live deployment or Redmi 13C benchmark is claimed.
+
+## Resume update — 2026-12-02 (specialist tool authorization tests)
+- New head: `7e5b4a9144bf5493b0d9934c740931f7378ae8dc`.
+- Added gateway integration regressions proving that Pixel cannot invoke Atlas-only `apk.inspect`, and that Atlas cannot send `source.semgrep` against an APK artifact. Both tests assert no durable broker job is created on rejection.
+- Corrected Python continuation syntax in the added tests before CI started.
+- Earlier CI for commit `8d1ed6181bd3b78d74a1022bf7f56bf08defafd7`: Agent Core unit tests and gateway security/provider tests passed; Tool Worker all 8 jobs passed, including broker tests, worker safety tests, JADX/APKTool image, scanner image, Android SDK image and private compose validations. That does not verify the new tests in this checkpoint.
+- Current CI for `7e5b4a9144bf5493b0d9934c740931f7378ae8dc`: Agent Core run `46847218014` has mobile typecheck, unit tests and gateway tests in progress; Tool Worker run `46847218033` was created but jobs had not appeared at last check. No APK artifact confirmed.
+- PR #1 remains open Draft/unmerged. Main base remains `96b7b4b75159e91ff0741b17e993cc362bc47b9e`. Do not merge or write to main.
+- Next: monitor current CI; fix any failure; verify the new allowlist/artifact-kind tests; continue worker completion/progress relay and device-lock/native Android tests. Deployment and physical Redmi 13C tests remain pending.
