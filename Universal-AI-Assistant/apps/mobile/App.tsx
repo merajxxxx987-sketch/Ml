@@ -10,7 +10,7 @@ import { ADMIN_COMMANDS, parseAdminCommand } from "@uaa/agent-core/commands";
 import type { TaskStatus } from "@uaa/agent-core/orchestrator";
 import { TOOL_CATALOG, TOOL_CATEGORIES } from "@uaa/agent-core/toolkit";
 import { TOOL_CAPABILITIES } from "@uaa/agent-core/tool-execution";
-import { unlockOwner, fetchGitHubBridgeStatus, dispatchGitHubBuild, fetchLatestGitHubBuild, fetchProviderRateLimits, fetchWorkerToolProbe, fetchToolAudit, cancelAgentToolJob, revokeOwnerSession, createDeviceLockRegistrationChallenge, verifyDeviceLockRegistration, createDeviceLockAuthenticationChallenge, authenticateOwnerWithDeviceLock, listGitHubChangeProposals, getGitHubChangeProposal, createAgentGitHubProposal, approveGitHubChangeProposal, rejectGitHubChangeProposal, type GitHubChangeProposal, type GitHubChangeProposalDetail, type ProviderRateLimit, type WorkerToolAvailability, type ToolAuditEvent, uploadQuarantinedArtifact, scanQuarantinedArtifact, createArtifactJob, fetchBrokerArtifactJob, cancelBrokerArtifactJob, fetchOwnedArtifacts, fetchBrokerJobs, runRemoteAgent, runRemoteTeam, cancelRemoteTeamRun, listRemoteTeamRuns, fetchRemoteTeamRun, type AgentTeamRunResult, type AgentTeamRunSummary, type ArtifactKind, type OwnedArtifact, type BrokerArtifactJob, type ArtifactJobOperation } from "@uaa/agent-core/gateway-client";
+import { unlockOwner, fetchGitHubBridgeStatus, dispatchGitHubBuild, fetchLatestGitHubBuild, fetchProviderRateLimits, fetchWorkerToolProbe, fetchToolAudit, cancelAgentToolJob, revokeOwnerSession, createDeviceLockRegistrationChallenge, verifyDeviceLockRegistration, createDeviceLockAuthenticationChallenge, authenticateOwnerWithDeviceLock, listGitHubChangeProposals, getGitHubChangeProposal, createAgentGitHubProposal, approveGitHubChangeProposal, rejectGitHubChangeProposal, type GitHubChangeProposal, type GitHubChangeProposalDetail, type ProviderRateLimit, type WorkerToolAvailability, type ToolAuditEvent, uploadQuarantinedArtifact, scanQuarantinedArtifact, createArtifactJob, fetchBrokerArtifactJob, cancelBrokerArtifactJob, fetchOwnedArtifacts, fetchBrokerJobs, runRemoteAgent, runRemoteTeam, cancelRemoteTeamRun, listRemoteTeamRuns, fetchRemoteTeamRun, type AgentTeamRunResult, type AgentTeamRunSummary, type AgentTeamRunEvent, type ArtifactKind, type OwnedArtifact, type BrokerArtifactJob, type ArtifactJobOperation } from "@uaa/agent-core/gateway-client";
 import { getDeviceId, createDevicePublicKey, signWithDeviceLock, isDeviceKeyAvailable } from "uaa-device-lock";
 import { findRemoteRunForTask, resolveRecoveredTaskStatus } from "./src/task-recovery";
 
@@ -85,6 +85,7 @@ export default function App() {
   const [teamMessage,setTeamMessage] = useState("A coordinated team has not been run in this session.");
   const [teamReport,setTeamReport] = useState<AgentTeamRunResult|null>(null);
   const [teamHistory,setTeamHistory] = useState<AgentTeamRunSummary[]>([]);
+  const [teamRunEvents,setTeamRunEvents] = useState<AgentTeamRunEvent[]>([]);
   const [teamHistoryMessage,setTeamHistoryMessage] = useState("Saved team runs have not been loaded.");
   const teamAbortRef = useRef<AbortController|null>(null);
   const teamRunIdRef = useRef<string|null>(null);
@@ -107,6 +108,7 @@ export default function App() {
       setChatMessage("Owner session locked. In-memory chat was cleared.");
       setTeamReport(null);
       setTeamHistory([]);
+      setTeamRunEvents([]);
       setTeamHistoryMessage("Owner session locked. Saved team history is hidden.");
       setTeamGoalInput("");
       setTeamMessage("Owner session locked. Team report and goal were cleared.");
@@ -373,6 +375,7 @@ export default function App() {
         return;
       }
       setTeamReport({...saved.report,teamId:saved.runId});
+      setTeamRunEvents(saved.events ?? []);
       setTeamMessage("Loaded saved team report · " + saved.status);
       setTeamHistoryMessage("Saved result loaded from the private gateway.");
     } catch (error) {
@@ -439,6 +442,7 @@ export default function App() {
     }
     teamRunIdRef.current = null;
     setTeamReport(null);
+    setTeamRunEvents([]);
     setTeamMessage("Coordinating the specialist agents through the private gateway…");
     const controller = new AbortController();
     teamAbortRef.current = controller;
@@ -472,6 +476,7 @@ export default function App() {
         controller.signal,
         status => {
           teamRunIdRef.current = status.runId;
+          setTeamRunEvents(status.events ?? []);
           const latestTaskEvent = status.events?.filter(event => event.eventType.startsWith("team.task.")).slice(-1)[0];
           const eventTaskId = latestTaskEvent && typeof latestTaskEvent.payload.taskId === "string"
             ? latestTaskEvent.payload.taskId : null;
@@ -921,6 +926,18 @@ export default function App() {
           </TouchableOpacity>
           {teamBusy ? <TouchableOpacity onPress={()=>teamAbortRef.current?.abort()} style={[s.button,{backgroundColor:"#53323a"}]}><Text style={[s.buttonText,{color:"#ffe2e7"}]}>CANCEL TEAM RUN</Text></TouchableOpacity> : null}
           <Text style={s.small}>{teamMessage}</Text>
+          {teamRunEvents.length ? <View style={s.card}>
+            <Text style={s.label}>LIVE TEAM PROGRESS · LAST 10 EVENTS</Text>
+            {teamRunEvents.slice(-10).map((event,index)=>{
+              const taskId=typeof event.payload.taskId==="string"?event.payload.taskId:"Team";
+              return <View key={event.eventType+"-"+event.createdAt+"-"+index} style={s.command}>
+                <View style={{flex:1}}>
+                  <Text style={s.commandText}>{event.eventType.replace(/\./g," · ").toUpperCase()}</Text>
+                  <Text style={s.small}>{taskId} · {new Date(event.createdAt).toLocaleTimeString()}</Text>
+                </View>
+              </View>;
+            })}
+          </View> : null}
           {teamReport ? <>
             <Text selectable style={s.copy}>Review: {teamReport.reviewStatus} · Completed: {teamReport.completed}/{teamReport.total}</Text>
             {teamReport.executions.map(item=><View key={item.taskId} style={s.command}><View style={{flex:1}}><Text style={s.commandText}>{item.agentId.toUpperCase()} · {item.taskId} · {item.status}</Text>{item.summary?<Text selectable style={s.small}>{item.summary}</Text>:null}{item.error?<Text style={s.warning}>{item.error}</Text>:null}</View></View>)}
