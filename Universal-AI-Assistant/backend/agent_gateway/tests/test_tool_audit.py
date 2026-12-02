@@ -60,12 +60,14 @@ class ToolAuditTests(unittest.TestCase):
             "UAA_TOOL_AUDIT_DB_PATH": os.path.join(directory, "audit.sqlite3"),
             "UAA_DATABASE_URL": "",
         }):
-            job = "42345678-1234-1234-1234-123456789012"
+            job = "42345678-1234-4234-8234-123456789012"
             tool_audit.record_event("task_atomic", "atlas", "tool.requested",
                                     operation="apk.inspect", job_id=job, status="requested", now=100)
             persisted = tool_audit.list_events(limit=10)
+            self.assertEqual(len(persisted), 1, persisted)
             self.assertTrue(any(event["jobId"] == job and event["eventType"] == "tool.requested"
                                 for event in persisted), persisted)
+            self.assertIsNotNone(tool_audit.get_cancellable_job(job), persisted)
             self.assertEqual(tool_audit.begin_cancellation(job)["task_id"], "task_atomic")
             self.assertIsNone(tool_audit.begin_cancellation(job))
             tool_audit.record_event("task_atomic", "atlas", "tool.cancel_failed",
