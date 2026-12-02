@@ -34,7 +34,7 @@ export function validatePlan(plan:OrchestrationPlan):string[] {
   if(typeof task.description!=="string" || !task.description.trim() || task.description.length>4000) errors.push("Task "+task.id+" needs a valid description (1–4000 characters).");
   if(!validAgents.has(task.assignedTo)) errors.push("Task "+task.id+" has an unknown agent assignment.");
   if(!["queued","running","waiting","completed","failed","cancelled","blocked"].includes(task.status)) errors.push("Task "+task.id+" has an invalid status.");
-  if(task.dependsOn!==undefined && (!Array.isArray(task.dependsOn) || task.dependsOn.length>8 || task.dependsOn.some((dep:unknown)=>typeof dep!=="string" || !/^[A-Za-z0-9_.:-]{1,128}$/.test(dep)))) errors.push("Task "+task.id+" has invalid dependencies (maximum 20).");
+  if(task.dependsOn!==undefined && (!Array.isArray(task.dependsOn) || task.dependsOn.length>8 || task.dependsOn.some((dep:unknown)=>typeof dep!=="string" || !/^[A-Za-z0-9_.:-]{1,128}$/.test(dep)))) errors.push("Task "+task.id+" has invalid dependencies (maximum 8 safe IDs).");
   if(Array.isArray(task.dependsOn) && new Set(task.dependsOn).size!==task.dependsOn.length) errors.push("Task "+task.id+" contains duplicate dependencies.");
  }
  if(errors.length) return errors;
