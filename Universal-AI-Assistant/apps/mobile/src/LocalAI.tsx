@@ -291,7 +291,7 @@ export default function LocalAI({ knowledge = [] }: LocalAIProps) {
       <Text style={{ color: "#f3f5ff", fontSize: 18, fontWeight: "800", marginTop: 7 }}>তোমার Local AI</Text>
       <Text style={{ color: "#aab7d1", fontSize: 12, lineHeight: 18, marginTop: 7 }}>ডিফল্ট Smooth Mode: Qwen3 0.6B Q4_K_M। বেশি সক্ষমতার জন্য 1.7B Quality Mode বেছে নিতে পারো। একবার ডাউনলোড হলে offline-এ চলবে; ২ GB-এর বেশি মডেল গ্রহণ করা হবে না।</Text>
       {MODELS.map(item => (
-        <TouchableOpacity key={item.id} onPress={() => setSelected(item.id)} style={{ borderWidth: 1, borderColor: selected === item.id ? "#91aaff" : "#30415f", backgroundColor: selected === item.id ? "#202e49" : "#0d1526", borderRadius: 11, padding: 11, marginTop: 9 }}>
+        <TouchableOpacity key={item.id} disabled={!!busy || !!loadedModel} onPress={() => { if (!busy && !loadedModel) setSelected(item.id); }} style={{ borderWidth: 1, borderColor: selected === item.id ? "#91aaff" : "#30415f", backgroundColor: selected === item.id ? "#202e49" : "#0d1526", borderRadius: 11, padding: 11, marginTop: 9, opacity: loadedModel ? 0.65 : 1 }}>
           <Text style={{ color: "#f3f5ff", fontSize: 12, fontWeight: "800" }}>{item.name} · {item.size}</Text>
           <Text style={{ color: "#aab7d1", fontSize: 10, marginTop: 4 }}>{item.description}</Text>
         </TouchableOpacity>
@@ -307,7 +307,7 @@ export default function LocalAI({ knowledge = [] }: LocalAIProps) {
       {busy === "download" ? <View style={{ marginTop: 10 }}><View style={{ height: 6, backgroundColor: "#273650", borderRadius: 5, overflow: "hidden" }}><View style={{ height: 6, width: "100%", backgroundColor: "#91aaff", transform: [{ scaleX: progress / 100 }] }} /></View><Text style={{ color: "#aab7d1", fontSize: 10, marginTop: 5 }}>{progress}% · Downloading model…</Text></View> : null}
       {busy === "load" ? <View style={{ flexDirection: "row", alignItems: "center", marginTop: 10, gap: 8 }}><ActivityIndicator color="#91aaff" /><Text style={{ color: "#aab7d1", fontSize: 10 }}>মডেল প্রস্তুত হচ্ছে…</Text></View> : null}
       <Text style={{ color: "#91aaff", fontSize: 10, lineHeight: 16, marginTop: 10 }}>{status}</Text>
-      {loadedModel === selected ? <TouchableOpacity disabled={!!busy} onPress={unloadModel} style={{ alignSelf: "flex-start", paddingVertical: 8 }}><Text style={{ color: "#f1c77a", fontSize: 10, fontWeight: "800" }}>UNLOAD MODEL FROM RAM</Text></TouchableOpacity> : null}
+      {loadedModel ? <TouchableOpacity disabled={!!busy} onPress={unloadModel} style={{ alignSelf: "flex-start", paddingVertical: 8 }}><Text style={{ color: "#f1c77a", fontSize: 10, fontWeight: "800" }}>UNLOAD {loadedModel === selected ? "MODEL" : "PREVIOUS MODEL"} FROM RAM</Text></TouchableOpacity> : null}
       {modelPath && loadedModel !== selected ? <TouchableOpacity disabled={!!busy} onPress={removeSelectedModel} style={{ alignSelf: "flex-start", paddingVertical: 8 }}><Text style={{ color: "#f1c77a", fontSize: 10, fontWeight: "800" }}>DELETE DOWNLOADED MODEL</Text></TouchableOpacity> : null}
       <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginTop: 15 }}>
         <Text style={{ color: "#f3f5ff", fontSize: 13, fontWeight: "800" }}>Offline chat · {messages.length} messages saved</Text>
