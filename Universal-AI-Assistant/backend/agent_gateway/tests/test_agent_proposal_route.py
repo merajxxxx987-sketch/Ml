@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import base64
 import hashlib
 import hmac
@@ -135,6 +136,52 @@ class AgentProposalRouteTests(unittest.TestCase):
                     response = self.post()
                 self.assertIn(response.status_code, (422, 502))
                 create.assert_not_awaited()
+
+    def test_signed_engineering_agent_can_submit_pending_proposal_through_tool_loop(self):
+        arguments = {
+            "path": "Universal-AI-Assistant/apps/mobile/example.ts",
+            "content": "export const generated = true;\\n",
+            "message": "feat: add generated helper",
+        }
+        model_outputs = [
+            {"text": json.dumps({"type": "tool_call", "operation": "github.propose", "arguments": arguments}),
+             "finishReason": "stop"},
+            {"text": json.dumps({"type": "final", "text": "A proposal is waiting for owner review."}),
+             "finishReason": "stop"},
+        ]
+        proposal = {"proposalId": "a" * 32, "path": arguments["path"], "status": "pending"}
+        request = app.AgentRunRequest(
+            taskId="proposal-tool-loop-test",
+            messages=[app.ChatMessage(role="user", content="Draft a safe helper.")],
+        )
+        principal = app.SessionPrincipal("owner", "personal", "owner", "test-session")
+        with patch.object(app, "_provider_config", return_value={"id": "test", "model": "test"}), \\
+             patch.object(app, "_call_provider", new=AsyncMock(side_effect=model_outputs)), \\
+             patch.object(app.github_proposals, "create", new=AsyncMock(return_value=proposal)) as create, \\
+             patch.object(app.tool_audit, "record_event"):
+            result = asyncio.run(app._run_agent("forge", request, principal))
+        create.assert_awaited_once_with(arguments["path"], arguments["content"], arguments["message"])
+        self.assertEqual(result["finishReason"], "stop")
+        self.assertEqual(result["text"], "A proposal is waiting for owner review.")
+        self.assertEqual(result["toolCalls"][0]["status"], "completed")
+
+    def test_non_engineering_agent_cannot_submit_github_proposal_tool_call(self):
+        raw = json.dumps({"type": "tool_call", "operation": "github.propose", "arguments": {
+            "path": "Universal-AI-Assistant/README.md", "content": "# unsafe", "message": "docs: change"
+        }})
+        request = app.AgentRunRequest(
+            taskId="proposal-tool-denied-test",
+            messages=[app.ChatMessage(role="user", content="Try to write a file.")],
+        )
+        principal = app.SessionPrincipal("owner", "personal", "owner", "test-session")
+        with patch.object(app, "_provider_config", return_value={"id": "test", "model": "test"}), \\
+             patch.object(app, "_call_provider", new=AsyncMock(return_value={"text": raw, "finishReason": "stop"})), \\
+             patch.object(app.github_proposals, "create", new=AsyncMock()) as create, \\
+             patch.object(app.tool_audit, "record_event"):
+            result = asyncio.run(app._run_agent("mira", request, principal))
+        create.assert_not_awaited()
+        self.assertEqual(result["finishReason"], "tool_failed")
+        self.assertNotIn("file was changed", result["text"].lower())
 
     def test_proposal_path_validation_rejects_escape_attempt(self):
         response = self.post(payload=self.payload(path="../../README.md"))
