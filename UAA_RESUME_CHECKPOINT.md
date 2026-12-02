@@ -131,3 +131,17 @@ These are CI checks only. They do not prove a live provider, deployed gateway, p
 - Model file integrity currently has HTTPS + immutable revision + GGUF metadata validation. A cryptographic SHA-256 verification of the downloaded binary is not yet implemented; do not claim cryptographic integrity validation.
 - Latest model-selection/source correction commit: `368713d86217fc23e00a188125310ad32c09beab`.
 - Remaining work: run fresh CI for the latest branch head; inspect/fix failures; validate Android llama.rn native build; add explicit per-note source/time/approval metadata to retrieval and a review-before-save workflow if needed; add local memory search/forget/backup/export controls; finish Team task recovery, worker live integration and UI QA; benchmark 0.6B and 1.7B on the actual Redmi 13C.
+
+
+## Latest continuation update — 2026-12-02
+- Latest Local AI code commits:
+  - `368713d86217fc23e00a188125310ad32c09beab`: pinned official ggml-org Qwen3-1.7B Q4_K_M to verified revision `daeb8e2`; pinned Unsloth Qwen3-0.6B Q4_K_M to revision `f2d6f9c`; default changed to 0.6B Smooth Mode.
+  - `7c671696013d20ddf4286abf2707d26f82d3effa`: fixed React Native progress bar typecheck error by using full-width transform scaling instead of an invalid percentage-width type.
+  - `2869c7db617f50a33e44a5e68c7cdc0572751365`: prevent switching models while a model context is resident in RAM; always expose unload action.
+- Previous CI failure `46836335519` was traced to the invalid progress bar width type. The source fix is committed.
+- Latest CI for code commit `2869c7db617f50a33e44a5e68c7cdc0572751365`:
+  - Agent core push run `46841213835`: unit-tests succeeded; mobile-typecheck and gateway-tests were still running when checked.
+  - Agent core PR run `46841219440`: unit-tests succeeded; mobile-typecheck and gateway-tests were still running when checked.
+  - Tool worker run `46841219236`: MobSF Compose, private-worker Compose and private-gateway Compose succeeded; worker tests, JADX/APKTool image, Android SDK image, security-scanner image and broker tests were still running when checked.
+- Do not mark the whole suite passed until all latest run jobs complete. CI is for code commit `2869c7d...`; the checkpoint-only commit does not change app source.
+- Personal AI continues to use owner-approved local retrieval notes and explicit agent-lesson import. Automatic background surveillance, automatic agent lesson ingestion, and on-device weight fine-tuning are not enabled.
