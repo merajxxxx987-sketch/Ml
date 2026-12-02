@@ -124,7 +124,12 @@ export default function LocalAI({ knowledge = [] }: LocalAIProps) {
     try {
       const existing = await FileSystem.getInfoAsync(destination);
       if (existing.exists && typeof existing.size === "number" && existing.size >= model.minimumBytes && existing.size <= MAX_MODEL_BYTES) {
-        await loadLlamaModelInfo(destination);
+        try {
+          await loadLlamaModelInfo(destination);
+        } catch {
+          await FileSystem.deleteAsync(destination, { idempotent: true });
+          throw new Error("আগের মডেল ফাইলটি GGUF যাচাইয়ে ব্যর্থ হয়েছে; নিরাপদে মুছে দেওয়া হয়েছে। আবার ডাউনলোড করো।");
+        }
         setDownloaded(current => ({ ...current, [selected]: destination }));
         setStatus("আগে থেকেই থাকা বৈধ GGUF মডেল ফাইল পাওয়া গেছে।");
         return;
