@@ -88,4 +88,9 @@ These are CI checks only. They do not prove a live provider, deployed gateway, p
 - First-run memory persistence fix: `32967f49028990213cc1c6dc823811266d914622`
 - Subtle native animation/depth: `69c561352fe94167cb224e423296e8b407fe9ce5`
 - Scroll and card polish: `896aac188e6e7bf28e60615948eea9982c75a473`
+- Android nested-scroll clipping safeguard: `68d99d79341b75d82f5c7899af273ddb532309e0`
+- GGUF metadata validation and safe model removal: `417a11f4b2a5d14b37e04f908b5f8ec4a0734450`
 
+
+
+- Final current branch head at this checkpoint: `417a11f4b2a5d14b37e04f908b5f8ec4a0734450`. The GitHub combined commit-status endpoint currently returns no checks for this head. Earlier CI run `46834964625` / `46834964665` started on the first UI commit but later jobs were cancelled as further commits superseded it. Therefore the latest UI + llama.rn changes are NOT yet CI-verified; do not mark tests passed or issue an APK until a fresh final-head run completes.
