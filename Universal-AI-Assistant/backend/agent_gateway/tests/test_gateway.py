@@ -257,9 +257,9 @@ class AgentGatewayTests(unittest.TestCase):
             "UAA_JOB_DB_PATH": self.temp.name + "/specialist-allowlist-jobs.sqlite3",
             "UAA_TOOL_AUDIT_DB_PATH": self.temp.name + "/specialist-allowlist-audit.sqlite3",
             "UAA_AGENT_TOOL_WAIT_SECONDS": "0",
-        }, clear=False), patch.object(app, "_artifact_store", return_value=FakeArtifactStore()), \\
-             patch.object(app, "_job_store", return_value=jobs), \\
-             patch.object(app, "_provider_config", return_value={"id":"gemini","model":"test-model"}), \\
+        }, clear=False), patch.object(app, "_artifact_store", return_value=FakeArtifactStore()), \
+             patch.object(app, "_job_store", return_value=jobs), \
+             patch.object(app, "_provider_config", return_value={"id":"gemini","model":"test-model"}), \
              patch.object(app, "_call_provider", new=AsyncMock(side_effect=fake_provider)):
             response = self.client.post(
                 "/v1/agents/pixel/run",
@@ -298,9 +298,9 @@ class AgentGatewayTests(unittest.TestCase):
             "UAA_JOB_DB_PATH": self.temp.name + "/artifact-kind-jobs.sqlite3",
             "UAA_TOOL_AUDIT_DB_PATH": self.temp.name + "/artifact-kind-audit.sqlite3",
             "UAA_AGENT_TOOL_WAIT_SECONDS": "0",
-        }, clear=False), patch.object(app, "_artifact_store", return_value=FakeArtifactStore()), \\
-             patch.object(app, "_job_store", return_value=jobs), \\
-             patch.object(app, "_provider_config", return_value={"id":"gemini","model":"test-model"}), \\
+        }, clear=False), patch.object(app, "_artifact_store", return_value=FakeArtifactStore()), \
+             patch.object(app, "_job_store", return_value=jobs), \
+             patch.object(app, "_provider_config", return_value={"id":"gemini","model":"test-model"}), \
              patch.object(app, "_call_provider", new=AsyncMock(side_effect=fake_provider)):
             response = self.client.post(
                 "/v1/agents/atlas/run",
