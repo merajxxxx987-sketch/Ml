@@ -285,6 +285,8 @@ class AgentGatewayTests(unittest.TestCase):
                     "messages":[{"role":"user","content":"Inspect this APK safely."}],
                 },
             )
+            import tool_audit
+            events = tool_audit.list_events(task_id="agent-tool-complete-1")
         self.assertEqual(response.status_code, 200, response.text)
         payload = response.json()
         self.assertEqual(payload["text"], "The APK manifest was inspected successfully.")
@@ -292,8 +294,6 @@ class AgentGatewayTests(unittest.TestCase):
         stored = jobs.list_jobs(actor_id="owner", workspace_id="personal", limit=10)
         self.assertEqual(len(stored), 1)
         self.assertEqual(stored[0].status, "succeeded")
-        import tool_audit
-        events = tool_audit.list_events(task_id="agent-tool-complete-1")
         self.assertIn("tool.completed", [event["eventType"] for event in events])
 
     def test_agent_tool_call_rejects_operation_outside_specialist_allowlist(self):
