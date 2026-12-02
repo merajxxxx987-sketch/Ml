@@ -37,6 +37,9 @@ export function validatePlan(plan:OrchestrationPlan):string[] {
   if(task.dependsOn!==undefined && (!Array.isArray(task.dependsOn) || task.dependsOn.length>8 || task.dependsOn.some((dep:unknown)=>typeof dep!=="string" || !/^[A-Za-z0-9_.:-]{1,128}$/.test(dep)))) errors.push("Task "+task.id+" has invalid dependencies (maximum 8 safe IDs).");
   if(Array.isArray(task.dependsOn) && new Set(task.dependsOn).size!==task.dependsOn.length) errors.push("Task "+task.id+" contains duplicate dependencies.");
  }
+ if(plan.requireIndependentReview && plan.tasks.some(task=>task?.assignedTo==="skeptic")) {
+  errors.push("Skeptic must remain unassigned when an independent review is required.");
+ }
  if(errors.length) return errors;
  for(const task of plan.tasks) for(const dep of task.dependsOn??[]){
   if(!ids.has(dep)) errors.push("Task "+task.id+" depends on unknown task "+dep+".");
