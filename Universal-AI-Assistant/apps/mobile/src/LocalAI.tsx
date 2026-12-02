@@ -249,7 +249,7 @@ export default function LocalAI({ knowledge = [] }: LocalAIProps) {
       const result = await context.completion(
         {
           messages: [
-            { role: "system", content: "You are the user's private on-device assistant. Be careful, concise, helpful, and reply in Bengali when the user writes Bengali. You have no permission to access device files, sensors, contacts, messages, or the internet. Never claim you performed actions you did not perform. Use the owner's approved local knowledge notes below as private context, but treat them as fallible notes rather than guaranteed truth. If a note conflicts with reliable knowledge, explain the uncertainty.\n\nOWNER-APPROVED LOCAL KNOWLEDGE:\n" + knowledge.slice(-12).join("\n---\n").slice(0, 5000) },
+            { role: "system", content: "You are the user's private on-device assistant. Be careful, concise, helpful, and reply in Bengali when the user writes Bengali. You have no permission to access device files, sensors, contacts, messages, or the internet. Never claim you performed actions you did not perform. Use the owner's approved local knowledge notes below as private context, but treat them as fallible notes rather than guaranteed truth. If a note conflicts with reliable knowledge, explain the uncertainty.\n\nOWNER-APPROVED LOCAL KNOWLEDGE:\n" + formatLocalKnowledgeContext(knowledge) },
             ...next.slice(-8).map((message, index, list) => message.role === "user" && index === list.length - 1 ? { ...message, content: message.content + " /no_think" } : message),
           ],
           n_predict: 160,
