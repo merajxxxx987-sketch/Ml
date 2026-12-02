@@ -232,6 +232,88 @@ class AgentGatewayTests(unittest.TestCase):
         self.assertEqual(stored[0].artifact_id, artifact_id)
         self.assertEqual(stored[0].status, "queued")
 
+    def test_agent_tool_call_rejects_operation_outside_specialist_allowlist(self):
+        import json
+        from job_store import JobStore
+        secret = "owner-session-signing-secret-at-least-32-bytes"
+        token = self.make_session(secret)
+        artifact_id = "12345678-1234-4234-8234-123456789012"
+        artifact = SimpleNamespace(
+            artifact_id=artifact_id, kind="apk", status="approved",
+            sha256="a" * 64, original_name="sample.apk",
+        )
+        class FakeArtifactStore:
+            def get_metadata(self, **kwargs):
+                return artifact
+        jobs = JobStore(self.temp.name + "/specialist-allowlist-jobs.sqlite3")
+        replies = [
+            {"text": json.dumps({"type":"tool_call","operation":"apk.inspect"})},
+            {"text": json.dumps({"type":"final","text":"This specialist cannot inspect APKs."})},
+        ]
+        async def fake_provider(*_args):
+            return replies.pop(0)
+        with patch.dict(os.environ, {
+            "UAA_SESSION_SIGNING_SECRET": secret,
+            "UAA_JOB_DB_PATH": self.temp.name + "/specialist-allowlist-jobs.sqlite3",
+            "UAA_TOOL_AUDIT_DB_PATH": self.temp.name + "/specialist-allowlist-audit.sqlite3",
+            "UAA_AGENT_TOOL_WAIT_SECONDS": "0",
+        }, clear=False), patch.object(app, "_artifact_store", return_value=FakeArtifactStore()), \\
+             patch.object(app, "_job_store", return_value=jobs), \\
+             patch.object(app, "_provider_config", return_value={"id":"gemini","model":"test-model"}), \\
+             patch.object(app, "_call_provider", new=AsyncMock(side_effect=fake_provider)):
+            response = self.client.post(
+                "/v1/agents/pixel/run",
+                headers={"Authorization":"Bearer " + token},
+                json={
+                    "taskId":"pixel-disallowed-operation", "artifactId":artifact_id,
+                    "messages":[{"role":"user","content":"Inspect this APK."}],
+                },
+            )
+        self.assertEqual(response.status_code, 200, response.text)
+        self.assertEqual(response.json()["toolCalls"][0]["status"], "rejected")
+        self.assertEqual(jobs.list_jobs(actor_id="owner", workspace_id="personal", limit=10), [])
+
+    def test_agent_tool_call_rejects_artifact_kind_mismatch(self):
+        import json
+        from job_store import JobStore
+        secret = "owner-session-signing-secret-at-least-32-bytes"
+        token = self.make_session(secret)
+        artifact_id = "12345678-1234-4234-8234-123456789012"
+        artifact = SimpleNamespace(
+            artifact_id=artifact_id, kind="apk", status="approved",
+            sha256="a" * 64, original_name="sample.apk",
+        )
+        class FakeArtifactStore:
+            def get_metadata(self, **kwargs):
+                return artifact
+        jobs = JobStore(self.temp.name + "/artifact-kind-jobs.sqlite3")
+        replies = [
+            {"text": json.dumps({"type":"tool_call","operation":"source.semgrep"})},
+            {"text": json.dumps({"type":"final","text":"The artifact type is not supported."})},
+        ]
+        async def fake_provider(*_args):
+            return replies.pop(0)
+        with patch.dict(os.environ, {
+            "UAA_SESSION_SIGNING_SECRET": secret,
+            "UAA_JOB_DB_PATH": self.temp.name + "/artifact-kind-jobs.sqlite3",
+            "UAA_TOOL_AUDIT_DB_PATH": self.temp.name + "/artifact-kind-audit.sqlite3",
+            "UAA_AGENT_TOOL_WAIT_SECONDS": "0",
+        }, clear=False), patch.object(app, "_artifact_store", return_value=FakeArtifactStore()), \\
+             patch.object(app, "_job_store", return_value=jobs), \\
+             patch.object(app, "_provider_config", return_value={"id":"gemini","model":"test-model"}), \\
+             patch.object(app, "_call_provider", new=AsyncMock(side_effect=fake_provider)):
+            response = self.client.post(
+                "/v1/agents/atlas/run",
+                headers={"Authorization":"Bearer " + token},
+                json={
+                    "taskId":"atlas-artifact-kind-mismatch", "artifactId":artifact_id,
+                    "messages":[{"role":"user","content":"Scan this source archive."}],
+                },
+            )
+        self.assertEqual(response.status_code, 200, response.text)
+        self.assertEqual(response.json()["toolCalls"][0]["status"], "rejected")
+        self.assertEqual(jobs.list_jobs(actor_id="owner", workspace_id="personal", limit=10), [])
+
     def test_agent_tool_call_without_approved_artifact_never_dispatches_worker(self):
         import json
         from job_store import JobStore
