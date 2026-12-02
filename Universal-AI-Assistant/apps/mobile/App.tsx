@@ -136,8 +136,8 @@ export default function App() {
         (item as PersonalMemory).text.trim().length > 0 && typeof (item as PersonalMemory).createdAt === "string" &&
         Number.isFinite(Date.parse((item as PersonalMemory).createdAt)));
       setPersonalMemories(valid.slice(0, 100));
-    }).catch(() => setPersonalMemoryMessage("Saved personal memory could not be read; original data was left untouched."))
-      .finally(() => setPersonalMemoryReady(true));
+      setPersonalMemoryReady(true);
+    }).catch(() => setPersonalMemoryMessage("Saved personal memory could not be read; original data was left untouched and saving is paused."));
   }, []);
   useEffect(() => {
     if (personalMemoryReady) AsyncStorage.setItem(PERSONAL_MEMORY_KEY, JSON.stringify(personalMemories))
