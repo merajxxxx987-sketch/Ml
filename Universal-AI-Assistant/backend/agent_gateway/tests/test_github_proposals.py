@@ -110,5 +110,26 @@ class GitHubProposalTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(raised.exception.status_code, 400)
 
 
+    async def test_proposal_rejects_non_text_and_invalid_unicode_inputs(self):
+        invalid_inputs = (
+            (None, "safe", "test: invalid"),
+            ("Universal-AI-Assistant/apps/mobile/a.ts", None, "test: invalid"),
+            ("Universal-AI-Assistant/apps/mobile/a.ts", "safe", None),
+            ("Universal-AI-Assistant/apps/mobile/a.ts", "\\ud800", "test: invalid"),
+        )
+        for path, content, message in invalid_inputs:
+            with self.subTest(path=path, content_type=type(content).__name__):
+                with self.assertRaises(HTTPException):
+                    await github_proposals.create(path, content, message)
+
+    async def test_proposal_rejects_control_characters_in_commit_message(self):
+        with self.assertRaises(HTTPException) as raised:
+            await github_proposals.create(
+                "Universal-AI-Assistant/apps/mobile/a.ts",
+                "export const safe = true;",
+                "test: invalid\\nmessage",
+            )
+        self.assertEqual(raised.exception.status_code, 400)
+
 if __name__ == "__main__":
     unittest.main()
