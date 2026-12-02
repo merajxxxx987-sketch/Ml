@@ -184,14 +184,15 @@ async def execute_team(
                 parsed = json.loads(raw.get("text", "")) if isinstance(raw, dict) else None
                 if (not isinstance(parsed, dict) or type(parsed.get("approved")) is not bool
                         or not isinstance(parsed.get("summary"), str) or not parsed["summary"].strip()
-                        or not isinstance(parsed.get("findings"), list)
-                        or any(not isinstance(item, str) for item in parsed["findings"])):
+                        or len(parsed["summary"]) > 2000
+                        or not isinstance(parsed.get("findings"), list) or len(parsed["findings"]) > 20
+                        or any(not isinstance(item, str) or len(item) > 500 for item in parsed["findings"])):
                     raise ValueError("Independent reviewer returned an invalid review.")
                 review = {
                     "agentId": "skeptic",
                     "approved": parsed["approved"],
-                    "summary": parsed["summary"][:4000],
-                    "findings": [item[:1000] for item in parsed["findings"][:30]],
+                    "summary": parsed["summary"],
+                    "findings": parsed["findings"],
                 }
                 review_status = "passed" if review["approved"] else "changes-requested"
             except Exception as error:
