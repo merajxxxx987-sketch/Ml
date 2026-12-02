@@ -45,6 +45,27 @@ class TeamRunStoreTests(unittest.TestCase):
         other = team_run_store.create_run(actor_id="owner", workspace_id="work", goal="Other workspace")
         self.assertEqual(other["status"], "queued")
 
+    def test_late_success_cannot_resurrect_a_cancelled_team_run(self):
+        run = team_run_store.create_run(actor_id="owner", workspace_id="personal", goal="Cancel race")
+        run_id = run["runId"]
+        self.assertTrue(team_run_store.mark_running(run_id, "owner", "personal"))
+        requested = team_run_store.request_cancel(run_id, "owner", "personal")
+        self.assertEqual(requested["status"], "cancel_requested")
+
+        # Simulate a provider response arriving after the owner requested cancellation.
+        team_run_store.update_task(run_id, "owner", "personal", "late-task", "completed")
+        late_report = {"accepted": True, "completed": 1, "total": 1, "reviewStatus": "passed"}
+        team_run_store.finish_run(run_id, "owner", "personal", late_report)
+
+        loaded = team_run_store.get_run(run_id, "owner", "personal")
+        self.assertEqual(loaded["status"], "cancelled")
+        self.assertIsNone(loaded["report"])
+        event_types = [item["eventType"] for item in team_run_store.list_events(
+            run_id, "owner", "personal"
+        )]
+        self.assertIn("team.cancelled", event_types)
+        self.assertNotIn("team.completed", event_types)
+
     def test_history_is_owner_and_workspace_scoped(self):
         owned = team_run_store.create_run(actor_id="owner", workspace_id="personal", goal="Private goal")
         team_run_store.create_run(actor_id="other", workspace_id="personal", goal="Other goal")
