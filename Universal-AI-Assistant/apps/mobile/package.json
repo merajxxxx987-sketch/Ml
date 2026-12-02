@@ -21,7 +21,9 @@
     "@uaa/agent-core": "0.1.0",
     "react-native-passkeys": "0.4.2",
     "uaa-device-lock": "file:modules/uaa-device-lock",
-    "expo-document-picker": "~14.0.7"
+    "expo-document-picker": "~14.0.7",
+    "llama.rn": "0.13.0-rc.12",
+    "expo-file-system": "~19.0.24"
   },
   "devDependencies": {
     "@types/react": "~19.1.0",
