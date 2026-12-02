@@ -156,3 +156,16 @@ These are CI checks only. They do not prove a live provider, deployed gateway, p
 - Updated code commit: `158e3f37dd505a33f38279cc6b8a637103a7312c` (search/export/metadata) and `4ff0261f317670cb02cb6ae742c05a328a1f6dd4` (clear-all confirmation).
 - CI for commit `4ff0261f317670cb02cb6ae742c05a328a1f6dd4` has started: Agent Core push run `46842176472`, Agent Core PR run `46842185921`, Tool Worker PR run `46842185895`. Unit tests have passed on both Agent Core runs; MobSF, private worker Compose and private gateway Compose have passed on Tool Worker. Mobile typecheck, gateway tests and remaining worker/image/broker checks are still in progress. Do not report the full suite as passed until all checks on the latest head complete.
 - No APK is released. The PR remains draft/unmerged; `main` is unchanged. No production deployment, live provider integration or Redmi 13C benchmark is claimed.
+
+
+## Resume update — 2026-12-02 (local queue → Atlas execution)
+- Reopened this project from the existing checkpoint; no new project or duplicate implementation was created.
+- Added commit `b19b081969713578504459b3ab9cd2f04c1e3a16` on `work/universal-ai-assistant-foundation`: queued tasks can now be submitted from the Tasks screen to the existing authenticated private team-run API.
+- Queue execution sequence: Atlas coordination → assigned specialist (Forge is used as executor when the local queue had Atlas as its initial assignee) → Sentinel quality gate → separate Skeptic review.
+- The local task status is updated to running/completed/failed/cancelled and remains in the existing AsyncStorage queue. The UI explicitly distinguishes local queue state from the persistent server-side team run.
+- Highest-priority `Admin/` tasks are clearly marked and passed to Atlas as priority context. This does not bypass owner authentication, tool allowlists, server-side approvals or artifact policy.
+- A queued task can be started only after the owner session is unlocked and the private gateway URL is configured. Cancelling the task requests cancellation through the existing team-run cancellation flow.
+- Latest pre-change verified CI was on checkpoint head `417a11f4b2a5d14b37e04f908b5f8ec4a0734450`: Agent Core workflow run `46829419055` passed all 3 jobs including Android debug APK build/artifact upload; Tool Worker run `46829419096` passed all 7 jobs. These runs do NOT verify the later Personal AI/UI changes or this queue integration.
+- New CI triggered for commit `b19b081`: Agent Core run `46844160311` and Tool Worker run `46844160283`; they were queued at the time of this update. Recheck their final job results before marking this change verified.
+- Next: (1) verify both new CI runs and fix any failures; (2) add focused regression tests for queue-to-team mapping/status lifecycle; (3) harden team-run recovery and progress across app restarts; (4) finish private gateway/worker deployment and typed agent-tool execution; (5) pin and SHA-256 verify Local AI model artifacts; (6) test llama.rn and benchmark both Qwen models on Redmi 13C; (7) complete visual/accessibility QA and only then final APK.
+- PR #1 remains open, Draft and unmerged. `main` remains untouched. No production gateway/worker deployment or physical-device test is claimed. Do not share an APK until all user completion criteria are met.
