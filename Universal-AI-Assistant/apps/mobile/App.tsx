@@ -107,9 +107,11 @@ export default function App() {
       teamAbortRef.current = null;
       teamRunIdRef.current = null;
       setChatMessages([]);
+      setChatBusy(false);
       setChatInput("");
       setChatMessage("Owner session locked. In-memory chat was cleared.");
       setTeamReport(null);
+      setTeamBusy(false);
       setTeamHistory([]);
       setTeamRunEvents([]);
       setTeamHistoryMessage("Owner session locked. Saved team history is hidden.");
@@ -266,7 +268,7 @@ export default function App() {
       try {
         await cancelRemoteTeamRun({baseUrl:gatewayBaseUrl,accessToken:token}, activeTeamRunId);
       } catch {
-        // The local abort below still stops waiting; the server status remains visible for later review.
+        // Local abort below still stops waiting; server status remains available for later review.
       }
     }
     teamAbortRef.current?.abort();
@@ -274,16 +276,17 @@ export default function App() {
     if (token && gatewayBaseUrl) {
       try {
         const result = await revokeOwnerSession({baseUrl:gatewayBaseUrl,accessToken:token});
+        if (ownerTokenRef.current !== token) return;
         setUnlockStatus(result.revoked ? "Owner session revoked by the server." : "Owner session was already inactive.");
       } catch {
+        if (ownerTokenRef.current !== token) return;
         setUnlockStatus("Local session cleared. Server revocation could not be confirmed; the token will still expire automatically.");
       }
     } else {
       setUnlockStatus("Owner session locked locally.");
     }
-    setOwnerToken(null);
+    if (!token || ownerTokenRef.current === token) setOwnerToken(null);
   }
-
   async function handleDeviceLockRegistration() {
     const token = ownerToken;
     const baseUrl = gatewayBaseUrl;
@@ -341,8 +344,10 @@ export default function App() {
 
   async function sendAgentMessage() {
     const message = chatInput.trim();
+    const token = ownerToken;
+    const baseUrl = gatewayBaseUrl;
     if (!message || chatBusy) return;
-    if (!ownerToken || !gatewayBaseUrl) {
+    if (!token || !baseUrl) {
       setChatMessage("Unlock the owner session and configure the private HTTPS gateway first.");
       return;
     }
@@ -355,7 +360,7 @@ export default function App() {
     const timeout = setTimeout(() => controller.abort(), 16 * 60 * 1000);
     try {
       const result = await runRemoteAgent(
-        {baseUrl:gatewayBaseUrl,accessToken:ownerToken},
+        {baseUrl,accessToken:token},
         chatAgent,
         {
           taskId:"chat-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2,8),
@@ -364,6 +369,7 @@ export default function App() {
         },
         controller.signal,
       );
+      if (ownerTokenRef.current !== token) return;
       const toolSummary = result.toolCalls?.length
         ? "\n\nBroker tools: " + result.toolCalls.map(call=>call.operation+" · "+call.status+
             (call.jobId?" · "+call.jobId:"")).join("\n")
@@ -372,24 +378,26 @@ export default function App() {
       setChatMessage(result.provider + " · " + result.model + " · " + result.finishReason +
         (ownedArtifact?.status === "approved" ? " · approved artifact attached" : " · no artifact attached"));
       if (result.toolCalls?.some(call=>call.jobId)) {
-        const history = await fetchBrokerJobs({baseUrl:gatewayBaseUrl,accessToken:ownerToken},50);
+        const history = await fetchBrokerJobs({baseUrl,accessToken:token},50);
+        if (ownerTokenRef.current !== token) return;
         setBrokerJobs(history.jobs);
         const active = history.jobs.find(job=>result.toolCalls?.some(call=>call.jobId===job.jobId));
         if (active) setArtifactJob(active);
       }
     } catch (error) {
-      setChatMessage(error instanceof Error ? error.message : "Agent request failed.");
+      if (ownerTokenRef.current === token) setChatMessage(error instanceof Error ? error.message : "Agent request failed.");
     } finally {
       clearTimeout(timeout);
-      setChatBusy(false);
+      if (ownerTokenRef.current === token) setChatBusy(false);
     }
   }
-
   async function loadSavedTeamRun(runId: string) {
-    if (!ownerToken || !gatewayBaseUrl) return;
+    const token = ownerToken;
+    if (!token || !gatewayBaseUrl) return;
     setTeamHistoryMessage("Loading saved team result…");
     try {
-      const saved = await fetchRemoteTeamRun({baseUrl:gatewayBaseUrl,accessToken:ownerToken},runId);
+      const saved = await fetchRemoteTeamRun({baseUrl:gatewayBaseUrl,accessToken:token},runId);
+      if (ownerTokenRef.current !== token) return;
       setTeamRunEvents(saved.events ?? []);
       if (!saved.report) {
         setTeamReport(null);
@@ -400,10 +408,9 @@ export default function App() {
       setTeamMessage("Loaded saved team report · " + saved.status);
       setTeamHistoryMessage("Saved result loaded from the private gateway.");
     } catch (error) {
-      setTeamHistoryMessage(error instanceof Error ? error.message : "Could not load the saved team result.");
+      if (ownerTokenRef.current === token) setTeamHistoryMessage(error instanceof Error ? error.message : "Could not load the saved team result.");
     }
   }
-
   async function refreshTeamHistory(silent = false) {
     if (!ownerToken || !gatewayBaseUrl || ownerTokenRef.current !== ownerToken || teamHistoryRefreshRef.current) return;
     teamHistoryRefreshRef.current = true;
@@ -555,18 +562,19 @@ export default function App() {
   }
 
   async function checkWorkerTools() {
-    if (!ownerToken || !gatewayBaseUrl) return;
+    const token = ownerToken;
+    if (!token || !gatewayBaseUrl) return;
     setWorkerProbeMessage("Checking the private worker through the gateway…");
     try {
-      const result = await fetchWorkerToolProbe({baseUrl:gatewayBaseUrl,accessToken:ownerToken});
+      const result = await fetchWorkerToolProbe({baseUrl:gatewayBaseUrl,accessToken:token});
+      if (ownerTokenRef.current !== token) return;
       setWorkerTools(result.tools);
       const available = Object.values(result.tools).filter(tool=>tool.availability==="available").length;
       setWorkerProbeMessage("Authenticated worker probe completed. " + available + " tool(s) are present in the worker image. This does not mean jobs are fully connected.");
     } catch (error) {
-      setWorkerProbeMessage(error instanceof Error ? error.message : "Private worker probe failed.");
+      if (ownerTokenRef.current === token) setWorkerProbeMessage(error instanceof Error ? error.message : "Private worker probe failed.");
     }
   }
-
   async function refreshToolAudit(silent = false) {
     const token = ownerToken;
     if (!token || !gatewayBaseUrl || toolAuditRefreshRef.current) return;
