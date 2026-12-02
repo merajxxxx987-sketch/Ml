@@ -38,7 +38,7 @@ class AgentProposalRouteTests(unittest.TestCase):
         claims = {
             "iss": "uaa-session-issuer", "aud": "uaa-agent-gateway",
             "sub": "owner", "workspace_id": "personal", "role": "owner",
-            "jti": "proposal-route-session-0001", "iat": now, "exp": now + 900,
+            "jti": "proposal-route-session-" + __import__("uuid").uuid4().hex, "iat": now, "exp": now + 900,
         }
         encode = lambda value: base64.urlsafe_b64encode(
             json.dumps(value, separators=(",", ":")).encode()
