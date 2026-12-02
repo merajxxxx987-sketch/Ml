@@ -145,3 +145,14 @@ These are CI checks only. They do not prove a live provider, deployed gateway, p
   - Tool worker run `46841219236`: MobSF Compose, private-worker Compose and private-gateway Compose succeeded; worker tests, JADX/APKTool image, Android SDK image, security-scanner image and broker tests were still running when checked.
 - Do not mark the whole suite passed until all latest run jobs complete. CI is for code commit `2869c7d...`; the checkpoint-only commit does not change app source.
 - Personal AI continues to use owner-approved local retrieval notes and explicit agent-lesson import. Automatic background surveillance, automatic agent lesson ingestion, and on-device weight fine-tuning are not enabled.
+
+
+## Personal AI memory management continuation — 2026-12-02
+- Superseding the earlier historical note that described 1.7B as default: the current source now defaults to **Qwen3 0.6B Q4_K_M Smooth Mode**. Qwen3 1.7B Q4_K_M remains an optional Quality Mode. Both sources are pinned to immutable Hugging Face revisions; physical Redmi 13C speed/RAM/thermal measurements remain pending.
+- Added searchable personal memory filtering across note text, source labels and agent identifiers.
+- Added JSON backup export using the Android share sheet. Export is user-triggered; choose a private destination because the backup may contain personal information.
+- Added explicit confirmation before clearing all personal memories to reduce accidental deletion.
+- Added source metadata to new memories: owner-created notes are marked as owner-approved; specialist lessons record source agent and approval timestamp. Specialist content is imported only after the owner taps the save action.
+- Updated code commit: `158e3f37dd505a33f38279cc6b8a637103a7312c` (search/export/metadata) and `4ff0261f317670cb02cb6ae742c05a328a1f6dd4` (clear-all confirmation).
+- CI for commit `4ff0261f317670cb02cb6ae742c05a328a1f6dd4` has started: Agent Core push run `46842176472`, Agent Core PR run `46842185921`, Tool Worker PR run `46842185895`. Unit tests have passed on both Agent Core runs; MobSF, private worker Compose and private gateway Compose have passed on Tool Worker. Mobile typecheck, gateway tests and remaining worker/image/broker checks are still in progress. Do not report the full suite as passed until all checks on the latest head complete.
+- No APK is released. The PR remains draft/unmerged; `main` is unchanged. No production deployment, live provider integration or Redmi 13C benchmark is claimed.
