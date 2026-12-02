@@ -384,3 +384,24 @@ These are CI checks only. They do not prove a live provider, deployed gateway, p
 - Existing verified model reuse remains unchanged; model downloads still require a live network connection and actual pinned digest verification against the published artifacts has not been performed in this environment.
 - This was a source-level reliability change only. No TypeScript tests, Android export, APK build or physical Redmi 13C test was run. The latest branch remains CI-unverified because no workflow runs were returned for the preceding head; check the new head before claiming any CI result.
 - No APK build was triggered. PR #1 remains Draft/Open/Unmerged; main is untouched. Do not publish an APK.
+
+
+
+## Resume update — 2026-12-02 (Two follow-on batches: broker lifecycle + REA result hardening)
+- Broker state machine hardening:
+  - Worker jobs can transition to `running` only once, and only from `leased`.
+  - A worker cannot publish success/failure before the job has entered `running`.
+  - Conditional state update detects a concurrent state change and fails with a conflict rather than emitting a duplicate start event.
+  - Owner cancellation revokes the lease; regression coverage verifies a late worker completion cannot replace the `cancelled` terminal state.
+- Worker result boundary hardening:
+  - Replaced permissive field copying with operation-specific validation for APK inspection, JADX/APKTool outputs and Semgrep/Gitleaks/Trivy summaries.
+  - Validates tool identity, fixed output directory names, bounded integer counters, APK digest/metadata, bounded finding arrays and finding fields.
+  - Only explicitly allowed finding metadata is persisted. Raw stdout/stderr and any unexpected secret-bearing fields are dropped; Gitleaks results force `secret_values_returned=false`.
+  - Added regression tests for path tampering, tool mismatch, boolean-as-integer counters, oversized finding fields, APK metadata, and redacted scan findings.
+- New commits in this batch:
+  - `fb61e6cb300b9937ed929562f8dc61c705556e19` strict broker job state transitions.
+  - `86fb36e709304fdc19460d4ed86cbb3087ae404b` strict worker result validation.
+  - `00267f2608e07e361a281baf05304171d27acd9a`, `64cef69b0203af23d5a4fcd43397e9766a81fb51`, `f0ed51973d9d53b555969e42e7337cf4ecd42dcd`, `4ddaf44b77b6f9f016a3b546c71b4ad0d18d9461`, `8dd208f2c6e331c519d11fef03de56505c9cc583` add/update regression fixtures and cases.
+- Important remaining REA limitation identified: decompile/decode jobs currently persist only bounded output metadata; the consumer removes the per-job workspace after completion, so generated JADX/APKTool output files are not yet retained as downloadable owner artifacts. Do not claim downloadable decompilation output is complete. Next work must implement quarantine-first artifact packaging/retention and an owner-authorized download flow, or explicitly keep the feature marked metadata-only.
+- These changes are committed to `work/universal-ai-assistant-foundation` only. Tests have been added/updated but have not been executed in CI or locally. No APK build, live deployment, or Redmi 13C device test was run.
+- PR #1 remains Draft/Open/Unmerged and targets `main`; main was not modified. Check latest PR head and workflow runs before claiming CI status.
