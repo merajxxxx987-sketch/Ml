@@ -149,6 +149,7 @@ class ToolLoopTests(unittest.TestCase):
             '{"type":"tool_call","operation":"github.propose","arguments":[]}',
             '{"type":"tool_call","operation":"github.propose","arguments":{"x":"' + ("a" * 65000) + '"}}',
             r'{"type":"tool_call","operation":"github.propose","arguments":{"message":"\ud800"}}',
+            '{"type":"tool_call","operation":"github.propose","arguments":{"x":' + "[" * 1100 + "0" + "]" * 1100 + "}}",
         ):
             with self.subTest(raw=raw[:40]), self.assertRaises(ToolLoopProtocolError):
                 parse_agent_envelope(raw)
