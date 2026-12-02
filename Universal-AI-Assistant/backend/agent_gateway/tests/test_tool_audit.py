@@ -43,11 +43,12 @@ class ToolAuditTests(unittest.TestCase):
             "UAA_TOOL_AUDIT_DB_PATH": os.path.join(directory, "audit.sqlite3"),
             "UAA_DATABASE_URL": "",
         }):
-            job = "32345678-1234-1234-1234-123456789012"
+            job = "32345678-1234-4234-8234-123456789012"
+            now = int(time.time())
             tool_audit.record_event("task_retry", "atlas", "tool.requested",
-                                    operation="apk.inspect", job_id=job, status="requested", now=100)
+                                    operation="apk.inspect", job_id=job, status="requested", now=now)
             tool_audit.record_event("task_retry", "atlas", "tool.cancel_requested",
-                                    operation="apk.inspect", job_id=job, status="cancel_requested", now=100)
+                                    operation="apk.inspect", job_id=job, status="cancel_requested", now=now)
             self.assertIsNone(tool_audit.get_cancellable_job(job))
             tool_audit.record_event("task_retry", "atlas", "tool.cancel_failed",
                                     operation="apk.inspect", job_id=job, status="failed", now=now)
@@ -73,10 +74,10 @@ class ToolAuditTests(unittest.TestCase):
             self.assertEqual(tool_audit.begin_cancellation(job)["task_id"], "task_atomic")
             self.assertIsNone(tool_audit.begin_cancellation(job))
             tool_audit.record_event("task_atomic", "atlas", "tool.cancel_failed",
-                                    operation="apk.inspect", job_id=job, status="failed", now=100)
+                                    operation="apk.inspect", job_id=job, status="failed", now=now)
             self.assertEqual(tool_audit.begin_cancellation(job)["task_id"], "task_atomic")
             tool_audit.record_event("task_atomic", "atlas", "tool.completed",
-                                    operation="apk.inspect", job_id=job, status="completed", now=100)
+                                    operation="apk.inspect", job_id=job, status="completed", now=now)
             self.assertIsNone(tool_audit.begin_cancellation(job))
 
     def test_rejects_invalid_event_and_bad_job_id(self):
