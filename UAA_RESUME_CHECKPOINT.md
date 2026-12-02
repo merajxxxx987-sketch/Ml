@@ -260,3 +260,25 @@ These are CI checks only. They do not prove a live provider, deployed gateway, p
 - Latest PR CI after the workflow updates: Agent Core run `46854546584`; Tool Worker run `46854546579`. At checkpoint refresh, Agent Core Unit Tests passed; mobile dependency install and gateway cleanup were still running. Worker private Compose, gateway Compose and MobSF Compose checks passed; worker image, broker tests, Android SDK, reverse-engineering and scanner image checks were running.
 - The mobile workflow now has a 45-minute job timeout and Gradle setup/cache; the invalid npm cache path has been removed because there is no package-lock.json in the app directory.
 - Latest branch head: `b5d02222a466aa27e75fb6ecc6cfbda5f778efdf`. Draft PR #1 remains unmerged; main SHA remains `96b7b4b75159e91ff0741b17e993cc362bc47b9e`.
+
+
+## Multi-task reliability and orchestration batch — 2026-12-02
+- Latest application branch commit at this checkpoint: `834ce3363d9a9aea3dbd16927bd30e67826eebad`.
+- Worker consumer cancellation regression test stabilized: test now bypasses staging to deterministically exercise owner cancellation during worker execution, and the mocked worker response includes the required operation identity. The runtime cancellation/lease checks were not weakened.
+- Agent orchestration hardening in `packages/agent-core/src/orchestrator.ts`:
+  - Validate task status values and reject duplicate dependencies.
+  - Validate runner results (task/agent identity, non-empty bounded summary, bounded details, evidence, warnings and completion timestamp).
+  - Bound structured dependency handoffs between agents (summary 1,000 chars, details 4,000, up to 10 evidence items with bounded fields, up to 10 warnings).
+  - Validate independent reviewer identity, summary and findings limits; skip peer review if execution has been cancelled.
+- Gateway team progress hardening in `packages/agent-core/src/gateway-client.ts`:
+  - Validate run identity/status/goal/timestamps and nullable fields.
+  - Validate progress events before returning or forwarding them to the UI: maximum 200 events, safe event type, object payload, maximum 32 top-level fields and 16 KiB serialized payload.
+- Regression tests added for invalid task status, duplicate dependencies, bounded handoffs, malformed/oversized agent results, malformed reviewer findings, cancellation before review, and malformed/oversized saved/live team events.
+- CI on commit `834ce33`:
+  - Agent Core Unit Tests: success.
+  - Agent Gateway Tests: success.
+  - Tool Worker checks: all 8 jobs success, including broker tests, worker tests, reverse-engineering image, Android SDK image, security scanner image, MobSF, private worker compose and private gateway compose.
+  - Mobile TypeScript check and Android JS export passed; Android Gradle debug APK build is still running. No artifact has yet been confirmed.
+- Earlier run `4cb3415` had one handoff test assertion failure caused by the test fixture URL being 2,041 characters rather than the asserted 2,048. Fixture corrected in `834ce33`; the latest Agent Core unit test run passed after correction.
+- Current safety state: Draft PR #1 remains open and unmerged; latest main SHA is still `96b7b4b75159e91ff0741b17e993cc362bc47b9e`. Do not merge or change main.
+- Next: wait for the latest Android Gradle build and artifact upload; if successful, verify artifact metadata only (do not release to the user until full UAA scope is complete). Continue secure live-provider deployment, signed per-user sessions/workspace ACL, agent-to-worker E2E, approved Personal AI knowledge pipeline, Local AI immutable model/checksum tests, and physical Redmi 13C validation. No deployment, live provider connectivity or device testing is claimed.
