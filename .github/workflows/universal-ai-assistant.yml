@@ -42,9 +42,14 @@ jobs:
           echo '--- app/build.gradle ---'
           sed -n '1,200p' app/build.gradle
       - uses: gradle/actions/setup-gradle@v4
-      - name: Build installable debug APK
+      - name: Free unused Android emulator images
+        run: |
+          df -h /
+          sudo rm -rf "$ANDROID_HOME/system-images" "$ANDROID_HOME/emulator"
+          df -h /
+      - name: Build installable debug APK (Redmi-compatible ARM64)
         working-directory: Universal-AI-Assistant/apps/mobile/android
-        run: ./gradlew assembleDebug
+        run: ./gradlew --no-daemon --max-workers=2 -PreactNativeArchitectures=arm64-v8a assembleDebug
       - uses: actions/upload-artifact@v4
         with:
           name: universal-ai-assistant-debug-apk
