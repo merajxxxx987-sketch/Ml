@@ -333,3 +333,16 @@ These are CI checks only. They do not prove a live provider, deployed gateway, p
 - PR description was refreshed to remove the stale statement that AI proposal tool-calling was not connected and to record the current verification gates.
 - Next large batch: inspect end-to-end tool-job/task correlation and cancellation races; review device-lock enrollment/auth routes and native module compatibility; review Local AI download/integrity lifecycle; add targeted tests. After code integration, run the non-APK test/typecheck/export jobs where runner eligibility allows, then do one final APK build only when the feature set is ready.
 - Keep all source edits on `work/universal-ai-assistant-foundation`; never merge PR #1 or modify `main` without explicit owner approval.
+
+
+## Team cancellation/correlation and platform security review — 2026-12-02
+- Implementation head before this checkpoint update: `6757475e16503ffcf46d23fc56732ed6e5997ed1`.
+- Centralized deterministic team-to-agent correlation IDs in `app.py` using `_team_agent_task_id(run_id, task_id)`. Both agent invocation and cancellation audit lookup now use the same validated helper, reducing the chance of orphaned broker jobs due to mismatched task IDs.
+- Added regression coverage for stable/distinct task correlation IDs and rejection of malformed run/task identifiers.
+- Added a late-result cancellation race test: when the owner has requested cancellation, a delayed successful task update and report cannot resurrect the run as completed; the persistent run remains cancelled and does not expose the late success report.
+- Reviewed current cancellation implementation: it cancels active broker jobs found by the shared correlation ID, guards task updates after cancellation, and finalizes a pre-start task cancellation so it cannot remain indefinitely in `cancel_requested`.
+- Reviewed Android device-lock implementation and route tests: registration is owner-session protected; authentication uses a single-use, short-lived challenge and P-256 signature; session issuance is covered by route tests; revoked devices and repeated authentication attempts are rejected. Native biometric/device-credential behavior still requires Android build and physical-device testing.
+- Reviewed Local AI integrity flow: model revisions are pinned, file size and SHA-256 are checked on reuse/download/load, native hashing is limited to bounded files inside app-private storage, and malformed local knowledge is bounded before prompt insertion. Actual model downloads, checksum validation against live artifacts, llama.rn runtime and Redmi 13C performance remain unverified.
+- CI remains unavailable for the latest feature head: no workflow runs were returned for recent pull_request/push lookups. Do not claim new tests passed.
+- No APK build was triggered. No release artifact, live deployment, live provider connection or physical phone test is confirmed.
+- Next: continue a source-level cross-check of proposal UI preview/approval state and owner-session lock cleanup; then, when GitHub Actions runner eligibility is available, run tests/typecheck/export without assembling APK. Final APK build stays deferred until the complete feature set is ready.
