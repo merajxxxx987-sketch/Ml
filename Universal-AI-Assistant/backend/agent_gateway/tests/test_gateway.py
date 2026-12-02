@@ -115,14 +115,15 @@ class AgentGatewayTests(unittest.TestCase):
             "UAA_ARTIFACT_DB_PATH": self.temp.name + "/broker-artifacts.sqlite3",
             "UAA_JOB_DB_PATH": self.temp.name + "/broker-jobs.sqlite3",
         }, clear=False):
-            headers = {"Authorization": "Bearer " + token, "Content-Type": "application/octet-stream"}
+            upload_headers = {"Authorization": "Bearer " + token, "Content-Type": "application/octet-stream"}
+            json_headers = {"Authorization": "Bearer " + token}
             uploaded = self.client.post("/v1/admin/artifacts?kind=apk&filename=sample.apk",
-                                        content=payload, headers=headers)
+                                        content=payload, headers=upload_headers)
             self.assertEqual(uploaded.status_code, 200, uploaded.text)
             artifact_id = uploaded.json()["artifactId"]
             job_url = f"/v1/admin/artifacts/{artifact_id}/jobs"
             job_body = {"operation": "apk.inspect", "idempotencyKey": "request-1"}
-            blocked = self.client.post(job_url, json=job_body, headers=headers)
+            blocked = self.client.post(job_url, json=job_body, headers=json_headers)
             self.assertEqual(blocked.status_code, 409, blocked.text)
             from artifact_store import ArtifactStore
             store = ArtifactStore(self.temp.name + "/broker-artifacts",
@@ -132,8 +133,8 @@ class AgentGatewayTests(unittest.TestCase):
             store.finish_scan(artifact_id=artifact_id, scan_job_id="trusted-test-scan",
                               token=lease.token, scanned_sha256=item.sha256, result="approved",
                               scanner_engine="test-fixture", scanner_version="1.0")
-            created = self.client.post(job_url, json=job_body, headers=headers)
-            repeated = self.client.post(job_url, json=job_body, headers=headers)
+            created = self.client.post(job_url, json=job_body, headers=json_headers)
+            repeated = self.client.post(job_url, json=job_body, headers=json_headers)
             self.assertEqual(created.status_code, 200, created.text)
             self.assertEqual(repeated.status_code, 200, repeated.text)
             self.assertEqual(created.json()["jobId"], repeated.json()["jobId"])
@@ -647,7 +648,10 @@ class AgentGatewayTests(unittest.TestCase):
         denied = self.client.get("/v1/admin/tool-audit", headers=self.headers())
         self.assertEqual(denied.status_code, 401)
         secret = "session-signing-secret-that-is-at-least-32-bytes"
-        with patch.dict(os.environ, {"UAA_SESSION_SIGNING_SECRET": secret}):
+        with patch.dict(os.environ, {
+            "UAA_SESSION_SIGNING_SECRET": secret,
+            "UAA_JOB_DB_PATH": self.temp.name + "/owner-cancel-jobs.sqlite3",
+        }, clear=False):
             owner_token = self.make_session(secret)
             allowed = self.client.get("/v1/admin/tool-audit?task_id=audit-task-1",
                                       headers={"Authorization": "Bearer " + owner_token})
