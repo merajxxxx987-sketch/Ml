@@ -49,5 +49,53 @@ class ToolLoopTests(unittest.TestCase):
         self.assertEqual(result["finishReason"], "tool_limit")
 
 
+    def test_rejects_invalid_model_adapter_shape(self):
+        async def model(messages):
+            return {"unexpected": "payload"}
+        async def execute(operation, call_index):
+            raise AssertionError("tool must not run")
+        with self.assertRaises(ToolLoopProtocolError):
+            asyncio.run(run_tool_loop([], model, execute))
+
+    def test_rejects_invalid_tool_adapter_shape(self):
+        async def model(messages):
+            return {"text": json.dumps({"type":"tool_call","operation":"apk.inspect"})}
+        async def execute(operation, call_index):
+            return ["not", "an", "object"]
+        with self.assertRaises(ToolLoopProtocolError):
+            asyncio.run(run_tool_loop([], model, execute))
+
+    def test_only_bounded_tool_metadata_is_returned_to_model(self):
+        seen = []
+        async def model(messages):
+            seen.append(messages[-1]["content"] if messages else "")
+            if len(seen) == 1:
+                return {"text": json.dumps({"type":"tool_call","operation":"apk.inspect"})}
+            return {"text": json.dumps({"type":"final","text":"Done"})}
+        async def execute(operation, call_index):
+            return {
+                "job_id":"12345678-1234-1234-1234-123456789012",
+                "status":"completed",
+                "summary":"Manifest inspected",
+                "rawLog":"private raw log",
+                "apiKey":"must never be forwarded"
+            }
+        result = asyncio.run(run_tool_loop([], model, execute))
+        self.assertEqual(result["text"], "Done")
+        self.assertEqual(len(seen), 2)
+        self.assertNotIn("private raw log", seen[1])
+        self.assertNotIn("must never be forwarded", seen[1])
+        self.assertIn("Manifest inspected", seen[1])
+
+    def test_tool_budget_rejects_boolean_and_values_above_hard_limit(self):
+        async def model(messages):
+            return {"text": json.dumps({"type":"final","text":"Done"})}
+        async def execute(operation, call_index):
+            raise AssertionError("tool must not run")
+        for value in (True, -1, 4):
+            with self.subTest(value=value), self.assertRaises(ValueError):
+                asyncio.run(run_tool_loop([], model, execute, max_tool_calls=value))
+
+
 if __name__ == "__main__":
     unittest.main()
