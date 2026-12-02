@@ -792,7 +792,7 @@ export default function App() {
     <View style={s.header}><View><Text style={s.eyebrow}>YOUR AI WORKSPACE</Text><Text style={s.brand}>Universal <Text style={s.accent}>AI</Text></Text></View><Text style={s.pill}>FOUNDATION</Text></View>
     <ScrollView horizontal showsHorizontalScrollIndicator={false} style={s.tabs} contentContainerStyle={s.tabRail}>{(["home","team","tasks","personal","admin","tools"] as Tab[]).map(t=><TouchableOpacity key={t} onPress={()=>setTab(t)} style={[s.tab,tab===t&&s.active]}><Text style={[s.tabText,tab===t&&s.tabTextActive]}>{t==="personal"?"MY AI":t.toUpperCase()}{t==="tasks"&&tasks.length?" · "+String(tasks.length):""}</Text></TouchableOpacity>)}</ScrollView>
     {!loaded ? <View style={s.loading}><ActivityIndicator color="#91aaff"/><Text style={s.muted}>Loading workspace…</Text></View> :
-    <ScrollView contentContainerStyle={s.content} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" removeClippedSubviews>
+    <ScrollView contentContainerStyle={s.content} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag">
       {warning ? <Text style={s.warning}>{warning}</Text> : null}
       {tab==="home" ? <>
         <Text style={s.kicker}>COORDINATED INTELLIGENCE</Text><Text style={s.hero}>One assistant.{"\n"}Nine specialist minds.</Text>
