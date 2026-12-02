@@ -65,3 +65,27 @@ These are CI checks only. They do not prove a live provider, deployed gateway, p
 - A queued local task is not a running server task; show this distinction in the app.
 - `Admin/` raises priority only. It never authenticates, unlocks owner controls or grants approval.
 - Keep the APK withheld until the user-requested completion criteria are met.
+
+
+## UI and Personal AI work added — 2026-12-02
+- Added a dedicated `MY AI` tab as the tenth, separate on-device companion; the original nine specialist agents remain unchanged.
+- Added private personal notes stored locally with input validation, a 100-note cap, individual deletion and clear-all. These notes are not automatically sent to the nine agents and are not described as model training.
+- Added a Local AI panel backed by `llama.rn` / llama.cpp and Expo private app storage. The app offers Qwen3 1.7B Q4_K_M (about 1.28 GB) and Qwen3 0.6B Q4_K_M (about 0.48 GB) GGUF downloads; both are below the 2 GB model-file cap.
+- Model files are optional, saved in app-private storage, can be unloaded from RAM or deleted, and inference is intended to run on-device. The implementation uses a small context (2048), CPU inference (no GPU assumption), bounded generation (160 tokens) and short conversation context to limit resource use.
+- Added progress UI, loading indicators, offline chat panel, subtle native-driven pulse animation, card elevation/depth, horizontal navigation for six tabs and keyboard-dismiss-on-scroll.
+- Added Expo config plugin for `llama.rn` and dependencies `llama.rn@0.13.0-rc.12`, `expo-file-system@~19.0.24`.
+- Important remaining validation: CI must pass on the final feature-branch commit; verify native llama.rn Android autolinking and Gradle build; benchmark both models on the Redmi 13C for load time, RAM, token speed, heat and battery; verify model downloads and offline inference on-device. Hugging Face model URLs are currently on the repository main revision and should be pinned to an immutable revision with integrity verification before release.
+- The agent-to-Personal-AI knowledge proposal/review/approval pipeline is still pending. Current personal notes are local memory only; they do not automatically learn from the nine agents.
+- UI visual QA, 3D motion QA and full screen-reader/accessibility checks remain pending. No claim of bug-free UI or verified phone performance is made yet.
+
+## Latest changes
+- Personal AI UI and memory foundation commit: `01861b2720a7813fe953545c30aaa580782a4998`
+- Local inference component: `c197a79c2852055254ce6692e4a37341ccce087b`
+- Personal AI screen integration: `eb940b262988ed8655c3da85343a5b5adf4aa1ca`
+- llama.rn / file-system dependencies: `c7b9cbe539a50adb168f726030eac31f18037f07`
+- Expo plugin config: `fa254fa84299c650094f6bfcc927d73baf099f14`
+- Local model integrity/partial-download guard: `65fb63c1968516c59f5ec256ec217cba17447979`
+- First-run memory persistence fix: `32967f49028990213cc1c6dc823811266d914622`
+- Subtle native animation/depth: `69c561352fe94167cb224e423296e8b407fe9ce5`
+- Scroll and card polish: `896aac188e6e7bf28e60615948eea9982c75a473`
+
