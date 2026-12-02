@@ -517,3 +517,44 @@ test("gateway client loads owner-scoped persistent team history", async () => {
     assert.equal(captured.init.headers.Authorization,"Bearer "+session.accessToken);
   }finally{globalThis.fetch=originalFetch;}
 });
+
+
+test("gateway client rejects malformed and oversized persisted team progress events", async()=>{
+ const originalFetch=globalThis.fetch;
+ const base={
+  runId:"f".repeat(32),goal:"Inspect",status:"running",currentTaskId:null,
+  report:null,errorCode:null,createdAt:"2026-12-02T00:00:00Z",updatedAt:"2026-12-02T00:00:01Z"
+ };
+ try{
+  for(const events of [
+   [{eventType:"bad event type!",payload:{},createdAt:"2026-12-02T00:00:01Z"}],
+   [{eventType:"team.started",payload:"not-an-object",createdAt:"2026-12-02T00:00:01Z"}],
+   [{eventType:"team.started",payload:{data:"x".repeat(17000)},createdAt:"2026-12-02T00:00:01Z"}],
+   Array.from({length:201},()=>({eventType:"team.started",payload:{},createdAt:"2026-12-02T00:00:01Z"}))
+  ]){
+   globalThis.fetch=async()=>new Response(JSON.stringify({...base,events}),{status:200,headers:{"Content-Type":"application/json"}});
+   await assert.rejects(()=>fetchRemoteTeamRun(session,base.runId),/invalid|oversized team progress events/);
+  }
+ }finally{globalThis.fetch=originalFetch;}
+});
+
+test("live team polling validates event payloads before forwarding progress callbacks", async()=>{
+ const originalFetch=globalThis.fetch;
+ let calls=0,progress=0;
+ globalThis.fetch=async()=>{
+  calls++;
+  if(calls===1) return new Response(JSON.stringify({runId:"9".repeat(32),status:"accepted",accepted:true}),{status:200});
+  return new Response(JSON.stringify({
+   runId:"9".repeat(32),goal:"Inspect",status:"running",currentTaskId:null,
+   events:[{eventType:"team.started",payload:{detail:"x".repeat(17000)},createdAt:"2026-12-02T00:00:01Z"}],
+   report:null,errorCode:null,createdAt:"2026-12-02T00:00:00Z",updatedAt:"2026-12-02T00:00:01Z"
+  }),{status:200});
+ };
+ try{
+  await assert.rejects(()=>runRemoteTeam(session,{
+   goal:"Inspect",tasks:[{id:"one",title:"One",description:"Inspect",assignedTo:"atlas"}],
+   requireIndependentReview:false
+  },undefined,()=>{progress++;}),/invalid or oversized team progress events/);
+  assert.equal(progress,0);
+ }finally{globalThis.fetch=originalFetch;}
+});
