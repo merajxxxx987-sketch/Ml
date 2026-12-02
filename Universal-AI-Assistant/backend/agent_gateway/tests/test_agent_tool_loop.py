@@ -62,7 +62,7 @@ class ToolLoopTests(unittest.TestCase):
                 self.assertEqual(model_calls["count"], 1)
                 self.assertEqual(result["finishReason"], expected)
                 self.assertNotIn("succeeded", result["text"].lower())
-                self.assertEqual(result["toolCalls"][0]["status"], str(status)[:32] if status is not None else "unknown")
+                self.assertEqual(result["toolCalls"][0]["status"], status[:32] if isinstance(status, str) else "invalid")
 
     def test_hard_tool_call_budget_stops_execution(self):
         count = {"tools":0}
