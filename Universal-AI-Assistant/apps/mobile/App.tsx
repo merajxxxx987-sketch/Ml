@@ -12,6 +12,7 @@ import { TOOL_CATALOG, TOOL_CATEGORIES } from "@uaa/agent-core/toolkit";
 import { TOOL_CAPABILITIES } from "@uaa/agent-core/tool-execution";
 import { unlockOwner, fetchGitHubBridgeStatus, dispatchGitHubBuild, fetchLatestGitHubBuild, fetchProviderRateLimits, fetchWorkerToolProbe, fetchToolAudit, cancelAgentToolJob, revokeOwnerSession, createDeviceLockRegistrationChallenge, verifyDeviceLockRegistration, createDeviceLockAuthenticationChallenge, authenticateOwnerWithDeviceLock, listGitHubChangeProposals, getGitHubChangeProposal, createAgentGitHubProposal, approveGitHubChangeProposal, rejectGitHubChangeProposal, type GitHubChangeProposal, type GitHubChangeProposalDetail, type ProviderRateLimit, type WorkerToolAvailability, type ToolAuditEvent, uploadQuarantinedArtifact, scanQuarantinedArtifact, createArtifactJob, fetchBrokerArtifactJob, cancelBrokerArtifactJob, fetchOwnedArtifacts, fetchBrokerJobs, runRemoteAgent, runRemoteTeam, cancelRemoteTeamRun, listRemoteTeamRuns, fetchRemoteTeamRun, type AgentTeamRunResult, type AgentTeamRunSummary, type ArtifactKind, type OwnedArtifact, type BrokerArtifactJob, type ArtifactJobOperation } from "@uaa/agent-core/gateway-client";
 import { getDeviceId, createDevicePublicKey, signWithDeviceLock, isDeviceKeyAvailable } from "uaa-device-lock";
+import { findRemoteRunForTask, resolveRecoveredTaskStatus } from "./src/task-recovery";
 
 type Tab = "home" | "team" | "tasks" | "personal" | "admin" | "tools";
 type Task = { id:string; title:string; mode:string; priority:"normal"|"urgent"; assignedTo:AgentId; status:TaskStatus; createdAt:string; requiresApproval:boolean; remoteRunId?:string };
@@ -377,20 +378,16 @@ export default function App() {
       // that were created before remoteRunId was persisted on acceptance.
       const runningTasks = tasks.filter(item => item.status === "running");
       const reconciled = await Promise.all(runningTasks.map(async item => {
-        const remote = result.runs.find(run =>
-          (item.remoteRunId && run.runId === item.remoteRunId) ||
-          run.goal.includes("Task ID: " + item.id)
-        );
+        const remote = findRemoteRunForTask(item,result.runs);
         if (!remote) return {id:item.id,status:"running" as const,remoteRunId:item.remoteRunId};
-        let nextStatus: TaskStatus = "running";
+        let report: {completed:number;total:number;reviewStatus:string} | null = null;
         if (remote.status === "completed") {
           try {
             const saved = await fetchRemoteTeamRun({baseUrl:gatewayBaseUrl,accessToken:ownerToken},remote.runId);
-            nextStatus = saved.report && saved.report.completed === saved.report.total &&
-              saved.report.reviewStatus === "passed" ? "completed" : "failed";
-          } catch { nextStatus = "failed"; }
-        } else if (remote.status === "failed" || remote.status === "interrupted") nextStatus = "failed";
-        else if (remote.status === "cancelled") nextStatus = "cancelled";
+            report = saved.report;
+          } catch { report = null; }
+        }
+        const nextStatus: TaskStatus = resolveRecoveredTaskStatus(remote.status,report);
         return {id:item.id,status:nextStatus,remoteRunId:remote.runId};
       }));
       if (reconciled.length) {
