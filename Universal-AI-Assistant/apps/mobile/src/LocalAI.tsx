@@ -259,6 +259,11 @@ export default function LocalAI({ knowledge = [] }: LocalAIProps) {
     }
   }
 
+  function clearConversation() {
+    setMessages([]);
+    setStatus("Offline chat history cleared from this phone.");
+  }
+
   async function removeSelectedModel() {
     if (busy) return;
     if (loadedModel === selected) {
@@ -303,12 +308,15 @@ export default function LocalAI({ knowledge = [] }: LocalAIProps) {
       <Text style={{ color: "#91aaff", fontSize: 10, lineHeight: 16, marginTop: 10 }}>{status}</Text>
       {loadedModel === selected ? <TouchableOpacity disabled={!!busy} onPress={unloadModel} style={{ alignSelf: "flex-start", paddingVertical: 8 }}><Text style={{ color: "#f1c77a", fontSize: 10, fontWeight: "800" }}>UNLOAD MODEL FROM RAM</Text></TouchableOpacity> : null}
       {modelPath && loadedModel !== selected ? <TouchableOpacity disabled={!!busy} onPress={removeSelectedModel} style={{ alignSelf: "flex-start", paddingVertical: 8 }}><Text style={{ color: "#f1c77a", fontSize: 10, fontWeight: "800" }}>DELETE DOWNLOADED MODEL</Text></TouchableOpacity> : null}
-      <Text style={{ color: "#f3f5ff", fontSize: 13, fontWeight: "800", marginTop: 15 }}>Offline chat · {messages.length} messages saved</Text>
+      <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginTop: 15 }}>
+        <Text style={{ color: "#f3f5ff", fontSize: 13, fontWeight: "800" }}>Offline chat · {messages.length} messages saved</Text>
+        <TouchableOpacity disabled={!messages.length || busy === "chat"} onPress={clearConversation}><Text style={{ color: "#f1c77a", fontSize: 9, fontWeight: "800" }}>CLEAR CHAT</Text></TouchableOpacity>
+      </View>
       <ScrollView style={{ maxHeight: 240, marginTop: 6 }} nestedScrollEnabled>
         {messages.map((message, index) => <View key={index} style={{ alignSelf: message.role === "user" ? "flex-end" : "flex-start", maxWidth: "92%", backgroundColor: message.role === "user" ? "#263d65" : "#1a2942", borderRadius: 11, padding: 10, marginVertical: 4 }}><Text style={{ color: "#edf2ff", fontSize: 12, lineHeight: 18 }}>{message.content || (busy === "chat" ? "…" : "")}</Text></View>)}
       </ScrollView>
-      <TextInput value={input} onChangeText={setInput} editable={loadedModel === selected && busy !== "chat"} multiline placeholder={loadedModel === selected ? "এখানে Local AI-কে লিখো…" : "আগে মডেল ডাউনলোড ও Load করো"} placeholderTextColor="#71809d" style={{ minHeight: 54, maxHeight: 110, backgroundColor: "#0b1424", borderColor: "#30415f", borderWidth: 1, borderRadius: 10, padding: 11, color: "#fff", textAlignVertical: "top", marginTop: 8 }} />
-      <TouchableOpacity disabled={loadedModel !== selected || !!busy || !input.trim()} onPress={sendMessage} style={{ backgroundColor: "#8ba6ed", opacity: loadedModel !== selected || !!busy || !input.trim() ? 0.45 : 1, borderRadius: 10, padding: 13, alignItems: "center", marginTop: 8 }}>
+      <TextInput value={input} onChangeText={setInput} editable={chatReady && loadedModel === selected && busy !== "chat"} multiline placeholder={loadedModel === selected ? "এখানে Local AI-কে লিখো…" : "আগে মডেল ডাউনলোড ও Load করো"} placeholderTextColor="#71809d" style={{ minHeight: 54, maxHeight: 110, backgroundColor: "#0b1424", borderColor: "#30415f", borderWidth: 1, borderRadius: 10, padding: 11, color: "#fff", textAlignVertical: "top", marginTop: 8 }} />
+      <TouchableOpacity disabled={!chatReady || loadedModel !== selected || !!busy || !input.trim()} onPress={sendMessage} style={{ backgroundColor: "#8ba6ed", opacity: !chatReady || loadedModel !== selected || !!busy || !input.trim() ? 0.45 : 1, borderRadius: 10, padding: 13, alignItems: "center", marginTop: 8 }}>
         <Text style={{ color: "#10182b", fontWeight: "900", fontSize: 10 }}>{busy === "chat" ? "THINKING ON DEVICE…" : "SEND TO LOCAL AI →"}</Text>
       </TouchableOpacity>
       {busy === "chat" ? <View style={{ flexDirection: "row", alignItems: "center", gap: 7, marginTop: 7 }}><ActivityIndicator color="#91aaff" size="small" /><Text style={{ color: "#8090ae", fontSize: 10 }}>ফোনেই উত্তর তৈরি হচ্ছে</Text></View> : null}
