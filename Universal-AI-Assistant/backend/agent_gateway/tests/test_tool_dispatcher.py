@@ -50,6 +50,7 @@ class ToolDispatcherTests(unittest.TestCase):
             {"job_id":"12345678-1234-4234-8234-123456789012","status":"completed"},
             {"job_id":JOB_ID,"status":"completed","operation":"source.semgrep"},
             {"job_id":JOB_ID,"status":"unknown"},
+            {"job_id":JOB_ID,"status":[]},
             {"job_id":JOB_ID},
         ):
             with patch.object(tool_dispatcher.worker_bridge, "run_job", new=AsyncMock(return_value=result)):
