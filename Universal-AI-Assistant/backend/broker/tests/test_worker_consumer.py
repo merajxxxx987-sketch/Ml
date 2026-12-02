@@ -136,6 +136,26 @@ class WorkerConsumerTests(unittest.TestCase):
         with self.assertRaises(ConsumerError):
             DurableWorkerConsumer._safe_result("source.semgrep", payload)
 
+    def test_safe_result_validates_apk_inspection_metadata(self):
+        payload = {
+            "operation": "apk.inspect",
+            "artifact": {"name": "input.apk", "size_bytes": 4096,
+                         "sha256": "a" * 64},
+            "apk": {"entry_count": 12, "has_android_manifest": True,
+                    "sample_entries": ["AndroidManifest.xml", "classes.dex"]},
+            "stdout": "ignored",
+        }
+        result = DurableWorkerConsumer._safe_result("apk.inspect", payload)
+        self.assertEqual(result["artifact"]["sha256"], "a" * 64)
+        self.assertNotIn("stdout", result)
+        for bad in (
+            {**payload, "artifact": {**payload["artifact"], "name": "../escape.apk"}},
+            {**payload, "apk": {**payload["apk"], "entry_count": True}},
+            {**payload, "apk": {**payload["apk"], "has_android_manifest": 1}},
+        ):
+            with self.subTest(payload=bad), self.assertRaises(ConsumerError):
+                DurableWorkerConsumer._safe_result("apk.inspect", bad)
+
     def test_worker_response_must_match_leased_job_and_operation(self):
         job_id = "d2d4d55e-3a84-4f83-9ac2-6a2b7d15f2a1"
         valid = {
