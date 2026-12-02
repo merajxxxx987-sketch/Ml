@@ -8,6 +8,7 @@ import os
 import tempfile
 import time
 import unittest
+import uuid
 from unittest.mock import AsyncMock, patch
 
 from fastapi.testclient import TestClient
@@ -38,7 +39,7 @@ class AgentProposalRouteTests(unittest.TestCase):
         claims = {
             "iss": "uaa-session-issuer", "aud": "uaa-agent-gateway",
             "sub": "owner", "workspace_id": "personal", "role": "owner",
-            "jti": "proposal-route-session-" + __import__("uuid").uuid4().hex, "iat": now, "exp": now + 900,
+            "jti": "proposal-route-session-" + uuid.uuid4().hex, "iat": now, "exp": now + 900,
         }
         encode = lambda value: base64.urlsafe_b64encode(
             json.dumps(value, separators=(",", ":")).encode()
