@@ -639,13 +639,16 @@ export default function App() {
   }
 
   async function uploadArtifact(kind: ArtifactKind) {
-    if (!ownerToken || !gatewayBaseUrl || artifactBusy) return;
+    const token = ownerToken;
+    const baseUrl = gatewayBaseUrl;
+    if (!token || !baseUrl || artifactBusy) return;
     setArtifactBusy(true);
     setArtifactMessage("Choose a " + (kind === "apk" ? "valid APK" : "source ZIP") + " file…");
     try {
       const picked = await DocumentPicker.getDocumentAsync({
         type: "*/*", copyToCacheDirectory: true, multiple: false
       });
+      if (ownerTokenRef.current !== token) return;
       if (picked.canceled || !picked.assets.length) {
         setArtifactMessage("File selection cancelled.");
         return;
@@ -662,59 +665,67 @@ export default function App() {
       }
       setArtifactMessage("Reading selected file locally…");
       const local = await fetch(asset.uri);
+      if (ownerTokenRef.current !== token) return;
       if (!local.ok) throw new Error("Selected file could not be read from Android storage.");
       const body = await local.blob();
+      if (ownerTokenRef.current !== token) return;
       const result = await uploadQuarantinedArtifact(
-        {baseUrl:gatewayBaseUrl,accessToken:ownerToken}, kind, asset.name, body
+        {baseUrl,accessToken:token}, kind, asset.name, body
       );
+      if (ownerTokenRef.current !== token) return;
       setOwnedArtifact(result);
       setOwnedArtifacts(current => [result,...current.filter(item=>item.artifactId!==result.artifactId)].slice(0,50));
       setArtifactJob(null);
       setArtifactMessage("Uploaded securely to private quarantine. SHA-256: " + result.sha256);
     } catch (error) {
-      setArtifactMessage(error instanceof Error ? error.message : "Artifact upload failed.");
+      if (ownerTokenRef.current === token) setArtifactMessage(error instanceof Error ? error.message : "Artifact upload failed.");
     } finally {
-      setArtifactBusy(false);
+      if (ownerTokenRef.current === token) setArtifactBusy(false);
     }
   }
-
-  async function scanOwnedArtifact() {
-    if (!ownerToken || !gatewayBaseUrl || !ownedArtifact || artifactBusy) return;
+  async function scanOwnedArtifact(() {
+    const token = ownerToken;
+    const baseUrl = gatewayBaseUrl;
+    const selectedArtifactId = ownedArtifact?.artifactId;
+    if (!token || !baseUrl || !selectedArtifactId || artifactBusy) return;
     setArtifactBusy(true);
     setArtifactMessage("Running the configured trusted scanner…");
     try {
       const result = await scanQuarantinedArtifact(
-        {baseUrl:gatewayBaseUrl,accessToken:ownerToken}, ownedArtifact.artifactId
+        {baseUrl,accessToken:token}, selectedArtifactId
       );
+      if (ownerTokenRef.current !== token || ownedArtifact?.artifactId !== selectedArtifactId) return;
       setOwnedArtifact(current => current ? {...current,status:result.status,sha256:result.sha256} : current);
       setOwnedArtifacts(current => current.map(item=>item.artifactId===result.artifactId?{...item,status:result.status,sha256:result.sha256}:item));
       setArtifactMessage("Scanner verdict: " + result.status.toUpperCase() +
         (result.scanner ? " · " + result.scanner.engine + " " + result.scanner.version : ""));
     } catch (error) {
-      setArtifactMessage(error instanceof Error ? error.message : "Artifact scan failed; it should remain quarantined.");
+      if (ownerTokenRef.current === token) setArtifactMessage(error instanceof Error ? error.message : "Artifact scan failed; it should remain quarantined.");
     } finally {
-      setArtifactBusy(false);
+      if (ownerTokenRef.current === token) setArtifactBusy(false);
     }
   }
-
-  async function submitArtifactJob(operation: ArtifactJobOperation) {
-    if (!ownerToken || !gatewayBaseUrl || !ownedArtifact || ownedArtifact.status !== "approved" || artifactBusy) return;
+  async function submitArtifactJob((operation: ArtifactJobOperation) {
+    const token = ownerToken;
+    const baseUrl = gatewayBaseUrl;
+    const selectedArtifactId = ownedArtifact?.artifactId;
+    if (!token || !baseUrl || !selectedArtifactId || ownedArtifact?.status !== "approved" || artifactBusy) return;
     setArtifactBusy(true);
     setArtifactMessage("Submitting an idempotent broker job…");
     try {
       const result = await createArtifactJob(
-        {baseUrl:gatewayBaseUrl,accessToken:ownerToken}, ownedArtifact.artifactId, operation
+        {baseUrl,accessToken:token}, selectedArtifactId, operation
       );
+      if (ownerTokenRef.current !== token || ownedArtifact?.artifactId !== selectedArtifactId) return;
       setArtifactJob(result);
       setBrokerJobs(current => [result,...current.filter(item=>item.jobId!==result.jobId)].slice(0,50));
       setArtifactMessage("Broker job created: " + result.jobId);
     } catch (error) {
-      setArtifactMessage(error instanceof Error ? error.message : "Could not create broker job.");
+      if (ownerTokenRef.current === token) setArtifactMessage(error instanceof Error ? error.message : "Could not create broker job.");
     } finally {
-      setArtifactBusy(false);
+      if (ownerTokenRef.current === token) setArtifactBusy(false);
     }
   }
-
   async function refreshArtifactJob() {
     const token = ownerToken;
     const selectedJobId = artifactJob?.jobId;
@@ -786,31 +797,33 @@ export default function App() {
     }) + " (Bangladesh time)";
   }
 
-  async function checkGitHubBridge() {
-    if (!ownerToken || !gatewayBaseUrl) return;
+  async function checkGitHubBridge(() {
+    const token = ownerToken;
+    if (!token || !gatewayBaseUrl) return;
     try {
-      const status = await fetchGitHubBridgeStatus({baseUrl:gatewayBaseUrl,accessToken:ownerToken});
+      const status = await fetchGitHubBridgeStatus({baseUrl:gatewayBaseUrl,accessToken:token});
+      if (ownerTokenRef.current !== token) return;
       setGithubBridgeMessage(status.configured
         ? "Connected to private repository " + status.repository + " · writes restricted to " + status.workingBranch
         : "GitHub bridge is not configured.");
     } catch (error) {
-      setGithubBridgeMessage(error instanceof Error ? error.message : "GitHub status check failed.");
+      if (ownerTokenRef.current === token) setGithubBridgeMessage(error instanceof Error ? error.message : "GitHub status check failed.");
     }
   }
 
-
-  async function refreshGitHubProposals() {
-    if (!ownerToken || !gatewayBaseUrl) return;
+  async function refreshGitHubProposals(() {
+    const token = ownerToken;
+    if (!token || !gatewayBaseUrl) return;
     setProposalMessage("Loading owner approval queue…");
     try {
-      const result = await listGitHubChangeProposals({baseUrl:gatewayBaseUrl,accessToken:ownerToken});
+      const result = await listGitHubChangeProposals({baseUrl:gatewayBaseUrl,accessToken:token});
+      if (ownerTokenRef.current !== token) return;
       setGithubProposals(result.proposals);
       setProposalMessage(result.proposals.filter(item => item.status === "pending").length + " proposal(s) awaiting your decision.");
     } catch (error) {
-      setProposalMessage(error instanceof Error ? error.message : "Could not load GitHub proposals.");
+      if (ownerTokenRef.current === token) setProposalMessage(error instanceof Error ? error.message : "Could not load GitHub proposals.");
     }
   }
-
   async function generateGitHubProposal() {
     if (!ownerToken || !gatewayBaseUrl || proposalBusy) return;
     const goal = proposalGoal.trim();
@@ -839,16 +852,17 @@ export default function App() {
     }
   }
 
-  async function previewGitHubProposal(proposalId: string) {
-    if (!ownerToken || !gatewayBaseUrl) return;
+  async function previewGitHubProposal((proposalId: string) {
+    const token = ownerToken;
+    if (!token || !gatewayBaseUrl) return;
     try {
-      const detail = await getGitHubChangeProposal({baseUrl:gatewayBaseUrl,accessToken:ownerToken}, proposalId);
+      const detail = await getGitHubChangeProposal({baseUrl:gatewayBaseUrl,accessToken:token}, proposalId);
+      if (ownerTokenRef.current !== token) return;
       setProposalPreview(detail);
     } catch (error) {
-      setProposalMessage(error instanceof Error ? error.message : "Proposal preview failed.");
+      if (ownerTokenRef.current === token) setProposalMessage(error instanceof Error ? error.message : "Proposal preview failed.");
     }
   }
-
   async function decideGitHubProposal(proposalId: string, approve: boolean) {
     if (!ownerToken || !gatewayBaseUrl) return;
     setProposalMessage(approve ? "Checking proposal and committing approved change…" : "Rejecting proposal…");
@@ -864,10 +878,12 @@ export default function App() {
     }
   }
 
-  async function checkLatestBuild() {
-    if (!ownerToken || !gatewayBaseUrl) return;
+  async function checkLatestBuild(() {
+    const token = ownerToken;
+    if (!token || !gatewayBaseUrl) return;
     try {
-      const result = await fetchLatestGitHubBuild({baseUrl:gatewayBaseUrl,accessToken:ownerToken});
+      const result = await fetchLatestGitHubBuild({baseUrl:gatewayBaseUrl,accessToken:token});
+      if (ownerTokenRef.current !== token) return;
       if (!result.latest) {
         setGithubBridgeMessage("No GitHub Actions build has been recorded for this feature branch yet.");
         return;
@@ -879,23 +895,23 @@ export default function App() {
         (artifact ? " · APK artifact ready (" + Math.round(artifact.size / 1048576) + " MB)" : "") +
         (jobs ? " · " + jobs : ""));
     } catch (error) {
-      setGithubBridgeMessage(error instanceof Error ? error.message : "Latest build status check failed.");
+      if (ownerTokenRef.current === token) setGithubBridgeMessage(error instanceof Error ? error.message : "Latest build status check failed.");
     }
   }
-
-  async function buildAndroidApk() {
-    if (!ownerToken || !gatewayBaseUrl) return;
+  async function buildAndroidApk(() {
+    const token = ownerToken;
+    if (!token || !gatewayBaseUrl) return;
     setGithubBridgeMessage("Requesting GitHub Actions debug APK build…");
     try {
-      const result = await dispatchGitHubBuild({baseUrl:gatewayBaseUrl,accessToken:ownerToken});
+      const result = await dispatchGitHubBuild({baseUrl:gatewayBaseUrl,accessToken:token});
+      if (ownerTokenRef.current !== token) return;
       setGithubBridgeMessage(result.accepted
         ? "Build request accepted for " + result.branch + ". Check GitHub Actions for the APK artifact."
         : "GitHub did not accept the build request.");
     } catch (error) {
-      setGithubBridgeMessage(error instanceof Error ? error.message : "Build request failed.");
+      if (ownerTokenRef.current === token) setGithubBridgeMessage(error instanceof Error ? error.message : "Build request failed.");
     }
   }
-
   function addPersonalMemory() {
     const value = personalMemoryInput.trim();
     if (!value || value.length > 1000 || personalMemories.length >= 100) {
