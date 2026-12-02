@@ -28,7 +28,7 @@ class ToolLoopTests(unittest.TestCase):
             if len(calls) == 1:
                 return {"text": json.dumps({"type":"tool_call","operation":"apk.inspect"})}
             return {"text": json.dumps({"type":"final","text":"Inspection finished."})}
-        async def execute(operation, call_index):
+        async def execute(operation, call_index, arguments=None):
             self.assertEqual((operation, call_index), ("apk.inspect", 1))
             return {"job_id":"12345678-1234-1234-1234-123456789012","status":"completed","summary":"Manifest inspected"}
         result = asyncio.run(run_tool_loop([{"role":"user","content":"Inspect"}], model, execute))
@@ -124,6 +124,33 @@ class ToolLoopTests(unittest.TestCase):
             with self.subTest(value=value), self.assertRaises(ValueError):
                 asyncio.run(run_tool_loop([], model, execute, max_tool_calls=value))
 
+
+    def test_tool_call_arguments_are_parsed_and_forwarded(self):
+        raw = json.dumps({"type":"tool_call","operation":"github.propose","arguments":{
+            "path":"Universal-AI-Assistant/README.md","content":"# safe","message":"docs: update"
+        }})
+        parsed = parse_agent_envelope(raw)
+        self.assertEqual(parsed["arguments"]["path"], "Universal-AI-Assistant/README.md")
+        seen = []
+        async def model(messages):
+            if not seen:
+                return {"text": raw}
+            return {"text": json.dumps({"type":"final","text":"Proposal queued for owner review."})}
+        async def execute(operation, call_index, arguments=None):
+            seen.append((operation, call_index, dict(arguments or {})))
+            return {"status":"completed","job_id":"proposal-123","summary":"Pending owner approval"}
+        result = asyncio.run(run_tool_loop([], model, execute))
+        self.assertEqual(result["finishReason"], "stop")
+        self.assertEqual(seen[0][0:2], ("github.propose", 1))
+        self.assertEqual(seen[0][2]["message"], "docs: update")
+
+    def test_rejects_oversized_or_non_object_tool_arguments(self):
+        for raw in (
+            '{"type":"tool_call","operation":"github.propose","arguments":[]}',
+            '{"type":"tool_call","operation":"github.propose","arguments":{"x":"' + ("a" * 65000) + '"}}',
+        ):
+            with self.subTest(raw=raw[:40]), self.assertRaises(ToolLoopProtocolError):
+                parse_agent_envelope(raw)
 
 if __name__ == "__main__":
     unittest.main()
