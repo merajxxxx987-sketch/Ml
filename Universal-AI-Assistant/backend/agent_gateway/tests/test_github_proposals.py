@@ -95,6 +95,23 @@ class GitHubProposalTests(unittest.IsolatedAsyncioTestCase):
             )
         self.assertEqual(raised.exception.status_code, 400)
 
+    async def test_proposal_rejects_empty_or_nul_content(self):
+        for content in ("", "   ", "export const value = 1;\\x00"):
+            with self.subTest(content=repr(content)), self.assertRaises(HTTPException) as raised:
+                await github_proposals.create(
+                    "Universal-AI-Assistant/apps/mobile/a.ts", content, "test: invalid content"
+                )
+            self.assertEqual(raised.exception.status_code, 400)
+
+    async def test_proposal_size_uses_utf8_bytes_not_character_count(self):
+        with self.assertRaises(HTTPException) as raised:
+            await github_proposals.create(
+                "Universal-AI-Assistant/apps/mobile/large.ts",
+                "ব" * 22000,
+                "test: multibyte content",
+            )
+        self.assertEqual(raised.exception.status_code, 413)
+
     async def test_proposal_size_is_limited_to_complete_mobile_preview(self):
         with self.assertRaises(HTTPException) as raised:
             await github_proposals.create(
