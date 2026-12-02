@@ -178,3 +178,14 @@ These are CI checks only. They do not prove a live provider, deployed gateway, p
 - Fixed those three errors in commit `c1ef946d3a692f7b1128b76e1f9f5ef0c4ab58af`: literal narrowing with `as const`, and an explicit no-argument onPress callback.
 - No fresh CI run was returned for `c1ef946` by the current PR-triggered workflow lookup at checkpoint time. Recheck the PR's latest check runs; do not claim the typecheck fix or APK build has passed until a run on this commit completes.
 - Next: run/retrigger PR checks for `c1ef946`; if green, confirm Android JS export, native prebuild and debug APK artifact; then add queue lifecycle tests and restart-safe remote-run recovery. Keep PR #1 Draft, do not merge, and keep main untouched.
+
+
+## Resume update — 2026-12-02 (persistent task recovery)
+- New code commit: `2b1f0d97f76095a91013d0e98780123da26ee7fc` on `work/universal-ai-assistant-foundation`.
+- Mobile task records now accept an optional validated `remoteRunId` (32-char lowercase hex). When the gateway accepts a team run, the run ID is stored against the originating local queue task, so task/run identity survives app restarts.
+- `refreshTeamHistory` now reconciles locally persisted tasks left in `running` against owner-private server history. It matches by saved remoteRunId or the explicit Task ID embedded in the run goal (legacy fallback). Completed runs are fetched and only marked completed when the report has all tasks complete and independent review passed; failed/interrupted become failed; cancelled becomes cancelled; active stays running. If no matching remote record exists, the local task is left running rather than falsely marked failed.
+- This is client-side recovery/status reconciliation only. It does not resume an interrupted provider call; gateway startup intentionally marks in-flight calls interrupted to avoid duplicate provider execution.
+- Verified CI for prior head `7d26087`: Agent Core unit and gateway tests passed; mobile typecheck still running at last poll. Tool Worker jobs mostly passed; worker-tests still running. Do not claim full green from this older run.
+- New CI triggered for recovery commit `2b1f0d9`: Agent Core run `46845258469` and Tool Worker run `46845258557` were pending at checkpoint time. Recheck their results; specifically verify mobile typecheck, Expo Android export, prebuild and debug APK artifact.
+- PR #1 remains open and Draft; do not merge. The feature branch is substantially diverged from `main` (compare reports 1,060 commits ahead and 7 behind); do not merge or rebase without an explicit reconciliation plan. `main` has not been changed by this work.
+- Next: confirm the new CI results; add automated regression coverage for queue/run reconciliation (including malformed run IDs, terminal states, missing remote runs, and restart recovery); then address persistent team-run storage/worker orchestration and actual deployment validation.
