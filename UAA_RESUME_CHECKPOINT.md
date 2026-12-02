@@ -121,3 +121,13 @@ These are CI checks only. They do not prove a live provider, deployed gateway, p
 - Final source commits in this pass: `3fe1b5c0e24066d76923daef2f9b37eb3ef6bd07`, `e1d6112d4c016918ad221b156f472987dfb8435f`, `12a139687302a7055dd6baa1afd7ae3dac5ecd7d`, `80eea1259720f2d43ceeaeff815ae15b8f860bc0`, `feaf7d2dd692e58510338ea2eaebde7a91463856`, `12052befa449188e7555f270859bbcc370906ca0`, `5058e50a1403d970917abbcf6dc62a13134734dd`.
 - Current branch head before this checkpoint update: `5058e50a1403d970917abbcf6dc62a13134734dd`.
 - CI runs created for an earlier intermediate commit were cancelled after subsequent pushes. The latest branch head has no reported status checks yet. Do not report the test suite as passing until fresh CI completes on the checkpoint commit.
+
+
+## Next-stage implementation — 2026-12-02
+- Corrected the optional low-end model source to the verified Unsloth Qwen3-0.6B Q4_K_M file, pinned to revision `f2d6f9c` (397 MB published file, below the 2 GB cap).
+- Corrected the 1.7B model source to the official ggml-org Qwen3-1.7B Q4_K_M file, pinned to verified revision `daeb8e2` (1.28 GB).
+- Set Qwen3 0.6B Q4_K_M as the default Smooth Mode; 1.7B remains selectable as Quality Mode. Actual performance still needs a Redmi 13C benchmark.
+- The existing MY AI implementation already has private local memories, a bounded memory list, explicit user-triggered specialist-reply import, local persistence, and retrieval of approved notes in the local model's system context. It does not fine-tune model weights and does not automatically import agent content.
+- Model file integrity currently has HTTPS + immutable revision + GGUF metadata validation. A cryptographic SHA-256 verification of the downloaded binary is not yet implemented; do not claim cryptographic integrity validation.
+- Latest model-selection/source correction commit: `368713d86217fc23e00a188125310ad32c09beab`.
+- Remaining work: run fresh CI for the latest branch head; inspect/fix failures; validate Android llama.rn native build; add explicit per-note source/time/approval metadata to retrieval and a review-before-save workflow if needed; add local memory search/forget/backup/export controls; finish Team task recovery, worker live integration and UI QA; benchmark 0.6B and 1.7B on the actual Redmi 13C.
