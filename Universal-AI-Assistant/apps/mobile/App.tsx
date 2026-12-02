@@ -88,7 +88,9 @@ export default function App() {
   const [teamHistoryMessage,setTeamHistoryMessage] = useState("Saved team runs have not been loaded.");
   const teamAbortRef = useRef<AbortController|null>(null);
   const teamRunIdRef = useRef<string|null>(null);
+  const teamHistoryRefreshRef = useRef(false);
   const gatewayBaseUrl = process.env.EXPO_PUBLIC_UAA_GATEWAY_URL ?? "";
+  const hasRunningTasks = tasks.some(item => item.status === "running");
 
   useEffect(() => {
     if (!ownerToken) {
@@ -129,6 +131,12 @@ export default function App() {
     const interval = setInterval(() => { void refreshArtifactJob(); }, 5000);
     return () => clearInterval(interval);
   }, [ownerToken, gatewayBaseUrl, artifactJob?.jobId, artifactJob?.status]);
+
+  useEffect(() => {
+    if (!ownerToken || !gatewayBaseUrl || teamBusy || !hasRunningTasks) return;
+    const interval = setInterval(() => { void refreshTeamHistory(true); }, 10000);
+    return () => clearInterval(interval);
+  }, [ownerToken, gatewayBaseUrl, teamBusy, hasRunningTasks]);
 
   useEffect(() => {
     AsyncStorage.getItem(PERSONAL_MEMORY_KEY).then(raw => {
@@ -367,9 +375,10 @@ export default function App() {
     }
   }
 
-  async function refreshTeamHistory() {
-    if (!ownerToken || !gatewayBaseUrl) return;
-    setTeamHistoryMessage("Loading saved team runs…");
+  async function refreshTeamHistory(silent = false) {
+    if (!ownerToken || !gatewayBaseUrl || teamHistoryRefreshRef.current) return;
+    teamHistoryRefreshRef.current = true;
+    if (!silent) setTeamHistoryMessage("Loading saved team runs…");
     try {
       const result = await listRemoteTeamRuns({baseUrl:gatewayBaseUrl,accessToken:ownerToken},20);
       setTeamHistory(result.runs);
@@ -396,9 +405,11 @@ export default function App() {
           return update ? {...item,status:update.status,remoteRunId:update.remoteRunId} : item;
         }));
       }
-      setTeamHistoryMessage(result.runs.length + " saved team run(s) · local task recovery checked for " + reconciled.length + " interrupted/running task(s).");
+      if (!silent) setTeamHistoryMessage(result.runs.length + " saved team run(s) · local task recovery checked for " + reconciled.length + " interrupted/running task(s).");
     } catch (error) {
-      setTeamHistoryMessage(error instanceof Error ? error.message : "Could not load saved team runs.");
+      if (!silent) setTeamHistoryMessage(error instanceof Error ? error.message : "Could not load saved team runs.");
+    } finally {
+      teamHistoryRefreshRef.current = false;
     }
   }
 
