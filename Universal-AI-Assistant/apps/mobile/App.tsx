@@ -129,7 +129,7 @@ export default function App() {
 
   useEffect(() => {
     AsyncStorage.getItem(PERSONAL_MEMORY_KEY).then(raw => {
-      if (!raw) return;
+      if (!raw) { setPersonalMemoryReady(true); return; }
       const parsed: unknown = JSON.parse(raw);
       if (!Array.isArray(parsed)) throw new Error("Invalid personal memory data.");
       const valid = parsed.filter((item): item is PersonalMemory => !!item && typeof item === "object" &&
