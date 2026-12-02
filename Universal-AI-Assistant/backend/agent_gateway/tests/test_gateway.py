@@ -123,7 +123,7 @@ class AgentGatewayTests(unittest.TestCase):
             job_url = f"/v1/admin/artifacts/{artifact_id}/jobs"
             job_body = {"operation": "apk.inspect", "idempotencyKey": "request-1"}
             blocked = self.client.post(job_url, json=job_body, headers=headers)
-            self.assertEqual(blocked.status_code, 409)
+            self.assertEqual(blocked.status_code, 409, blocked.text)
             from artifact_store import ArtifactStore
             store = ArtifactStore(self.temp.name + "/broker-artifacts",
                                   self.temp.name + "/broker-artifacts.sqlite3")
@@ -784,20 +784,28 @@ class AgentGatewayTests(unittest.TestCase):
         import asyncio
 
         captured = {}
-        payload = {"status": "completed", "steps": [{"type": "model_output", "content": [{"type": "text", "text": "Gemini answer"}]}],
-                   "usage": {"input_tokens": 7, "output_tokens": 4}}
+        payload = {"candidates": [{"content": {"parts": [{"text": "Gemini answer"}]},
+                                      "finishReason": "STOP"}],
+                   "usageMetadata": {"promptTokenCount": 7, "candidatesTokenCount": 4}}
 
         class FakeResponse:
-            content = __import__("json").dumps(payload).encode()
+            def __init__(self):
+                self.content = __import__("json").dumps(payload).encode()
+                self.extensions = {}
+            async def aiter_bytes(self):
+                yield self.content
             def raise_for_status(self): pass
-            def json(self): return payload
+
+        class FakeStream:
+            async def __aenter__(self): return FakeResponse()
+            async def __aexit__(self, *args): return False
 
         class FakeClient:
             async def __aenter__(self): return self
             async def __aexit__(self, *args): return False
-            async def post(self, url, *, headers, json):
-                captured.update(url=url, headers=headers, body=json)
-                return FakeResponse()
+            def stream(self, method, url, *, headers, json):
+                captured.update(method=method, url=url, headers=headers, body=json)
+                return FakeStream()
 
         request = app.AgentRunRequest(taskId="task-g", messages=[app.ChatMessage(role="user", content="hello")])
         with patch.object(app.httpx, "AsyncClient", return_value=FakeClient()):
@@ -806,11 +814,12 @@ class AgentGatewayTests(unittest.TestCase):
                  "url": "https://generativelanguage.googleapis.com/v1beta"},
                 "trusted Mira system prompt", request
             ))
-        self.assertEqual(captured["url"], "https://generativelanguage.googleapis.com/v1beta/interactions")
+        self.assertEqual(captured["method"], "POST")
+        self.assertEqual(captured["url"], "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent")
         self.assertEqual(captured["headers"]["x-goog-api-key"], "server-gemini-key")
-        self.assertEqual(captured["body"]["system_instruction"], "trusted Mira system prompt")
-        self.assertFalse(captured["body"]["store"])
-        self.assertEqual(captured["body"]["input"][0], {"type": "user_input", "content": "hello"})
+        self.assertEqual(captured["body"]["systemInstruction"]["parts"][0]["text"], "trusted Mira system prompt")
+        self.assertEqual(captured["body"]["contents"][0], {"role": "user", "parts": [{"text": "hello"}]})
+        self.assertNotIn("store", captured["body"])
         self.assertEqual(result["text"], "Gemini answer")
 
     def test_qwen_adapter_uses_workspace_compatible_endpoint(self):
@@ -821,16 +830,23 @@ class AgentGatewayTests(unittest.TestCase):
                    "usage": {"prompt_tokens": 6, "completion_tokens": 3}}
 
         class FakeResponse:
-            content = __import__("json").dumps(payload).encode()
+            def __init__(self):
+                self.content = __import__("json").dumps(payload).encode()
+                self.extensions = {}
+            async def aiter_bytes(self):
+                yield self.content
             def raise_for_status(self): pass
-            def json(self): return payload
+
+        class FakeStream:
+            async def __aenter__(self): return FakeResponse()
+            async def __aexit__(self, *args): return False
 
         class FakeClient:
             async def __aenter__(self): return self
             async def __aexit__(self, *args): return False
-            async def post(self, url, *, headers, json):
-                captured.update(url=url, headers=headers, body=json)
-                return FakeResponse()
+            def stream(self, method, url, *, headers, json):
+                captured.update(method=method, url=url, headers=headers, body=json)
+                return FakeStream()
 
         request = app.AgentRunRequest(taskId="task-q", messages=[app.ChatMessage(role="user", content="hello")])
         with patch.object(app.httpx, "AsyncClient", return_value=FakeClient()):
