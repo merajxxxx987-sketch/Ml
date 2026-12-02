@@ -94,6 +94,7 @@ export interface GitHubChangeProposal {
 export interface GitHubChangeProposalDetail extends GitHubChangeProposal {
   content: string;
   baseSha: string | null;
+  previewedAt?: string | null;
 }
 export interface GitHubProposalCreate {
   proposalId: string;
