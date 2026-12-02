@@ -142,7 +142,10 @@ export default function LocalAI({ knowledge = [] }: LocalAIProps) {
           setStatus("আগের মডেল ফাইলের SHA-256/GGUF যাচাই ব্যর্থ; নিরাপদে মুছে নতুন করে ডাউনলোড হচ্ছে।");
         }
       }
-      if (existing.exists) await FileSystem.deleteAsync(destination, { idempotent: true });
+      if (existing.exists) {
+        await FileSystem.deleteAsync(destination, { idempotent: true });
+        setDownloaded(current => { const next = { ...current }; delete next[selected]; return next; });
+      }
       const task = FileSystem.createDownloadResumable(
         model.url,
         destination,
@@ -158,11 +161,13 @@ export default function LocalAI({ knowledge = [] }: LocalAIProps) {
       const info = await FileSystem.getInfoAsync(result.uri);
       if (!info.exists || typeof info.size !== "number" || info.size < model.minimumBytes || info.size > MAX_MODEL_BYTES) {
         await FileSystem.deleteAsync(result.uri, { idempotent: true });
+        setDownloaded(current => { const next = { ...current }; delete next[selected]; return next; });
         throw new Error("মডেল ফাইলের আকার সঠিক নয়; অসম্পূর্ণ ফাইল মুছে দেওয়া হয়েছে।");
       }
       const digest = await sha256PrivateFile(result.uri);
       if (digest !== model.sha256) {
         await FileSystem.deleteAsync(result.uri, { idempotent: true });
+        setDownloaded(current => { const next = { ...current }; delete next[selected]; return next; });
         throw new Error("ডাউনলোড করা মডেলের SHA-256 মিলেনি; ফাইল মুছে দেওয়া হয়েছে।");
       }
       await loadLlamaModelInfo(result.uri);
