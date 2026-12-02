@@ -94,3 +94,18 @@ These are CI checks only. They do not prove a live provider, deployed gateway, p
 
 
 - Final current branch head at this checkpoint: `417a11f4b2a5d14b37e04f908b5f8ec4a0734450`. The GitHub combined commit-status endpoint currently returns no checks for this head. Earlier CI run `46834964625` / `46834964665` started on the first UI commit but later jobs were cancelled as further commits superseded it. Therefore the latest UI + llama.rn changes are NOT yet CI-verified; do not mark tests passed or issue an APK until a fresh final-head run completes.
+
+
+## Personal AI / offline continuity follow-up — 2026-12-02
+- Selected Qwen3 1.7B Q4_K_M as the default balance of capability and mobile footprint (about 1.28 GB); Qwen3 0.6B Q4_K_M remains the low-memory/fast fallback (about 0.48 GB). The exact device speed and RAM use remain unmeasured until physical Redmi 13C testing.
+- Configured short non-thinking turns using Qwen3's documented `/no_think` suffix, temperature 0.7, top_p 0.8, top_k 20, 2,048 context and 64-token batch to reduce mobile memory pressure and latency.
+- Added owner-approved local knowledge retrieval to the Personal AI system prompt. Approved notes and explicitly saved specialist replies are passed into local inference as context.
+- Added an explicit `SAVE LAST AGENT REPLY TO MY AI MEMORY` action in the specialist chat. This is owner-approved retrieval memory, not fine-tuning or weight updates. No agent answer is silently imported.
+- Local AI component remains mounted when switching tabs so a loaded native model is not automatically released merely by leaving the Personal tab.
+- Added persistent local chat history (last 30 messages) and a clear-chat action. The conversation is stored on device; model inference itself does not require a network connection after download.
+- Added invalid existing GGUF recovery: a file that fails native GGUF metadata validation is removed and the user is asked to download again.
+- Updated LocalAI explanatory UI to describe the default/fallback model selection and offline use.
+- Still required: pin model artifacts to immutable revisions and add cryptographic SHA-256 verification before release; ensure the exact 0.6B artifact's verified digest; confirm llama.rn chat-template behavior and Android native build; measure RAM/latency/thermal behavior on Redmi 13C; add tests for LocalAI state/memory logic and accessibility/visual regression.
+- Fine-tuning on device is intentionally not claimed. The practical low-storage learning approach is user-approved local retrieval memory. Actual weight training would need a separate adapter/fine-tuning pipeline and is not suitable to promise on this phone.
+- Changes: `3fe1b5c0e24066d76923daef2f9b37eb3ef6bd07` (Qwen3 tuning, persistent chat, retrieval memory), `e1d6112d4c016918ad221b156f472987dfb8435f` (agent lesson approval and persistent LocalAI mount), `12a139687302a7055dd6baa1afd7ae3dac5ecd7d` (invalid GGUF recovery), `80eea1259720f2d43ceeaeff815ae15b8f860bc0` (chat controls).
+- CI status: workflows were started for `e1d6112d4c016918ad221b156f472987dfb8435f` (Agent Core run 46836103344; Tool Worker run 46836103320), but subsequent commits may cancel those runs. Do not mark the final branch head verified until fresh workflows on the latest checkpoint commit finish successfully.
