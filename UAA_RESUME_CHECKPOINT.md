@@ -346,3 +346,22 @@ These are CI checks only. They do not prove a live provider, deployed gateway, p
 - CI remains unavailable for the latest feature head: no workflow runs were returned for recent pull_request/push lookups. Do not claim new tests passed.
 - No APK build was triggered. No release artifact, live deployment, live provider connection or physical phone test is confirmed.
 - Next: continue a source-level cross-check of proposal UI preview/approval state and owner-session lock cleanup; then, when GitHub Actions runner eligibility is available, run tests/typecheck/export without assembling APK. Final APK build stays deferred until the complete feature set is ready.
+
+
+## Server-enforced proposal preview + immediate owner lock — 2026-12-02
+- Latest implementation head before this checkpoint: `039fd1fb974e0870312b05160ac7298b375da41a`.
+- Proposal approval now has a server-side preview gate:
+  - Added persistent `previewed_at` to SQLite and Postgres proposal schemas, including migration for existing databases.
+  - Owner GET of the full proposal detail records the preview timestamp.
+  - Approval reads the stored record without marking it previewed and returns HTTP 409 unless a full pending preview was previously opened.
+  - Existing integrity SHA-256 and base-blob checks still run before any commit.
+  - Mobile approval function now also refuses to approve a proposal unless the matching full preview is open and still pending.
+  - Updated client detail type to expose optional `previewedAt`.
+  - Added regression test for approve-before-preview rejection followed by successful preview-then-approve; stale-write and tamper tests now explicitly preview first.
+- Owner lock behavior improved:
+  - Clears the in-memory owner token/ref and private chat/team/proposal/artifact/job state immediately, before awaiting network cancellation or server-side session revocation.
+  - Captures the old token only for cancellation/revocation and synchronizes the token ref immediately on command-based or device-lock unlock.
+- Team cancellation/correlation tests and implementation from the previous checkpoint remain saved: deterministic validated task IDs shared by dispatch/cancellation; late successful reports cannot turn a cancel-requested run into completed.
+- Latest PR head checked: `039fd1fb974e0870312b05160ac7298b375da41a`; PR #1 remains Open/Draft/Unmerged on base `main` (base SHA `96b7b4b75159e91ff0741b17e993cc362bc47b9e`). GitHub Actions returned no runs for push or pull_request events on this head; all new tests remain unexecuted in CI.
+- No APK build was triggered. No final APK artifact, deployment, live provider execution or physical Redmi 13C test is confirmed.
+- Next: after runner eligibility is restored, execute Python gateway tests, TypeScript unit tests/typecheck and Android JS export without triggering the APK assemble step; inspect and fix failures, then do one final APK build after all planned work.
