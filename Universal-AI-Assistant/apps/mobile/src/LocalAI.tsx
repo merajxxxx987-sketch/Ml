@@ -45,6 +45,7 @@ export default function LocalAI({ knowledge = [] }: LocalAIProps) {
   const [selected, setSelected] = useState<ModelId>("qwen3-1.7b-q4");
   const [downloaded, setDownloaded] = useState<Partial<Record<ModelId, string>>>({});
   const [modelIndexReady, setModelIndexReady] = useState(false);
+  const [modelIndexWritable, setModelIndexWritable] = useState(false);
   const [progress, setProgress] = useState(0);
   const [busy, setBusy] = useState<"download" | "load" | "chat" | null>(null);
   const [loadedModel, setLoadedModel] = useState<ModelId | null>(null);
@@ -68,7 +69,7 @@ export default function LocalAI({ knowledge = [] }: LocalAIProps) {
   useEffect(() => {
     mountedRef.current = true;
     AsyncStorage.getItem(MODEL_KEY).then(raw => {
-      if (!raw) { setModelIndexReady(true); return; }
+      if (!raw) { setModelIndexReady(true); setModelIndexWritable(true); return; }
       const parsed: unknown = JSON.parse(raw);
       if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) throw new Error("Invalid local model index.");
       const safe: Partial<Record<ModelId, string>> = {};
@@ -76,7 +77,7 @@ export default function LocalAI({ knowledge = [] }: LocalAIProps) {
         const path = (parsed as Record<string, unknown>)[model.id];
         if (typeof path === "string" && path.startsWith("file://")) safe[model.id] = path;
       }
-      if (mountedRef.current) { setDownloaded(safe); setModelIndexReady(true); }
+      if (mountedRef.current) { setDownloaded(safe); setModelIndexReady(true); setModelIndexWritable(true); }
     }).catch(() => setStatus("আগের মডেল তালিকা পড়া যায়নি; ফাইল মুছে ফেলা হয়নি।"));
     AsyncStorage.getItem(CHAT_KEY).then(raw => {
       if (!raw) { setChatReady(true); return; }
@@ -96,11 +97,11 @@ export default function LocalAI({ knowledge = [] }: LocalAIProps) {
   }, []);
 
   useEffect(() => {
-    if (!modelIndexReady) return;
+    if (!modelIndexReady || !modelIndexWritable) return;
     void AsyncStorage.setItem(MODEL_KEY, JSON.stringify(downloaded)).catch(() => {
       setStatus("মডেলটি আছে, কিন্তু তার local index সংরক্ষণ করা যায়নি।");
     });
-  }, [downloaded, modelIndexReady]);
+  }, [downloaded, modelIndexReady, modelIndexWritable]);
 
   useEffect(() => {
     if (!chatReady) return;
@@ -296,7 +297,7 @@ export default function LocalAI({ knowledge = [] }: LocalAIProps) {
         </TouchableOpacity>
       ))}
       <View style={{ flexDirection: "row", gap: 8, marginTop: 10 }}>
-        <TouchableOpacity disabled={!!busy || !!modelPath} onPress={downloadSelectedModel} style={{ flex: 1, backgroundColor: "#8ba6ed", opacity: busy || modelPath ? 0.45 : 1, borderRadius: 10, padding: 12, alignItems: "center" }}>
+        <TouchableOpacity disabled={!!busy || !!modelPath || !modelIndexReady || !modelIndexWritable} onPress={downloadSelectedModel} style={{ flex: 1, backgroundColor: "#8ba6ed", opacity: busy || modelPath || !modelIndexReady || !modelIndexWritable ? 0.45 : 1, borderRadius: 10, padding: 12, alignItems: "center" }}>
           <Text style={{ color: "#10182b", fontWeight: "900", fontSize: 10 }}>DOWNLOAD MODEL</Text>
         </TouchableOpacity>
         <TouchableOpacity disabled={!!busy || !modelPath || loadedModel === selected} onPress={loadSelectedModel} style={{ flex: 1, backgroundColor: "#3a527c", opacity: busy || !modelPath || loadedModel === selected ? 0.45 : 1, borderRadius: 10, padding: 12, alignItems: "center" }}>
