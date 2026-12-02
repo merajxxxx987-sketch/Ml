@@ -37,5 +37,5 @@ test("local knowledge context is bounded to the latest twelve notes", () => {
 
 test("local knowledge context strips control characters and rejects non-arrays", () => {
   assert.equal(formatLocalKnowledgeContext("not a note list"), "");
-  assert.equal(formatLocalKnowledgeContext(["safe\\u0000note"]), "safe note");
+  assert.equal(formatLocalKnowledgeContext(["safe" + String.fromCharCode(0) + "note", null]), "safe note");
 });
