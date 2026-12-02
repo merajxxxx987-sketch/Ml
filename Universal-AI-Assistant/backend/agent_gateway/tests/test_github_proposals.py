@@ -96,7 +96,7 @@ class GitHubProposalTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(raised.exception.status_code, 400)
 
     async def test_proposal_rejects_empty_or_nul_content(self):
-        for content in ("", "   ", "export const value = 1;\\x00"):
+        for content in ("", "   ", "export const value = 1;" + chr(0)):
             with self.subTest(content=repr(content)), self.assertRaises(HTTPException) as raised:
                 await github_proposals.create(
                     "Universal-AI-Assistant/apps/mobile/a.ts", content, "test: invalid content"
