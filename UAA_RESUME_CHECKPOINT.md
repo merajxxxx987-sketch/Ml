@@ -236,3 +236,20 @@ These are CI checks only. They do not prove a live provider, deployed gateway, p
 - New test CI is pending/not yet verified. Do not claim test passed until the run for the new head completes.
 - PR #1 remains open Draft and unmerged; base/main head `96b7b4b75159e91ff0741b17e993cc362bc47b9e` unchanged. All writes must explicitly target `work/universal-ai-assistant-foundation`.
 - Next: verify new end-to-end test; complete mobile typecheck/Android build and capture APK artifact; improve visible job progress if UI needs it; private deployment and physical Redmi 13C test remain pending.
+
+
+## Continuation update — 2026-12-02 (latest work batch)
+- Latest branch commits:
+  - `d2788a3b8e65d9c54ee0f252019745eaab1f5520`: corrected manual broker/audit refresh callbacks.
+  - `0e8f26b6b918487fb4807403eada1033275b6598`: CI workflow tuning (PR-only validation for this open Draft PR, shared branch concurrency, 45-minute mobile job timeout, Gradle setup/cache).
+  - `33ba1e2361b0455033baf37a073725dd7b7c5c94`: owner-session guards added to artifact job refresh/cancel, worker job cancellation, artifact history, provider quota refresh, and device-lock enrollment. Stale async responses no longer update private UI state after the owner session changes.
+  - `438cbb9d312ff323d9b03a6c76a29ad4082074ed`: removed npm cache configuration because the mobile app has no package-lock.json; Gradle cache and mobile job timeout remain.
+- CI workflow run for `0e8f26b` exposed the missing lockfile cache-path configuration. This was a workflow setup issue, not a TypeScript or application test failure; it has been corrected in `438cbb9`.
+- Latest CI runs on `438cbb9`:
+  - Agent Core run: `46854446076` (mobile typecheck, unit tests, gateway tests running at checkpoint time).
+  - Tool Worker run: `46854445955` (queued/pending at checkpoint time).
+  - Do not mark the latest application changes as fully verified until these runs complete.
+- Previous Agent Core unit and gateway tests passed on `d2788a3`; Tool Worker checks passed 8/8 on that commit. The mobile Android Gradle build on `d2788a3` remained in progress for an unusually long time and was superseded by the later workflow optimization; no APK artifact was confirmed.
+- Repository safety: branch remains `work/universal-ai-assistant-foundation`; PR #1 remains Draft and unmerged; base `main` remains `96b7b4b75159e91ff0741b17e993cc362bc47b9e`. Do not merge or change main.
+- Next batch: verify latest CI and fix any real failures; complete end-to-end broker/worker lifecycle and agent coordination tests; add approved agent-to-Personal-AI knowledge proposal/review pipeline; pin GGUF model artifacts to immutable revisions and SHA-256; add LocalAI tests; continue device-lock and Redmi 13C validation. No physical-device testing, production deployment, live provider connectivity, or release is claimed.
+- APK remains withheld until the nine-agent system, private worker integration, required feature set, security checks, and owner approval are complete.
