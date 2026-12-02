@@ -3,6 +3,7 @@ import { ActivityIndicator, Animated, ScrollView, Text, TextInput, TouchableOpac
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import * as FileSystem from "expo-file-system/legacy";
 import { initLlama, loadLlamaModelInfo } from "llama.rn";
+import { sha256PrivateFile } from "../modules/uaa-device-lock";
 
 type ModelId = "qwen3-1.7b-q4" | "qwen3-0.6b-q4";
 type ChatMessage = { role: "user" | "assistant"; content: string };
@@ -15,6 +16,7 @@ type ModelOption = {
   filename: string;
   url: string;
   description: string;
+  sha256: string;
 };
 const MODEL_KEY = "universal-ai-assistant.local-model.v1";
 const CHAT_KEY = "universal-ai-assistant.local-chat.v1";
@@ -29,6 +31,7 @@ const MODELS: ModelOption[] = [
     filename: "Qwen3-1.7B-Q4_K_M.gguf",
     url: "https://huggingface.co/ggml-org/Qwen3-1.7B-GGUF/resolve/daeb8e2/Qwen3-1.7B-Q4_K_M.gguf",
     description: "বেশি সক্ষম Quality Mode; কম ক্ষমতার ফোনে ধীর হতে পারে।",
+    sha256: "d2387ca2dbfee2ffabce7120d3770dadca0b293052bc2f0e138fdc940d9bc7b5",
   },
   {
     id: "qwen3-0.6b-q4",
@@ -38,6 +41,7 @@ const MODELS: ModelOption[] = [
     filename: "Qwen3-0.6B-Q4_K_M.gguf",
     url: "https://huggingface.co/unsloth/Qwen3-0.6B-GGUF/resolve/f2d6f9c/Qwen3-0.6B-Q4_K_M.gguf",
     description: "লো-এন্ড ফোনের জন্য Smooth Mode; বড় মডেলের তুলনায় কম সক্ষম।",
+    sha256: "ac2d97712095a558e31573f62f466a3f9d93990898b0ec79d7c974c1780d524a",
   },
 ];
 
@@ -126,14 +130,17 @@ export default function LocalAI({ knowledge = [] }: LocalAIProps) {
       const existing = await FileSystem.getInfoAsync(destination);
       if (existing.exists && typeof existing.size === "number" && existing.size >= model.minimumBytes && existing.size <= MAX_MODEL_BYTES) {
         try {
+          const digest = await sha256PrivateFile(destination);
+          if (digest !== model.sha256) throw new Error("SHA-256 mismatch");
           await loadLlamaModelInfo(destination);
+          setDownloaded(current => ({ ...current, [selected]: destination }));
+          setStatus("আগের মডেল ফাইলের SHA-256 ও GGUF যাচাই সফল হয়েছে।");
+          return;
         } catch {
           await FileSystem.deleteAsync(destination, { idempotent: true });
-          throw new Error("আগের মডেল ফাইলটি GGUF যাচাইয়ে ব্যর্থ হয়েছে; নিরাপদে মুছে দেওয়া হয়েছে। আবার ডাউনলোড করো।");
+          setDownloaded(current => { const next = { ...current }; delete next[selected]; return next; });
+          setStatus("আগের মডেল ফাইলের SHA-256/GGUF যাচাই ব্যর্থ; নিরাপদে মুছে নতুন করে ডাউনলোড হচ্ছে।");
         }
-        setDownloaded(current => ({ ...current, [selected]: destination }));
-        setStatus("আগে থেকেই থাকা বৈধ GGUF মডেল ফাইল পাওয়া গেছে।");
-        return;
       }
       if (existing.exists) await FileSystem.deleteAsync(destination, { idempotent: true });
       const task = FileSystem.createDownloadResumable(
@@ -152,6 +159,11 @@ export default function LocalAI({ knowledge = [] }: LocalAIProps) {
       if (!info.exists || typeof info.size !== "number" || info.size < model.minimumBytes || info.size > MAX_MODEL_BYTES) {
         await FileSystem.deleteAsync(result.uri, { idempotent: true });
         throw new Error("মডেল ফাইলের আকার সঠিক নয়; অসম্পূর্ণ ফাইল মুছে দেওয়া হয়েছে।");
+      }
+      const digest = await sha256PrivateFile(result.uri);
+      if (digest !== model.sha256) {
+        await FileSystem.deleteAsync(result.uri, { idempotent: true });
+        throw new Error("ডাউনলোড করা মডেলের SHA-256 মিলেনি; ফাইল মুছে দেওয়া হয়েছে।");
       }
       await loadLlamaModelInfo(result.uri);
       setDownloaded(current => ({ ...current, [selected]: result.uri }));
@@ -174,6 +186,17 @@ export default function LocalAI({ knowledge = [] }: LocalAIProps) {
         contextRef.current = null;
         setLoadedModel(null);
       }
+      const info = await FileSystem.getInfoAsync(modelPath);
+      if (!info.exists || typeof info.size !== "number" || info.size < model.minimumBytes || info.size > MAX_MODEL_BYTES) {
+        throw new Error("মডেল ফাইলের আকার যাচাই ব্যর্থ হয়েছে।");
+      }
+      const digest = await sha256PrivateFile(modelPath);
+      if (digest !== model.sha256) {
+        await FileSystem.deleteAsync(modelPath, { idempotent: true });
+        setDownloaded(current => { const next = { ...current }; delete next[selected]; return next; });
+        throw new Error("মডেলের SHA-256 মিলেনি; পরিবর্তিত ফাইল মুছে দেওয়া হয়েছে।");
+      }
+      await loadLlamaModelInfo(modelPath);
       const context = await initLlama({
         model: modelPath,
         n_ctx: 2048,
