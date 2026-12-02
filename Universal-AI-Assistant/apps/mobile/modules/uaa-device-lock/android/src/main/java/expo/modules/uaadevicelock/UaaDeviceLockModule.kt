@@ -1,6 +1,7 @@
 package expo.modules.uaadevicelock
 
 import android.content.Context
+import android.net.Uri
 import android.os.Build
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
@@ -11,6 +12,9 @@ import androidx.fragment.app.FragmentActivity
 import expo.modules.kotlin.Promise
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
+import java.io.File
+import java.io.FileInputStream
+import java.security.MessageDigest
 import java.security.KeyPairGenerator
 import java.security.KeyStore
 import java.security.PrivateKey
@@ -68,6 +72,30 @@ class UaaDeviceLockModule : Module() {
     AsyncFunction("isKeyAvailable") {
       val keyStore = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
       keyStore.containsAlias(KEY_ALIAS)
+    }
+
+    AsyncFunction("sha256File") { uri: String ->
+      val context = appContext.reactContext ?: throw IllegalStateException("Android context is unavailable.")
+      if (!uri.startsWith("file://") || uri.length > 4096) {
+        throw IllegalArgumentException("Model file URI is invalid.")
+      }
+      val parsedPath = Uri.parse(uri).path ?: throw IllegalArgumentException("Model file path is invalid.")
+      val file = File(parsedPath).canonicalFile
+      val privateRoot = context.filesDir.canonicalFile.path + File.separator
+      if (!file.path.startsWith(privateRoot) || !file.isFile || file.length() <= 0L ||
+          file.length() > 2L * 1024L * 1024L * 1024L) {
+        throw SecurityException("Only bounded files inside private app storage can be hashed.")
+      }
+      val digest = MessageDigest.getInstance("SHA-256")
+      FileInputStream(file).use { input ->
+        val buffer = ByteArray(1024 * 1024)
+        while (true) {
+          val count = input.read(buffer)
+          if (count < 0) break
+          digest.update(buffer, 0, count)
+        }
+      }
+      digest.digest().joinToString("") { byte -> "%02x".format(byte) }
     }
 
     AsyncFunction("sign") { message: String, promise: Promise ->
