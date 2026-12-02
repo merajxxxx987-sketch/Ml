@@ -825,7 +825,8 @@ export default function App() {
     }
   }
   async function generateGitHubProposal() {
-    if (!ownerToken || !gatewayBaseUrl || proposalBusy) return;
+    const token = ownerToken;
+    if (!token || !gatewayBaseUrl || proposalBusy) return;
     const goal = proposalGoal.trim();
     const path = proposalPath.trim();
     if (!goal || !path.startsWith("Universal-AI-Assistant/") || path.includes("..")) {
@@ -837,21 +838,23 @@ export default function App() {
     const taskId = "proposal-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2,10);
     try {
       const result = await createAgentGitHubProposal(
-        {baseUrl:gatewayBaseUrl,accessToken:ownerToken},
+        {baseUrl:gatewayBaseUrl,accessToken:token},
         proposalAgent,
         {taskId,path,goal}
       );
+      if (ownerTokenRef.current !== token) return;
       setProposalGoal("");
       await refreshGitHubProposals();
+      if (ownerTokenRef.current !== token) return;
       await previewGitHubProposal(result.proposal.proposalId);
+      if (ownerTokenRef.current !== token) return;
       setProposalMessage("AI draft created and placed in the pending approval queue. Review the full file before approving.");
     } catch (error) {
-      setProposalMessage(error instanceof Error ? error.message : "AI proposal generation failed.");
+      if (ownerTokenRef.current === token) setProposalMessage(error instanceof Error ? error.message : "AI proposal generation failed.");
     } finally {
-      setProposalBusy(false);
+      if (ownerTokenRef.current === token) setProposalBusy(false);
     }
   }
-
   async function previewGitHubProposal(proposalId: string) {
     const token = ownerToken;
     if (!token || !gatewayBaseUrl) return;
@@ -864,20 +867,23 @@ export default function App() {
     }
   }
   async function decideGitHubProposal(proposalId: string, approve: boolean) {
-    if (!ownerToken || !gatewayBaseUrl) return;
+    const token = ownerToken;
+    if (!token || !gatewayBaseUrl) return;
     setProposalMessage(approve ? "Checking proposal and committing approved change…" : "Rejecting proposal…");
     try {
-      if (approve) await approveGitHubChangeProposal({baseUrl:gatewayBaseUrl,accessToken:ownerToken}, proposalId);
-      else await rejectGitHubChangeProposal({baseUrl:gatewayBaseUrl,accessToken:ownerToken}, proposalId);
+      if (approve) await approveGitHubChangeProposal({baseUrl:gatewayBaseUrl,accessToken:token}, proposalId);
+      else await rejectGitHubChangeProposal({baseUrl:gatewayBaseUrl,accessToken:token}, proposalId);
+      if (ownerTokenRef.current !== token) return;
       setProposalPreview(null);
       await refreshGitHubProposals();
+      if (ownerTokenRef.current !== token) return;
       setProposalMessage(approve ? "Approved change committed to the isolated feature branch." : "Proposal rejected; no GitHub file was changed.");
     } catch (error) {
+      if (ownerTokenRef.current !== token) return;
       setProposalMessage(error instanceof Error ? error.message : "Proposal decision failed.");
       await refreshGitHubProposals();
     }
   }
-
   async function checkLatestBuild() {
     const token = ownerToken;
     if (!token || !gatewayBaseUrl) return;
