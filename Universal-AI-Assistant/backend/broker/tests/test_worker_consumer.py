@@ -264,13 +264,22 @@ class WorkerConsumerTests(unittest.TestCase):
                 staged = Path(temp) / job_id / input_path
                 observed["bytes"] = staged.read_bytes()
                 observed["operation"] = operation
-                return {"status": "completed", "job_id": job_id, "apk": {"summary": "inspected"}, "stderr": "raw-secret-log"}
+                return {
+                    "status": "completed", "job_id": job_id, "operation": operation,
+                    "artifact": {"name": "input.apk", "size_bytes": len(data),
+                                 "sha256": hashlib.sha256(data).hexdigest()},
+                    "apk": {"entry_count": 1, "has_android_manifest": True,
+                            "sample_entries": ["AndroidManifest.xml"]},
+                    "stderr": "raw-secret-log",
+                }
 
             consumer._invoke_worker = fake_invoke
             self.assertTrue(consumer.run_once())
             self.assertEqual(observed["bytes"], data)
             self.assertEqual(observed["operation"], "apk.inspect")
-            self.assertEqual(jobs.completed, {"apk": {"summary": "inspected"}})
+            self.assertEqual(jobs.completed["operation"], "apk.inspect")
+            self.assertEqual(jobs.completed["artifact"]["sha256"], hashlib.sha256(data).hexdigest())
+            self.assertNotIn("stderr", jobs.completed)
             self.assertEqual(jobs.status, "succeeded")
             self.assertFalse((Path(temp) / job.job_id).exists())
 
@@ -287,7 +296,13 @@ class WorkerConsumerTests(unittest.TestCase):
 
             def slow_worker(*args):
                 time.sleep(0.06)
-                return {"status": "completed", "job_id": job.job_id, "apk": {"ok": True}}
+                return {
+                    "status": "completed", "job_id": job.job_id, "operation": "apk.inspect",
+                    "artifact": {"name": "input.apk", "size_bytes": len(data),
+                                 "sha256": hashlib.sha256(data).hexdigest()},
+                    "apk": {"entry_count": 1, "has_android_manifest": True,
+                            "sample_entries": ["AndroidManifest.xml"]},
+                }
 
             consumer._invoke_worker = slow_worker
             self.assertTrue(consumer.run_once())
