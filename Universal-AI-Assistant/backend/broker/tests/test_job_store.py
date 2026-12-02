@@ -73,6 +73,27 @@ class JobStoreTests(unittest.TestCase):
         self.assertEqual(completed.result["finding_count"], 0)
         self.assertIsNone(self.store.claim_next(worker_id="worker-b"))
 
+    def test_worker_state_machine_rejects_duplicate_start_and_finish_before_start(self):
+        job = self.create()
+        lease = self.store.claim_next(worker_id="worker-a")
+        with self.assertRaises(Conflict):
+            self.store.complete(
+                job_id=job.job_id, worker_id="worker-a",
+                lease_token=lease.lease_token, result={"ok": True},
+            )
+        self.store.mark_running(
+            job_id=job.job_id, worker_id="worker-a", lease_token=lease.lease_token,
+        )
+        with self.assertRaises(Conflict):
+            self.store.mark_running(
+                job_id=job.job_id, worker_id="worker-a", lease_token=lease.lease_token,
+            )
+        completed = self.store.complete(
+            job_id=job.job_id, worker_id="worker-a",
+            lease_token=lease.lease_token, result={"ok": True},
+        )
+        self.assertEqual(completed.status, "succeeded")
+
     def test_worker_can_renew_active_lease_and_old_token_remains_valid(self):
         job = self.create()
         lease = self.store.claim_next(worker_id="worker-a", lease_seconds=30)
