@@ -109,5 +109,20 @@ class AgentTeamTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(report["reviewStatus"], "failed")
 
 
+    async def test_unhashable_agent_assignment_is_rejected_as_plan_error(self):
+        malformed = task("bad")
+        malformed["assignedTo"] = ["atlas"]
+        self.assertTrue(any("unknown agent" in item for item in validate_team_plan(
+            "goal", [malformed], False
+        )))
+        called = False
+        async def run(*_args):
+            nonlocal called
+            called = True
+            return {}
+        with self.assertRaises(TeamPlanError):
+            await execute_team("goal", [malformed], run, require_review=False)
+        self.assertFalse(called)
+
 if __name__ == "__main__":
     unittest.main()
