@@ -116,3 +116,39 @@ test("dependent remote agents receive prerequisite findings as an untrusted team
     globalThis.fetch = originalFetch;
   }
 });
+
+
+test("gateway runner truncates provider results to the orchestrator contract", async()=>{
+ const originalFetch=globalThis.fetch;
+ const large="x".repeat(7000);
+ globalThis.fetch=async()=>new Response(JSON.stringify({
+  taskId:"task-1",agentId:"atlas",provider:"gemini",model:"test-model",text:large,finishReason:"stop"
+ }),{status:200,headers:{"Content-Type":"application/json"}});
+ try{
+  const report=await executeRemotePlan(session,plan("atlas",false));
+  assert.equal(report.executions[0].status,"completed");
+  assert.equal(report.executions[0].result.summary.length,1000);
+  assert.equal(report.executions[0].result.details.length,4000);
+ }finally{globalThis.fetch=originalFetch;}
+});
+
+test("gateway runner bounds independent reviewer summaries and findings", async()=>{
+ const originalFetch=globalThis.fetch;
+ globalThis.fetch=async(url)=>{
+  const isReview=String(url).includes("/skeptic/run");
+  return new Response(JSON.stringify({
+   taskId:isReview?"review-task-1":"task-1",
+   agentId:isReview?"skeptic":"atlas",
+   provider:"gemini",model:"test-model",
+   text:isReview?JSON.stringify({approved:true,summary:"s".repeat(3000),findings:Array.from({length:25},()=>"f".repeat(700))}):"done",
+   finishReason:"stop"
+  }),{status:200,headers:{"Content-Type":"application/json"}});
+ };
+ try{
+  const report=await executeRemotePlan(session,plan());
+  assert.equal(report.reviewStatus,"passed");
+  assert.equal(report.review.summary.length,2000);
+  assert.equal(report.review.findings.length,20);
+  assert.equal(report.review.findings[0].length,500);
+ }finally{globalThis.fetch=originalFetch;}
+});
