@@ -1,11 +1,5 @@
 name: Agent core checks
 on:
-  push:
-    branches:
-      - work/universal-ai-assistant-foundation
-    paths:
-      - "Universal-AI-Assistant/**"
-      - ".github/workflows/universal-ai-assistant.yml"
   pull_request:
     paths:
       - "Universal-AI-Assistant/**"
@@ -13,12 +7,13 @@ on:
   workflow_dispatch:
 # Avoid spending runners on superseded commits from the same PR/branch.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.event.pull_request.head.ref || github.ref_name }}
+  group: ${{ github.workflow }}-${{ github.event.pull_request.head.ref || github.ref_name }}
   cancel-in-progress: true
 
 jobs:
   mobile-typecheck:
     runs-on: ubuntu-latest
+    timeout-minutes: 45
     defaults:
       run:
         working-directory: Universal-AI-Assistant/apps/mobile
@@ -27,6 +22,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+          cache: npm
+          cache-dependency-path: Universal-AI-Assistant/apps/mobile/package-lock.json
       - name: Install mobile dependencies
         run: npm install --no-audit --no-fund
       - name: Typecheck mobile app
@@ -46,6 +43,7 @@ jobs:
           sed -n '1,240p' settings.gradle
           echo '--- app/build.gradle ---'
           sed -n '1,200p' app/build.gradle
+      - uses: gradle/actions/setup-gradle@v4
       - name: Build installable debug APK
         working-directory: Universal-AI-Assistant/apps/mobile/android
         run: ./gradlew assembleDebug
