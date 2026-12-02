@@ -120,6 +120,7 @@ async def run_job(job_id: str, operation: str, input_path: str) -> dict:
         payload = response.json()
         if (not isinstance(payload, dict)
                 or payload.get("job_id") != normalized_job_id
+                or not isinstance(payload.get("status"), str)
                 or payload.get("status") not in {"completed", "failed", "cancelled"}
                 or ("operation" in payload and payload.get("operation") != operation)):
             raise HTTPException(status_code=502, detail="Tool worker returned a mismatched or invalid job result.")
