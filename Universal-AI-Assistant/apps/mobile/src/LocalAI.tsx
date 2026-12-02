@@ -27,22 +27,22 @@ const MODELS: ModelOption[] = [
     size: "প্রায় 1.28 GB",
     minimumBytes: 1_250_000_000,
     filename: "Qwen3-1.7B-Q4_K_M.gguf",
-    url: "https://huggingface.co/tauqir02/Qwen3-1.7B-GGUF/resolve/main/Qwen3-1.7B-Q4_K_M.gguf",
-    description: "ভালো মানের উত্তর দেওয়ার জন্য বড় মডেল; ফোনে ধীর হতে পারে।",
+    url: "https://huggingface.co/ggml-org/Qwen3-1.7B-GGUF/resolve/daeb8e2/Qwen3-1.7B-Q4_K_M.gguf",
+    description: "বেশি সক্ষম Quality Mode; কম ক্ষমতার ফোনে ধীর হতে পারে।",
   },
   {
     id: "qwen3-0.6b-q4",
     name: "Qwen3 0.6B · Q4_K_M",
     size: "প্রায় 0.48 GB",
-    minimumBytes: 430_000_000,
+    minimumBytes: 390_000_000,
     filename: "Qwen3-0.6B-Q4_K_M.gguf",
-    url: "https://huggingface.co/tauqir02/Qwen3-0.6B-GGUF/resolve/main/Qwen3-0.6B-Q4_K_M.gguf",
-    description: "কম RAM ও দ্রুত পরীক্ষার জন্য হালকা বিকল্প; উত্তর তুলনামূলক দুর্বল হতে পারে।",
+    url: "https://huggingface.co/unsloth/Qwen3-0.6B-GGUF/resolve/f2d6f9c/Qwen3-0.6B-Q4_K_M.gguf",
+    description: "লো-এন্ড ফোনের জন্য Smooth Mode; বড় মডেলের তুলনায় কম সক্ষম।",
   },
 ];
 
 export default function LocalAI({ knowledge = [] }: LocalAIProps) {
-  const [selected, setSelected] = useState<ModelId>("qwen3-1.7b-q4");
+  const [selected, setSelected] = useState<ModelId>("qwen3-0.6b-q4");
   const [downloaded, setDownloaded] = useState<Partial<Record<ModelId, string>>>({});
   const [modelIndexReady, setModelIndexReady] = useState(false);
   const [modelIndexWritable, setModelIndexWritable] = useState(false);
@@ -289,7 +289,7 @@ export default function LocalAI({ knowledge = [] }: LocalAIProps) {
         <Text style={{ color: "#91a8e8", fontSize: 10, fontWeight: "900", letterSpacing: 1.2 }}>ON-DEVICE INFERENCE · llama.cpp</Text>
       </View>
       <Text style={{ color: "#f3f5ff", fontSize: 18, fontWeight: "800", marginTop: 7 }}>তোমার Local AI</Text>
-      <Text style={{ color: "#aab7d1", fontSize: 12, lineHeight: 18, marginTop: 7 }}>প্রধান পছন্দ Qwen3 1.7B Q4_K_M: ক্ষমতা ও হালকা চালনার ভারসাম্য। কম RAM/ধীর ফোনে 0.6B নাও। একবার ডাউনলোড হলে offline-এ চলবে; ২ GB-এর বেশি মডেল গ্রহণ করা হবে না।</Text>
+      <Text style={{ color: "#aab7d1", fontSize: 12, lineHeight: 18, marginTop: 7 }}>ডিফল্ট Smooth Mode: Qwen3 0.6B Q4_K_M। বেশি সক্ষমতার জন্য 1.7B Quality Mode বেছে নিতে পারো। একবার ডাউনলোড হলে offline-এ চলবে; ২ GB-এর বেশি মডেল গ্রহণ করা হবে না।</Text>
       {MODELS.map(item => (
         <TouchableOpacity key={item.id} onPress={() => setSelected(item.id)} style={{ borderWidth: 1, borderColor: selected === item.id ? "#91aaff" : "#30415f", backgroundColor: selected === item.id ? "#202e49" : "#0d1526", borderRadius: 11, padding: 11, marginTop: 9 }}>
           <Text style={{ color: "#f3f5ff", fontSize: 12, fontWeight: "800" }}>{item.name} · {item.size}</Text>
