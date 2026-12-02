@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import os
 import tempfile
+import time
 import unittest
 from unittest.mock import patch
 
@@ -49,10 +50,10 @@ class ToolAuditTests(unittest.TestCase):
                                     operation="apk.inspect", job_id=job, status="cancel_requested", now=100)
             self.assertIsNone(tool_audit.get_cancellable_job(job))
             tool_audit.record_event("task_retry", "atlas", "tool.cancel_failed",
-                                    operation="apk.inspect", job_id=job, status="failed", now=100)
+                                    operation="apk.inspect", job_id=job, status="failed", now=now)
             self.assertEqual(tool_audit.get_cancellable_job(job)["task_id"], "task_retry")
             tool_audit.record_event("task_retry", "atlas", "tool.completed",
-                                    operation="apk.inspect", job_id=job, status="completed", now=100)
+                                    operation="apk.inspect", job_id=job, status="completed", now=now)
             self.assertIsNone(tool_audit.get_cancellable_job(job))
 
     def test_begin_cancellation_is_single_use_and_failed_attempt_can_retry(self):
@@ -61,8 +62,9 @@ class ToolAuditTests(unittest.TestCase):
             "UAA_DATABASE_URL": "",
         }):
             job = "42345678-1234-4234-8234-123456789012"
+            now = int(time.time())
             tool_audit.record_event("task_atomic", "atlas", "tool.requested",
-                                    operation="apk.inspect", job_id=job, status="requested", now=100)
+                                    operation="apk.inspect", job_id=job, status="requested", now=now)
             persisted = tool_audit.list_events(limit=10)
             self.assertEqual(len(persisted), 1, persisted)
             self.assertTrue(any(event["jobId"] == job and event["eventType"] == "tool.requested"
