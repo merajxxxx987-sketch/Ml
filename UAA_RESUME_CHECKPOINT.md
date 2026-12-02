@@ -282,3 +282,31 @@ These are CI checks only. They do not prove a live provider, deployed gateway, p
 - Earlier run `4cb3415` had one handoff test assertion failure caused by the test fixture URL being 2,041 characters rather than the asserted 2,048. Fixture corrected in `834ce33`; the latest Agent Core unit test run passed after correction.
 - Current safety state: Draft PR #1 remains open and unmerged; latest main SHA is still `96b7b4b75159e91ff0741b17e993cc362bc47b9e`. Do not merge or change main.
 - Next: wait for the latest Android Gradle build and artifact upload; if successful, verify artifact metadata only (do not release to the user until full UAA scope is complete). Continue secure live-provider deployment, signed per-user sessions/workspace ACL, agent-to-worker E2E, approved Personal AI knowledge pipeline, Local AI immutable model/checksum tests, and physical Redmi 13C validation. No deployment, live provider connectivity or device testing is claimed.
+
+
+## Large reliability + Local AI integrity batch — 2026-12-02 (latest)
+- Latest feature-branch head: `50356e6c77b641b4f8745946be4f59d9e70db9c4`.
+- Draft PR #1 remains open/unmerged; base `main` remains `96b7b4b75159e91ff0741b17e993cc362bc47b9e`. Do not merge or modify main.
+- Orchestrator contract aligned with the authenticated Python gateway:
+  - TS plan limit now 8 tasks (was 100); descriptions max 4,000 chars (was 8,000); dependencies max 8; task/dependency IDs must match safe `[A-Za-z0-9_.:-]` format.
+  - Regression tests cover 8/9 task boundary, oversized descriptions/dependencies and unsafe IDs.
+- Gateway runner now respects orchestrator result limits: agent summary <=1,000 chars, details <=4,000; independent reviewer summary <=2,000 and findings <=20 items / 500 chars. Tests cover long provider output and oversized review findings.
+- Local AI integrity:
+  - Added `apps/mobile/src/local-model-integrity.ts` pinned SHA-256 manifest and tests.
+  - Qwen3 0.6B Q4_K_M pinned revision `f2d6f9c`, expected SHA-256 `ac2d97712095a558e31573f62f466a3f9d93990898b0ec79d7c974c1780d524a`.
+  - Qwen3 1.7B Q4_K_M pinned revision `daeb8e2d528a760970442092f6bf1e55c3b659eb`, expected SHA-256 `d2387ca2dbfee2ffabce7120d3770dadca0b293052bc2f0e138fdc940d9bc7b5`.
+  - Hashes sourced from Hugging Face Xet file details (0.6B file page identifies revision f2d6f9c; 1.7B file page identifies pinned daeb8e2 revision).
+  - Added Android native streaming SHA-256 using 1 MiB chunks. It accepts only bounded regular files canonically inside app-private filesDir, maximum 2 GiB.
+  - Local AI verifies checksum before registering a download, before reusing an existing file and again before llama.rn load. Mismatches fail closed and remove the file/index entry.
+  - Added `docs/LOCAL_AI_MODEL_SECURITY.md`; Android-first implementation only. iOS native parity and physical Redmi 13C validation remain pending.
+- CI for latest commit `50356e6`:
+  - Agent Core Unit Tests: 89/89 passed.
+  - Agent Gateway Python tests: 142 passed.
+  - Mobile TypeScript typecheck: passed.
+  - Android JavaScript export: passed.
+  - Tool Worker CI: all 8/8 jobs passed (includes 131 broker tests and 20 worker tests).
+  - Agent Core mobile Android Gradle `assembleDebug` currently still running; artifact upload has not yet been confirmed.
+- Earlier duplicate/cancelled runs correspond to superseded commits and are not current failures.
+- Root checkpoint file is intentionally updated outside the workflow path filters so it does not cancel the active Gradle build.
+- Next: wait for run `46856985954` mobile Gradle build and artifact upload; verify run artifacts. If build fails, inspect logs and fix. Then add strict validation/preservation for corrupted personal-memory storage, add tests, and checkpoint.
+- Do not claim a physical Redmi 13C install, live provider deployment, private gateway deployment or live agent-to-worker production connection. Keep APK unreleased until full UAA scope and user requirements are complete.
