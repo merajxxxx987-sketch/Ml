@@ -147,7 +147,9 @@ async def execute_team(
                     or response.get("taskId") != task["id"]
                     or not isinstance(response.get("text"), str) or not response["text"].strip()):
                 raise RuntimeError("Agent returned a mismatched or empty result.")
-            if len(response["text"]) > 1000:\n                raise RuntimeError("Agent result exceeds the 1,000-character handoff limit.")\n            summary = response["text"]
+            if len(response["text"]) > 1000:
+                raise RuntimeError("Agent result exceeds the 1,000-character handoff limit.")
+            summary = response["text"]
             result = {"taskId": task["id"], "agentId": task["assignedTo"], "summary": summary}
             results[task["id"]] = result
             status[task["id"]] = "completed"
