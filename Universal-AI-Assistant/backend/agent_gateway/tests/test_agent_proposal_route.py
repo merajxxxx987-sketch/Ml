@@ -165,6 +165,22 @@ class AgentProposalRouteTests(unittest.TestCase):
         self.assertEqual(result["text"], "A proposal is waiting for owner review.")
         self.assertEqual(result["toolCalls"][0]["status"], "completed")
 
+    def test_engineering_agent_without_owner_session_cannot_submit_proposal(self):
+        raw = json.dumps({"type": "tool_call", "operation": "github.propose", "arguments": {
+            "path": "Universal-AI-Assistant/README.md", "content": "# change", "message": "docs: change"
+        }})
+        request = app.AgentRunRequest(
+            taskId="proposal-tool-no-session-test",
+            messages=[app.ChatMessage(role="user", content="Try to write a file.")],
+        )
+        with patch.object(app, "_provider_config", return_value={"id": "test", "model": "test"}), \\
+             patch.object(app, "_call_provider", new=AsyncMock(return_value={"text": raw, "finishReason": "stop"})), \\
+             patch.object(app.github_proposals, "create", new=AsyncMock()) as create, \\
+             patch.object(app.tool_audit, "record_event"):
+            result = asyncio.run(app._run_agent("forge", request, None))
+        create.assert_not_awaited()
+        self.assertEqual(result["finishReason"], "tool_failed")
+
     def test_non_engineering_agent_cannot_submit_github_proposal_tool_call(self):
         raw = json.dumps({"type": "tool_call", "operation": "github.propose", "arguments": {
             "path": "Universal-AI-Assistant/README.md", "content": "# unsafe", "message": "docs: change"
