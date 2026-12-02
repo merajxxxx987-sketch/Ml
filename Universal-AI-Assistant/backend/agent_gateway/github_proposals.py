@@ -62,6 +62,10 @@ def _validate(path: str, content: str, message: str) -> str:
         raise HTTPException(status_code=413, detail="Owner-reviewed proposals are limited to 64 KB so the complete change can be previewed in the app.")
     if not isinstance(message, str) or not message.strip() or len(message) > 160:
         raise HTTPException(status_code=400, detail="A concise commit message is required.")
+    try:
+        message.encode("utf-8")
+    except UnicodeEncodeError as error:
+        raise HTTPException(status_code=400, detail="Commit message contains invalid Unicode text.") from error
     if any(ord(character) < 32 and character not in "\\t" for character in message):
         raise HTTPException(status_code=400, detail="Commit message contains unsupported control characters.")
     if any(pattern.search(content) for pattern in github_bridge.SECRET_PATTERNS):
