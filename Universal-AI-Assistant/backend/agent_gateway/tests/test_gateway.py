@@ -232,6 +232,69 @@ class AgentGatewayTests(unittest.TestCase):
         self.assertEqual(stored[0].artifact_id, artifact_id)
         self.assertEqual(stored[0].status, "queued")
 
+    def test_agent_tool_call_receives_completed_durable_worker_result(self):
+        import json
+        from job_store import JobStore
+        secret = "owner-session-signing-secret-at-least-32-bytes"
+        token = self.make_session(secret)
+        artifact_id = "12345678-1234-4234-8234-123456789012"
+        artifact = SimpleNamespace(
+            artifact_id=artifact_id, kind="apk", status="approved",
+            sha256="c" * 64, original_name="sample.apk",
+        )
+        class FakeArtifactStore:
+            def get_metadata(self, **kwargs):
+                return artifact
+        class CompletingJobStore(JobStore):
+            def get_job(self, *, job_id, actor_id):
+                current = super().get_job(job_id=job_id, actor_id=actor_id)
+                if current.status == "queued":
+                    lease = self.claim_next(worker_id="integration-worker")
+                    self.mark_running(
+                        job_id=lease.job.job_id, worker_id=lease.worker_id,
+                        lease_token=lease.lease_token,
+                    )
+                    self.complete(
+                        job_id=lease.job.job_id, worker_id=lease.worker_id,
+                        lease_token=lease.lease_token,
+                        result={"operation":"apk.inspect","summary":"Manifest inspected","finding_count":0},
+                    )
+                    return super().get_job(job_id=job_id, actor_id=actor_id)
+                return current
+        jobs = CompletingJobStore(self.temp.name + "/agent-tool-complete-jobs.sqlite3")
+        replies = [
+            {"text": json.dumps({"type":"tool_call","operation":"apk.inspect"})},
+            {"text": json.dumps({"type":"final","text":"The APK manifest was inspected successfully."})},
+        ]
+        async def fake_provider(*_args):
+            return replies.pop(0)
+        with patch.dict(os.environ, {
+            "UAA_SESSION_SIGNING_SECRET": secret,
+            "UAA_JOB_DB_PATH": self.temp.name + "/agent-tool-complete-jobs.sqlite3",
+            "UAA_TOOL_AUDIT_DB_PATH": self.temp.name + "/agent-tool-complete-audit.sqlite3",
+            "UAA_AGENT_TOOL_WAIT_SECONDS": "3",
+        }, clear=False), patch.object(app, "_artifact_store", return_value=FakeArtifactStore()), \\
+             patch.object(app, "_job_store", return_value=jobs), \\
+             patch.object(app, "_provider_config", return_value={"id":"gemini","model":"test-model"}), \\
+             patch.object(app, "_call_provider", new=AsyncMock(side_effect=fake_provider)):
+            response = self.client.post(
+                "/v1/agents/atlas/run",
+                headers={"Authorization":"Bearer " + token},
+                json={
+                    "taskId":"agent-tool-complete-1", "artifactId":artifact_id,
+                    "messages":[{"role":"user","content":"Inspect this APK safely."}],
+                },
+            )
+        self.assertEqual(response.status_code, 200, response.text)
+        payload = response.json()
+        self.assertEqual(payload["text"], "The APK manifest was inspected successfully.")
+        self.assertEqual(payload["toolCalls"][0]["status"], "succeeded")
+        stored = jobs.list_jobs(actor_id="owner", workspace_id="personal", limit=10)
+        self.assertEqual(len(stored), 1)
+        self.assertEqual(stored[0].status, "succeeded")
+        events = tool_audit.list_events(task_id="agent-tool-complete-1")
+        self.assertIn("tool.completed", [event["eventType"] for event in events])
+
     def test_agent_tool_call_rejects_operation_outside_specialist_allowlist(self):
         import json
         from job_store import JobStore
