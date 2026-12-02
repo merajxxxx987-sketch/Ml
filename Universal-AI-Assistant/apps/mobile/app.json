@@ -5,7 +5,11 @@
     "version": "0.1.0",
     "orientation": "portrait",
     "userInterfaceStyle": "automatic",
-    "android": { "package": "com.rxmeraj.universalaiassistant" },
-    "plugins": []
+    "android": {
+      "package": "com.rxmeraj.universalaiassistant"
+    },
+    "plugins": [
+      "llama.rn"
+    ]
   }
 }
