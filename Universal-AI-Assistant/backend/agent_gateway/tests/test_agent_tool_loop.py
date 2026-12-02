@@ -36,6 +36,34 @@ class ToolLoopTests(unittest.TestCase):
         self.assertEqual(len(result["toolCalls"]), 1)
         self.assertEqual(result["toolCalls"][0]["status"], "completed")
 
+    def test_non_completed_tool_results_stop_before_model_can_claim_success(self):
+        for status, expected in (
+            ("failed", "tool_failed"),
+            ("cancelled", "tool_failed"),
+            ("rejected", "tool_failed"),
+            ("unknown", "tool_failed"),
+            ("queued", "tool_pending"),
+            ("leased", "tool_pending"),
+            ("running", "tool_pending"),
+            ("pending", "tool_pending"),
+            (None, "tool_failed"),
+            (["completed"], "tool_failed"),
+        ):
+            with self.subTest(status=status):
+                model_calls = {"count": 0}
+                async def model(messages):
+                    model_calls["count"] += 1
+                    if model_calls["count"] == 1:
+                        return {"text": json.dumps({"type":"tool_call","operation":"apk.inspect"})}
+                    return {"text": json.dumps({"type":"final","text":"The operation succeeded."})}
+                async def execute(operation, call_index):
+                    return {"job_id":"12345678-1234-1234-1234-123456789012","status":status}
+                result = asyncio.run(run_tool_loop([], model, execute))
+                self.assertEqual(model_calls["count"], 1)
+                self.assertEqual(result["finishReason"], expected)
+                self.assertNotIn("succeeded", result["text"].lower())
+                self.assertEqual(result["toolCalls"][0]["status"], str(status)[:32] if status is not None else "unknown")
+
     def test_hard_tool_call_budget_stops_execution(self):
         count = {"tools":0}
         async def model(messages):
