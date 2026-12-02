@@ -28,7 +28,7 @@ def parse_agent_envelope(raw: str) -> dict:
         if set(value) != {"type", "text"} or not isinstance(value["text"], str) or not value["text"].strip() or len(value["text"]) > MAX_AGENT_FINAL_CHARS:
             raise ToolLoopProtocolError("Invalid final response envelope.")
         return {"type": "final", "text": value["text"]}
-    if set(value) != {"type", "operation"}:
+    if set(value) not in ({"type", "operation"}, {"type", "operation", "arguments"}):
         raise ToolLoopProtocolError("Invalid tool-call envelope.")
     operation = value["operation"]
     if not isinstance(operation, str) or not _OPERATION.fullmatch(operation):
@@ -44,7 +44,7 @@ def parse_agent_envelope(raw: str) -> dict:
 async def run_tool_loop(
     messages: list[dict],
     call_model: Callable[[list[dict]], Awaitable[dict]],
-    execute_tool: Callable[[str, int], Awaitable[dict]],
+    execute_tool: Callable[..., Awaitable[dict]],
     *,
     max_tool_calls: int = MAX_TOOL_CALLS,
 ) -> dict:
