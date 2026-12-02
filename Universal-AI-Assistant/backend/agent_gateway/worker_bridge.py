@@ -118,8 +118,11 @@ async def run_job(job_id: str, operation: str, input_path: str) -> dict:
             raise HTTPException(status_code=502, detail="Tool worker result exceeded its response limit.")
         response.raise_for_status()
         payload = response.json()
-        if not isinstance(payload, dict) or payload.get("status") not in {"completed", "failed", "cancelled"}:
-            raise HTTPException(status_code=502, detail="Tool worker returned an invalid job result.")
+        if (not isinstance(payload, dict)
+                or payload.get("job_id") != normalized_job_id
+                or payload.get("status") not in {"completed", "failed", "cancelled"}
+                or ("operation" in payload and payload.get("operation") != operation)):
+            raise HTTPException(status_code=502, detail="Tool worker returned a mismatched or invalid job result.")
         return payload
     except HTTPException:
         raise
