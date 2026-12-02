@@ -47,6 +47,7 @@ async def dispatch(playbooks: dict, agent_id: str, operation: str, job_id: str, 
         raise ToolDispatchError(error.status_code, error.detail if isinstance(error.detail, str) else "Tool worker request failed.") from error
     if (not isinstance(result, dict)
             or result.get("job_id") != normalized_job_id
+            or not isinstance(result.get("status"), str)
             or result.get("status") not in {"completed", "failed", "cancelled"}
             or ("operation" in result and result.get("operation") != operation)):
         raise ToolDispatchError(502, "Tool worker returned a mismatched or invalid job result.")
