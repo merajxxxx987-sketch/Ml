@@ -27,6 +27,7 @@ from argon2.exceptions import InvalidHashError, VerificationError, VerifyMismatc
 from session_auth import SessionPrincipal, issue_owner_session, verify_session_token
 import github_bridge
 import github_proposals
+import worker_bridge
 import passkey_auth
 import device_lock_auth
 import session_store
