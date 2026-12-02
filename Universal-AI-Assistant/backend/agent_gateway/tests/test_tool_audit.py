@@ -63,6 +63,9 @@ class ToolAuditTests(unittest.TestCase):
             job = "42345678-1234-1234-1234-123456789012"
             tool_audit.record_event("task_atomic", "atlas", "tool.requested",
                                     operation="apk.inspect", job_id=job, status="requested", now=100)
+            persisted = tool_audit.list_events(limit=10)
+            self.assertTrue(any(event["jobId"] == job and event["eventType"] == "tool.requested"
+                                for event in persisted), persisted)
             self.assertEqual(tool_audit.begin_cancellation(job)["task_id"], "task_atomic")
             self.assertIsNone(tool_audit.begin_cancellation(job))
             tool_audit.record_event("task_atomic", "atlas", "tool.cancel_failed",
