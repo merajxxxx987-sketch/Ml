@@ -112,6 +112,31 @@ class WorkerBridgeTests(unittest.TestCase):
         self.assertEqual(captured["url"], "https://worker.example/v1/jobs/" + job_id + "/cancel")
         self.assertEqual(captured["headers"]["Authorization"], "Bearer private-worker-token-that-is-long-enough-123")
 
+    def test_typed_job_dispatch_rejects_mismatched_job_identity_or_operation(self):
+        job_id = "2f2c5d6a-1f87-4bd8-ae9e-8a11c7c9ab31"
+        for payload in (
+            {"job_id":"12345678-1234-4234-8234-123456789012","status":"completed"},
+            {"job_id":job_id,"status":"completed","operation":"source.semgrep"},
+            {"job_id":job_id,"status":"unknown"},
+        ):
+            class FakeResponse:
+                content = b"{}"
+                def raise_for_status(self): return None
+                def json(self): return payload
+            class FakeClient:
+                def __init__(self, **kwargs): pass
+                async def __aenter__(self): return self
+                async def __aexit__(self, *args): return False
+                async def post(self, *args, **kwargs): return FakeResponse()
+            with patch.dict(os.environ, {
+                "UAA_WORKER_URL":"https://worker.example",
+                "UAA_WORKER_TOKEN":"private-worker-token-that-is-long-enough-123",
+            }, clear=True):
+                with patch.object(worker_bridge.httpx, "AsyncClient", FakeClient):
+                    with self.subTest(payload=payload), self.assertRaises(HTTPException) as raised:
+                        asyncio.run(worker_bridge.run_job(job_id, "apk.inspect", "uploads/app.apk"))
+            self.assertEqual(raised.exception.status_code, 502)
+
     def test_typed_job_dispatch_rejects_unknown_operation_and_traversal(self):
         with self.assertRaises(HTTPException):
             asyncio.run(worker_bridge.run_job(
