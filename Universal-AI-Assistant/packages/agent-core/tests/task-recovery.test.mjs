@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { findRemoteRunForTask, resolveRecoveredTaskStatus } from "../../apps/mobile/src/task-recovery.ts";
+import { findRemoteRunForTask, resolveRecoveredTaskStatus } from "../../../apps/mobile/src/task-recovery.ts";
 
 const run = (runId, goal, status) => ({runId,goal,status});
 
