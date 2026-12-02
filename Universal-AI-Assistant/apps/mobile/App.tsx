@@ -452,6 +452,8 @@ export default function App() {
   }
 
   async function runCoordinatedTeam(queueTask?: Task) {
+    const token = ownerToken;
+    const baseUrl = gatewayBaseUrl;
     const goal = queueTask
       ? (queueTask.priority === "urgent" ? "HIGHEST PRIORITY — Admin/ task. " : "") +
         "Execute queued task: " + queueTask.title + "\nMode: " + queueTask.mode +
@@ -459,7 +461,7 @@ export default function App() {
         "\nOwner approval required for implementation: " + (queueTask.requiresApproval ? "yes" : "no")
       : teamGoalInput.trim();
     if (!goal || teamBusy) return;
-    if (!ownerToken || !gatewayBaseUrl) {
+    if (!token || !baseUrl) {
       setTeamMessage("Unlock the owner session and configure the private HTTPS gateway first.");
       return;
     }
@@ -494,7 +496,7 @@ export default function App() {
     ];
     try {
       const result = await runRemoteTeam(
-        {baseUrl:gatewayBaseUrl,accessToken:ownerToken},
+        {baseUrl,accessToken:token},
         {
           goal,
           tasks,
@@ -503,6 +505,7 @@ export default function App() {
         },
         controller.signal,
         status => {
+          if (ownerTokenRef.current !== token) return;
           teamRunIdRef.current = status.runId;
           setTeamRunEvents(status.events ?? []);
           const latestTaskEvent = status.events?.filter(event => event.eventType.startsWith("team.task.")).slice(-1)[0];
@@ -516,13 +519,14 @@ export default function App() {
           );
         },
         runId => {
+          if (ownerTokenRef.current !== token) return;
           teamRunIdRef.current = runId;
           if (queueTask) setTasks(current => current.map(item =>
             item.id === queueTask.id ? {...item,remoteRunId:runId,status:"running"} : item
           ));
         }
       );
-      if (controller.signal.aborted) return;
+      if (controller.signal.aborted || ownerTokenRef.current !== token) return;
       setTeamReport(result);
       if (queueTask) {
         const successful = result.completed === result.total && result.reviewStatus === "passed";
@@ -544,6 +548,7 @@ export default function App() {
         {role:"assistant" as const,content:lines.join("\n\n")}
       ].slice(-24));
     } catch (error) {
+      if (ownerTokenRef.current !== token) return;
       if (queueTask) {
         setTasks(current => current.map(item => item.id === queueTask.id
           ? {...item,status:controller.signal.aborted ? "cancelled" : "failed"} : item));
@@ -555,9 +560,11 @@ export default function App() {
       }
     } finally {
       clearTimeout(timeout);
-      if (teamAbortRef.current === controller) teamAbortRef.current = null;
-      teamRunIdRef.current = null;
-      setTeamBusy(false);
+      if (teamAbortRef.current === controller) {
+        teamAbortRef.current = null;
+        teamRunIdRef.current = null;
+        setTeamBusy(false);
+      }
     }
   }
 
