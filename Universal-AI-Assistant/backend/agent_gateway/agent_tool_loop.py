@@ -33,7 +33,12 @@ def parse_agent_envelope(raw: str) -> dict:
     operation = value["operation"]
     if not isinstance(operation, str) or not _OPERATION.fullmatch(operation):
         raise ToolLoopProtocolError("Invalid tool operation.")
-    return {"type": "tool_call", "operation": operation}
+    arguments = value.get("arguments", {})
+    if "arguments" in value and set(value) != {"type", "operation", "arguments"}:
+        raise ToolLoopProtocolError("Invalid tool-call envelope.")
+    if not isinstance(arguments, dict) or len(json.dumps(arguments, ensure_ascii=False).encode("utf-8")) > 64_000:
+        raise ToolLoopProtocolError("Tool arguments must be a bounded JSON object.")
+    return {"type": "tool_call", "operation": operation, "arguments": arguments}
 
 
 async def run_tool_loop(
@@ -56,7 +61,7 @@ async def run_tool_loop(
             return {"text": envelope["text"], "toolCalls": executions, "finishReason": "stop"}
         if len(executions) >= max_tool_calls:
             break
-        result = await execute_tool(envelope["operation"], len(executions) + 1)
+        result = await execute_tool(envelope["operation"], len(executions) + 1, envelope["arguments"])
         if not isinstance(result, dict):
             raise ToolLoopProtocolError("Trusted tool adapter returned an invalid result shape.")
         # Only bounded typed metadata is returned to the model; never forward raw logs or secrets.
