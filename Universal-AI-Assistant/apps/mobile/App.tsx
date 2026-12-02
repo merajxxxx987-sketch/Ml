@@ -128,8 +128,19 @@ export default function App() {
       setTeamGoalInput("");
       setTeamMessage("Owner session locked. Team report and goal were cleared.");
       setProposalGoal("");
+      setProposalBusy(false);
       setProposalPreview(null);
+      setGithubProposals([]);
       setProposalMessage("Owner session locked. Proposal queue is hidden.");
+      setArtifactBusy(false);
+      setProviderLimits([]);
+      setProviderLimitsLoaded(false);
+      setProviderLimitMessage("Owner session locked. Provider quota details are hidden.");
+      setToolAuditEvents([]);
+      setToolAuditMessage("Owner session locked. Worker activity is hidden.");
+      setWorkerTools({});
+      setWorkerProbeMessage("Owner session locked. Private worker details are hidden.");
+      setGithubBridgeMessage("Owner session locked. Build status is hidden.");
     }
   }, [ownerToken]);
 
