@@ -109,3 +109,15 @@ These are CI checks only. They do not prove a live provider, deployed gateway, p
 - Fine-tuning on device is intentionally not claimed. The practical low-storage learning approach is user-approved local retrieval memory. Actual weight training would need a separate adapter/fine-tuning pipeline and is not suitable to promise on this phone.
 - Changes: `3fe1b5c0e24066d76923daef2f9b37eb3ef6bd07` (Qwen3 tuning, persistent chat, retrieval memory), `e1d6112d4c016918ad221b156f472987dfb8435f` (agent lesson approval and persistent LocalAI mount), `12a139687302a7055dd6baa1afd7ae3dac5ecd7d` (invalid GGUF recovery), `80eea1259720f2d43ceeaeff815ae15b8f860bc0` (chat controls).
 - CI status: workflows were started for `e1d6112d4c016918ad221b156f472987dfb8435f` (Agent Core run 46836103344; Tool Worker run 46836103320), but subsequent commits may cancel those runs. Do not mark the final branch head verified until fresh workflows on the latest checkpoint commit finish successfully.
+
+
+## Final pass for this work session — 2026-12-02
+- Team home copy now reflects nine specialists plus the tenth Personal AI.
+- The Personal tab remains mounted but hidden while other tabs are active, preserving the loaded native inference context during normal tab navigation.
+- Specialist chat now offers an explicit owner action to save the latest agent reply into private Personal AI retrieval memory. The UI explains that this does not fine-tune model weights.
+- LocalAI receives approved notes as a bounded context block (up to 12 recent notes / 5,000 characters), stores the last 30 chat messages locally, and offers a clear-chat action.
+- Local AI generation uses Qwen3 non-thinking mode suffix `/no_think`, Android-oriented sampling (temperature 0.7, top_p 0.8, top_k 20), 2,048 context and 64 batch size.
+- The model index is fail-closed: unreadable saved model metadata is not overwritten automatically, and downloading remains disabled until the index can be read safely.
+- Final source commits in this pass: `3fe1b5c0e24066d76923daef2f9b37eb3ef6bd07`, `e1d6112d4c016918ad221b156f472987dfb8435f`, `12a139687302a7055dd6baa1afd7ae3dac5ecd7d`, `80eea1259720f2d43ceeaeff815ae15b8f860bc0`, `feaf7d2dd692e58510338ea2eaebde7a91463856`, `12052befa449188e7555f270859bbcc370906ca0`, `5058e50a1403d970917abbcf6dc62a13134734dd`.
+- Current branch head before this checkpoint update: `5058e50a1403d970917abbcf6dc62a13134734dd`.
+- CI runs created for an earlier intermediate commit were cancelled after subsequent pushes. The latest branch head has no reported status checks yet. Do not report the test suite as passing until fresh CI completes on the checkpoint commit.
