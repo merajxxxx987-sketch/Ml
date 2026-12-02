@@ -45,13 +45,16 @@ async def dispatch(playbooks: dict, agent_id: str, operation: str, job_id: str, 
         result = await worker_bridge.run_job(normalized_job_id, operation, input_path)
     except HTTPException as error:
         raise ToolDispatchError(error.status_code, error.detail if isinstance(error.detail, str) else "Tool worker request failed.") from error
-    if not isinstance(result, dict) or result.get("job_id") not in (None, normalized_job_id):
-        raise ToolDispatchError(502, "Tool worker returned a mismatched job result.")
+    if (not isinstance(result, dict)
+            or result.get("job_id") != normalized_job_id
+            or result.get("status") not in {"completed", "failed", "cancelled"}
+            or ("operation" in result and result.get("operation") != operation)):
+        raise ToolDispatchError(502, "Tool worker returned a mismatched or invalid job result.")
     return {
         "agentId": agent_id,
         "operation": operation,
         "jobId": normalized_job_id,
-        "status": result.get("status", "completed"),
+        "status": result["status"],
         "result": result,
         "execution": "private-typed-worker",
     }
