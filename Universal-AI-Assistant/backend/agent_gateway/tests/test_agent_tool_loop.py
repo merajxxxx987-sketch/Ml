@@ -56,7 +56,7 @@ class ToolLoopTests(unittest.TestCase):
                     if model_calls["count"] == 1:
                         return {"text": json.dumps({"type":"tool_call","operation":"apk.inspect"})}
                     return {"text": json.dumps({"type":"final","text":"The operation succeeded."})}
-                async def execute(operation, call_index):
+                async def execute(operation, call_index, arguments=None):
                     return {"job_id":"12345678-1234-1234-1234-123456789012","status":status}
                 result = asyncio.run(run_tool_loop([], model, execute))
                 self.assertEqual(model_calls["count"], 1)
@@ -68,7 +68,7 @@ class ToolLoopTests(unittest.TestCase):
         count = {"tools":0}
         async def model(messages):
             return {"text": json.dumps({"type":"tool_call","operation":"apk.inspect"})}
-        async def execute(operation, call_index):
+        async def execute(operation, call_index, arguments=None):
             self.assertEqual(call_index, count["tools"] + 1)
             count["tools"] += 1
             return {"status":"completed"}
@@ -80,7 +80,7 @@ class ToolLoopTests(unittest.TestCase):
     def test_rejects_invalid_model_adapter_shape(self):
         async def model(messages):
             return {"unexpected": "payload"}
-        async def execute(operation, call_index):
+        async def execute(operation, call_index, arguments=None):
             raise AssertionError("tool must not run")
         with self.assertRaises(ToolLoopProtocolError):
             asyncio.run(run_tool_loop([], model, execute))
@@ -88,7 +88,7 @@ class ToolLoopTests(unittest.TestCase):
     def test_rejects_invalid_tool_adapter_shape(self):
         async def model(messages):
             return {"text": json.dumps({"type":"tool_call","operation":"apk.inspect"})}
-        async def execute(operation, call_index):
+        async def execute(operation, call_index, arguments=None):
             return ["not", "an", "object"]
         with self.assertRaises(ToolLoopProtocolError):
             asyncio.run(run_tool_loop([], model, execute))
@@ -100,7 +100,7 @@ class ToolLoopTests(unittest.TestCase):
             if len(seen) == 1:
                 return {"text": json.dumps({"type":"tool_call","operation":"apk.inspect"})}
             return {"text": json.dumps({"type":"final","text":"Done"})}
-        async def execute(operation, call_index):
+        async def execute(operation, call_index, arguments=None):
             return {
                 "job_id":"12345678-1234-1234-1234-123456789012",
                 "status":"completed",
@@ -118,7 +118,7 @@ class ToolLoopTests(unittest.TestCase):
     def test_tool_budget_rejects_boolean_and_values_above_hard_limit(self):
         async def model(messages):
             return {"text": json.dumps({"type":"final","text":"Done"})}
-        async def execute(operation, call_index):
+        async def execute(operation, call_index, arguments=None):
             raise AssertionError("tool must not run")
         for value in (True, -1, 4):
             with self.subTest(value=value), self.assertRaises(ValueError):
