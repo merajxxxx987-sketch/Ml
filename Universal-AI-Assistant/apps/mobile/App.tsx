@@ -262,6 +262,7 @@ export default function App() {
     setUnlockStatus("Verifying with the private gateway…");
     try {
       const result = await unlockOwner(gatewayBaseUrl, match[1]);
+      ownerTokenRef.current = result.accessToken;
       setOwnerToken(result.accessToken);
       setUnlockInput("");
       setUnlockStatus("Owner controls unlocked for this app session only. Restarting the app will lock them again.");
@@ -374,6 +375,7 @@ export default function App() {
       const result = await authenticateOwnerWithDeviceLock(gatewayBaseUrl,{
         deviceId,challengeId:challenge.challengeId,signature
       });
+      ownerTokenRef.current = result.accessToken;
       setOwnerToken(result.accessToken);
       setDeviceLockMessage("Owner unlocked with Android device verification. Session stays in app memory only.");
       setUnlockStatus("Owner controls unlocked using fingerprint or screen lock.");
