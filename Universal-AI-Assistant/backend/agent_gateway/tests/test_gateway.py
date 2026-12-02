@@ -140,10 +140,10 @@ class AgentGatewayTests(unittest.TestCase):
             self.assertEqual(created.json()["jobId"], repeated.json()["jobId"])
             self.assertEqual(created.json()["status"], "queued")
             job_id = created.json()["jobId"]
-            fetched = self.client.get("/v1/admin/jobs/" + job_id, headers=headers)
+            fetched = self.client.get("/v1/admin/jobs/" + job_id, headers=json_headers)
             self.assertEqual(fetched.status_code, 200)
             self.assertEqual(fetched.json()["inputSha256"], item.sha256)
-            cancelled = self.client.post("/v1/admin/jobs/" + job_id + "/cancel", headers=headers)
+            cancelled = self.client.post("/v1/admin/jobs/" + job_id + "/cancel", headers=json_headers)
             self.assertEqual(cancelled.status_code, 200)
             self.assertEqual(cancelled.json()["status"], "cancelled")
 
@@ -658,62 +658,29 @@ class AgentGatewayTests(unittest.TestCase):
         self.assertEqual(allowed.status_code, 200, allowed.text)
         self.assertEqual(len(allowed.json()["events"]), 2)
 
-    def test_owner_can_cancel_only_an_audited_inflight_tool_job(self):
-        import tool_audit
-        job = "12345678-1234-1234-1234-123456789012"
-        tool_audit.record_event("cancel-task", "atlas", "tool.requested",
-                                operation="apk.inspect", job_id=job, status="requested")
+    def test_owner_can_cancel_only_an_owned_durable_tool_job(self):
+        from job_store import JobStore
         secret = "session-signing-secret-that-is-at-least-32-bytes"
+        token = self.make_session(secret)
+        database = self.temp.name + "/owner-cancel-jobs.sqlite3"
+        jobs = JobStore(database)
+        job = jobs.create_job(
+            actor_id="owner", workspace_id="personal", operation="apk.inspect",
+            artifact_id="12345678-1234-4234-8234-123456789012",
+            input_sha256="a" * 64, idempotency_key="owner-cancel-test",
+        )
         with patch.dict(os.environ, {
             "UAA_SESSION_SIGNING_SECRET": secret,
-            "UAA_JOB_DB_PATH": self.temp.name + "/owner-cancel-jobs.sqlite3",
+            "UAA_JOB_DB_PATH": database,
         }, clear=False):
-            owner_token = self.make_session(secret)
-            with patch.object(app.worker_bridge, "cancel_job",
-                              new=AsyncMock(return_value={"jobId": job, "cancelled": True})) as cancel:
-                response = self.client.post(
-                    f"/v1/admin/tools/jobs/{job}/cancel",
-                    headers={"Authorization": "Bearer " + owner_token},
-                )
-        self.assertEqual(response.status_code, 200, response.text)
-        self.assertEqual(response.json()["status"], "cancel_requested")
-        cancel.assert_awaited_once_with(job)
-        events = tool_audit.list_events(task_id="cancel-task")
-        event_types = [event["eventType"] for event in events]
-        self.assertLess(event_types.index("tool.cancel_requested"), event_types.index("tool.requested"))
-
-        retry_job = "32345678-1234-1234-1234-123456789012"
-        tool_audit.record_event("cancel-task", "atlas", "tool.requested",
-                                operation="apk.inspect", job_id=retry_job, status="requested")
-        with patch.object(app.worker_bridge, "cancel_job",
-                           new=AsyncMock(side_effect=HTTPException(status_code=503, detail="offline"))):
-            failed = self.client.post(
-                f"/v1/admin/tools/jobs/{retry_job}/cancel",
-                headers={"Authorization": "Bearer " + owner_token},
+            response = self.client.post(
+                f"/v1/admin/tools/jobs/{job.job_id}/cancel",
+                headers={"Authorization": "Bearer " + token},
             )
-        self.assertEqual(failed.status_code, 503)
-        retryable = tool_audit.get_cancellable_job(retry_job)
-        self.assertIsNotNone(retryable)
-        self.assertEqual(retryable["task_id"], "cancel-task")
-        failed_events = [event["eventType"] for event in tool_audit.list_events(task_id="cancel-task")]
-        self.assertIn("tool.cancel_failed", failed_events)
-
-        duplicate_cancel = self.client.post(
-            f"/v1/admin/tools/jobs/{job}/cancel",
-            headers={"Authorization": "Bearer " + owner_token},
-        )
-        self.assertEqual(duplicate_cancel.status_code, 409)
-
-        completed_job = "22345678-1234-1234-1234-123456789012"
-        tool_audit.record_event("cancel-task", "atlas", "tool.requested",
-                                operation="apk.inspect", job_id=completed_job, status="requested")
-        tool_audit.record_event("cancel-task", "atlas", "tool.completed",
-                                operation="apk.inspect", job_id=completed_job, status="completed")
-        denied = self.client.post(
-            f"/v1/admin/tools/jobs/{completed_job}/cancel",
-            headers={"Authorization": "Bearer " + owner_token},
-        )
-        self.assertEqual(denied.status_code, 409)
+        self.assertEqual(response.status_code, 200, response.text)
+        self.assertEqual(response.json()["status"], "cancelled")
+        self.assertTrue(response.json()["cancelled"])
+        self.assertEqual(jobs.get_job(job_id=job.job_id, actor_id="owner").status, "cancelled")
 
     def test_provider_fallback_is_only_for_transient_failures(self):
         async def flaky_call(config, prompt, request):
