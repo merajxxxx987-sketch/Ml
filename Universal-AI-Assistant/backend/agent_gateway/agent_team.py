@@ -41,7 +41,8 @@ def validate_team_plan(goal: str, tasks: list[dict], require_review: bool) -> li
             errors.append(f"Task {task_id} needs a title of 1–200 characters.")
         if not isinstance(task.get("description"), str) or not task["description"].strip() or len(task["description"]) > 4000:
             errors.append(f"Task {task_id} needs a description of 1–4000 characters.")
-        if task.get("assignedTo") not in AGENT_IDS:
+        assigned_to = task.get("assignedTo")
+        if not isinstance(assigned_to, str) or assigned_to not in AGENT_IDS:
             errors.append(f"Task {task_id} has an unknown agent.")
         deps = task.get("dependsOn", [])
         if not isinstance(deps, list) or len(deps) > MAX_TASKS or any(not isinstance(dep, str) or not _ID.fullmatch(dep) for dep in deps):
