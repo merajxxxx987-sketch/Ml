@@ -683,7 +683,7 @@ export default function App() {
       if (ownerTokenRef.current === token) setArtifactBusy(false);
     }
   }
-  async function scanOwnedArtifact(() {
+  async function scanOwnedArtifact() {
     const token = ownerToken;
     const baseUrl = gatewayBaseUrl;
     const selectedArtifactId = ownedArtifact?.artifactId;
@@ -705,7 +705,7 @@ export default function App() {
       if (ownerTokenRef.current === token) setArtifactBusy(false);
     }
   }
-  async function submitArtifactJob((operation: ArtifactJobOperation) {
+  async function submitArtifactJob(operation: ArtifactJobOperation) {
     const token = ownerToken;
     const baseUrl = gatewayBaseUrl;
     const selectedArtifactId = ownedArtifact?.artifactId;
@@ -797,7 +797,7 @@ export default function App() {
     }) + " (Bangladesh time)";
   }
 
-  async function checkGitHubBridge(() {
+  async function checkGitHubBridge() {
     const token = ownerToken;
     if (!token || !gatewayBaseUrl) return;
     try {
@@ -811,7 +811,7 @@ export default function App() {
     }
   }
 
-  async function refreshGitHubProposals(() {
+  async function refreshGitHubProposals() {
     const token = ownerToken;
     if (!token || !gatewayBaseUrl) return;
     setProposalMessage("Loading owner approval queue…");
@@ -852,7 +852,7 @@ export default function App() {
     }
   }
 
-  async function previewGitHubProposal((proposalId: string) {
+  async function previewGitHubProposal(proposalId: string) {
     const token = ownerToken;
     if (!token || !gatewayBaseUrl) return;
     try {
@@ -878,7 +878,7 @@ export default function App() {
     }
   }
 
-  async function checkLatestBuild(() {
+  async function checkLatestBuild() {
     const token = ownerToken;
     if (!token || !gatewayBaseUrl) return;
     try {
@@ -898,7 +898,7 @@ export default function App() {
       if (ownerTokenRef.current === token) setGithubBridgeMessage(error instanceof Error ? error.message : "Latest build status check failed.");
     }
   }
-  async function buildAndroidApk(() {
+  async function buildAndroidApk() {
     const token = ownerToken;
     if (!token || !gatewayBaseUrl) return;
     setGithubBridgeMessage("Requesting GitHub Actions debug APK build…");
