@@ -280,8 +280,13 @@ class WorkerConsumerTests(unittest.TestCase):
             )
             relayed = []
             consumer._relay_cancel = lambda job_id, operation: relayed.append((job_id, operation))
+            # Keep staging out of this timing-sensitive test so the first status
+            # read is deterministically before dispatch and the second during execution.
+            consumer._stage_with_heartbeat = lambda _lease: "input.apk"
             consumer._invoke_worker = lambda *args: (
-                time.sleep(0.04) or {"status": "completed", "job_id": job.job_id}
+                time.sleep(0.08) or {
+                    "status": "completed", "job_id": job.job_id, "operation": "apk.inspect"
+                }
             )
             self.assertTrue(consumer.run_once())
             self.assertEqual(relayed, [(job.job_id, "apk.inspect")])
