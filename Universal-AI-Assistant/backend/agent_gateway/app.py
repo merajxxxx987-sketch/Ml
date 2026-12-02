@@ -592,22 +592,28 @@ async def _run_agent(
                         )
                         if current.workspace_id != principal.workspace_id:
                             raise BrokerUnauthorized("job belongs to another workspace")
-                    status = current.status
-                    if status == "succeeded":
+                    broker_status = current.status
+                    status = (
+                        "completed" if broker_status == "succeeded"
+                        else "failed" if broker_status == "failed"
+                        else "cancelled" if broker_status == "cancelled"
+                        else "pending"
+                    )
+                    if broker_status == "succeeded":
                         summary = json.dumps(current.result or {}, ensure_ascii=False, separators=(",", ":"))[:4000]
                         tool_audit.record_event(
                             request.task_id, agent_id, "tool.completed",
                             operation=operation, job_id=job.job_id, status="completed",
                             metadata={"provider": provider},
                         )
-                    elif status == "failed":
+                    elif broker_status == "failed":
                         summary = "Broker job failed: " + str(current.error_code or "worker_failed")[:100]
                         tool_audit.record_event(
                             request.task_id, agent_id, "tool.failed",
                             operation=operation, job_id=job.job_id, status="failed",
                             metadata={"provider": provider, "errorCode": str(current.error_code or "worker_failed")},
                         )
-                    elif status == "cancelled":
+                    elif broker_status == "cancelled":
                         summary = "Broker job was cancelled."
                         tool_audit.record_event(
                             request.task_id, agent_id, "tool.cancelled",
@@ -615,7 +621,7 @@ async def _run_agent(
                             metadata={"provider": provider},
                         )
                     else:
-                        summary = "Broker job is still " + status + "; the owner can monitor or cancel it in Admin."
+                        summary = "Broker job is still " + str(broker_status) + "; the owner can monitor or cancel it in Admin."
                     return {"job_id": job.job_id, "status": status, "summary": summary}
                 except (BrokerError, ArtifactError, ArtifactNotFound, ValueError) as error:
                     tool_audit.record_event(
