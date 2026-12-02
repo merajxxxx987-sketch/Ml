@@ -60,7 +60,7 @@ def _validate(path: str, content: str, message: str) -> str:
         raise HTTPException(status_code=400, detail="Proposal content contains invalid Unicode text.") from error
     if content_size > MAX_PROPOSAL_BYTES:
         raise HTTPException(status_code=413, detail="Owner-reviewed proposals are limited to 64 KB so the complete change can be previewed in the app.")
-    if not content.strip() or "\\x00" in content:
+    if not content.strip() or chr(0) in content:
         raise HTTPException(status_code=400, detail="Proposal content must be non-empty text without NUL characters.")
     if not isinstance(message, str) or not message.strip() or len(message) > 160:
         raise HTTPException(status_code=400, detail="A concise commit message is required.")
