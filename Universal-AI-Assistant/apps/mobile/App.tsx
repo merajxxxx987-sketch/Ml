@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import LocalAI from "./src/LocalAI";
-import { ActivityIndicator, Alert, SafeAreaView, ScrollView, Share, StyleSheet, Text, TextInput, TouchableOpacity, View } from "react-native";
+import { ActivityIndicator, Alert, BackHandler, SafeAreaView, ScrollView, Share, StyleSheet, Text, TextInput, TouchableOpacity, View } from "react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import * as DocumentPicker from "expo-document-picker";
 import { StatusBar as ExpoStatusBar } from "expo-status-bar";
@@ -39,6 +39,16 @@ function isStoredTask(value: unknown): value is Task {
 
 export default function App() {
   const [tab,setTab] = useState<Tab>("home");
+  useEffect(() => {
+    const subscription = BackHandler.addEventListener("hardwareBackPress", () => {
+      if (tab !== "home") {
+        setTab("home");
+        return true;
+      }
+      return false;
+    });
+    return () => subscription.remove();
+  }, [tab]);
   const [input,setInput] = useState("");
   const [personalMemoryInput,setPersonalMemoryInput] = useState("");
   const [personalMemorySearch,setPersonalMemorySearch] = useState("");
