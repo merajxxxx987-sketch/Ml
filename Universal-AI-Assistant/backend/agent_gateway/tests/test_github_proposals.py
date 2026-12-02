@@ -115,6 +115,7 @@ class GitHubProposalTests(unittest.IsolatedAsyncioTestCase):
             (None, "safe", "test: invalid"),
             ("Universal-AI-Assistant/apps/mobile/a.ts", None, "test: invalid"),
             ("Universal-AI-Assistant/apps/mobile/a.ts", "safe", None),
+            ("Universal-AI-Assistant/apps/mobile/a.ts", "safe", chr(0xD800)),
             ("Universal-AI-Assistant/apps/mobile/a.ts", chr(0xD800), "test: invalid"),
         )
         for path, content, message in invalid_inputs:
