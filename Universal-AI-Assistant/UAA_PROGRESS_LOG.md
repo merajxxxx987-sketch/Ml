@@ -350,3 +350,13 @@
 - Fresh Agent Core and Tool Worker runs for the fix (45107896885 and 45107896895) again failed before runner allocation; their jobs also have no steps. No tests, typecheck, image build or APK build ran.
 - Public GitHub status search did not indicate an active Actions-wide outage at the time checked. The remaining runner issue therefore cannot be attributed to a repository source error from available evidence; account/repository Actions eligibility, included private-repo compute usage, runner service provisioning or an account-specific GitHub incident must be checked in GitHub settings/support. Do not enable paid usage or self-hosted infrastructure without owner approval.
 - PR #1 remains Open, Draft and Unmerged; main remains untouched. Approximate engineering progress remains 76%; this is not verification or deployment completion.
+
+
+## 2026-12-02 — Agent/Broker/Worker result lifecycle hardening
+- Tightened worker bridge and dispatcher response validation: exact job ID, known string status, and operation match when returned.
+- Fixed a false-success path in the agent tool loop. Only `completed` tool results may be returned to the model for another turn. Failed, cancelled, rejected, malformed and still-running results now stop immediately with explicit `tool_failed` / `tool_pending` finish reasons.
+- Normalized Broker `succeeded` → tool-loop `completed`; Broker `failed` / `cancelled` remain failures; queued/leased/running → pending.
+- Added regression tests asserting the model cannot emit a successful final answer after a failed, cancelled or pending tool operation.
+- Tool Worker workflow run 46871424540 passed all 8 jobs. Agent Core run 46871424586 passed Gateway Tests and Unit Tests; Mobile TypeScript Check was cancelled by later commits. No fresh workflow status was available for the latest code at checkpoint time, so new changes are CI-unverified.
+- No private gateway/worker deployment, live provider execution, APK artifact or physical Redmi 13C validation is confirmed.
+- Estimated engineering progress: 84% (engineering estimate only; not release readiness).
