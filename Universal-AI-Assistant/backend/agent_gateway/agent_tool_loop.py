@@ -36,7 +36,13 @@ def parse_agent_envelope(raw: str) -> dict:
     arguments = value.get("arguments", {})
     if "arguments" in value and set(value) != {"type", "operation", "arguments"}:
         raise ToolLoopProtocolError("Invalid tool-call envelope.")
-    if not isinstance(arguments, dict) or len(json.dumps(arguments, ensure_ascii=False).encode("utf-8")) > 64_000:
+    if not isinstance(arguments, dict):
+        raise ToolLoopProtocolError("Tool arguments must be a bounded JSON object.")
+    try:
+        argument_size = len(json.dumps(arguments, ensure_ascii=False).encode("utf-8"))
+    except (TypeError, ValueError, UnicodeEncodeError) as error:
+        raise ToolLoopProtocolError("Tool arguments must contain valid UTF-8 JSON values.") from error
+    if argument_size > 64_000:
         raise ToolLoopProtocolError("Tool arguments must be a bounded JSON object.")
     return {"type": "tool_call", "operation": operation, "arguments": arguments}
 
