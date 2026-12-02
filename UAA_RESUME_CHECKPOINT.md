@@ -169,3 +169,12 @@ These are CI checks only. They do not prove a live provider, deployed gateway, p
 - New CI triggered for commit `b19b081`: Agent Core run `46844160311` and Tool Worker run `46844160283`; they were queued at the time of this update. Recheck their final job results before marking this change verified.
 - Next: (1) verify both new CI runs and fix any failures; (2) add focused regression tests for queue-to-team mapping/status lifecycle; (3) harden team-run recovery and progress across app restarts; (4) finish private gateway/worker deployment and typed agent-tool execution; (5) pin and SHA-256 verify Local AI model artifacts; (6) test llama.rn and benchmark both Qwen models on Redmi 13C; (7) complete visual/accessibility QA and only then final APK.
 - PR #1 remains open, Draft and unmerged. `main` remains untouched. No production gateway/worker deployment or physical-device test is claimed. Do not share an APK until all user completion criteria are met.
+
+
+## Resume update — 2026-12-02 (Mobile CI typecheck repair)
+- Verified Agent Core run `46844247565`: unit-tests passed and gateway-tests passed; mobile-typecheck failed, so JS export and APK build were skipped.
+- Verified Tool Worker run `46844247494`: all 8 jobs passed (JADX/APKTool image, Android SDK image, security scanner image, MobSF compose, worker tests, private gateway/worker compose, broker tests).
+- Retrieved the exact mobile TypeScript errors from the failed job logs: PersonalMemory sourceType literals widened to string at App.tsx lines 799 and 810; team button passed a function whose optional Task argument conflicted with React Native's press event at line 871.
+- Fixed those three errors in commit `c1ef946d3a692f7b1128b76e1f9f5ef0c4ab58af`: literal narrowing with `as const`, and an explicit no-argument onPress callback.
+- No fresh CI run was returned for `c1ef946` by the current PR-triggered workflow lookup at checkpoint time. Recheck the PR's latest check runs; do not claim the typecheck fix or APK build has passed until a run on this commit completes.
+- Next: run/retrigger PR checks for `c1ef946`; if green, confirm Android JS export, native prebuild and debug APK artifact; then add queue lifecycle tests and restart-safe remote-run recovery. Keep PR #1 Draft, do not merge, and keep main untouched.
