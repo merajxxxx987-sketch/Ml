@@ -305,7 +305,7 @@ export default function App() {
         ? "\n\nBroker tools: " + result.toolCalls.map(call=>call.operation+" · "+call.status+
             (call.jobId?" · "+call.jobId:"")).join("\n")
         : "";
-      setChatMessages(current=>[...current,{role:"assistant",content:result.text+toolSummary}].slice(-24));
+      setChatMessages(current=>[...current,{role:"assistant" as const,content:result.text+toolSummary}].slice(-24));
       setChatMessage(result.provider + " · " + result.model + " · " + result.finishReason +
         (ownedArtifact?.status === "approved" ? " · approved artifact attached" : " · no artifact attached"));
       if (result.toolCalls?.some(call=>call.jobId)) {
@@ -412,8 +412,8 @@ export default function App() {
       );
       setTeamMessage(result.completed+"/"+result.total+" agent tasks completed · independent review: "+result.reviewStatus);
       setChatMessages(current=>[...current,
-        {role:"user",content:"TEAM REQUEST: "+goal},
-        {role:"assistant",content:lines.join("\n\n")}
+        {role:"user" as const,content:"TEAM REQUEST: "+goal},
+        {role:"assistant" as const,content:lines.join("\n\n")}
       ].slice(-24));
     } catch (error) {
       if (!controller.signal.aborted) {
