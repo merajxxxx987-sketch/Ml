@@ -370,12 +370,13 @@ export default function App() {
     setTeamHistoryMessage("Loading saved team result…");
     try {
       const saved = await fetchRemoteTeamRun({baseUrl:gatewayBaseUrl,accessToken:ownerToken},runId);
+      setTeamRunEvents(saved.events ?? []);
       if (!saved.report) {
+        setTeamReport(null);
         setTeamHistoryMessage("This run has no final report yet · status: " + saved.status);
         return;
       }
       setTeamReport({...saved.report,teamId:saved.runId});
-      setTeamRunEvents(saved.events ?? []);
       setTeamMessage("Loaded saved team report · " + saved.status);
       setTeamHistoryMessage("Saved result loaded from the private gateway.");
     } catch (error) {
