@@ -115,7 +115,7 @@ class GitHubProposalTests(unittest.IsolatedAsyncioTestCase):
             (None, "safe", "test: invalid"),
             ("Universal-AI-Assistant/apps/mobile/a.ts", None, "test: invalid"),
             ("Universal-AI-Assistant/apps/mobile/a.ts", "safe", None),
-            ("Universal-AI-Assistant/apps/mobile/a.ts", "\\ud800", "test: invalid"),
+            ("Universal-AI-Assistant/apps/mobile/a.ts", chr(0xD800), "test: invalid"),
         )
         for path, content, message in invalid_inputs:
             with self.subTest(path=path, content_type=type(content).__name__):
@@ -127,7 +127,7 @@ class GitHubProposalTests(unittest.IsolatedAsyncioTestCase):
             await github_proposals.create(
                 "Universal-AI-Assistant/apps/mobile/a.ts",
                 "export const safe = true;",
-                "test: invalid\\nmessage",
+                "test: invalid" + chr(10) + "message",
             )
         self.assertEqual(raised.exception.status_code, 400)
 
