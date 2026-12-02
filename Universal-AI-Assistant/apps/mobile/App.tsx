@@ -272,30 +272,60 @@ export default function App() {
 
 
   async function handleOwnerLock() {
-    const token = ownerToken;
+    const token = ownerTokenRef.current;
     const activeTeamRunId = teamRunIdRef.current;
+
+    // Lock locally first. Network cancellation/revocation must never keep the
+    // in-memory owner controls available while a request is waiting.
+    ownerTokenRef.current = null;
+    setOwnerToken(null);
+    teamAbortRef.current?.abort();
+    teamRunIdRef.current = null;
+    setChatMessages([]);
+    setChatInput("");
+    setChatBusy(false);
+    setTeamReport(null);
+    setTeamBusy(false);
+    setTeamHistory([]);
+    setTeamRunEvents([]);
+    setTeamGoalInput("");
+    setProposalGoal("");
+    setProposalPreview(null);
+    setGithubProposals([]);
+    setOwnedArtifacts([]);
+    setBrokerJobs([]);
+    setOwnedArtifact(null);
+    setArtifactJob(null);
+    setToolAuditEvents([]);
+    setWorkerTools({});
+    setArtifactMessage("Owner session is locked; private artifact and job details are hidden.");
+    setProposalMessage("Owner session locked. Proposal queue is hidden.");
+    setTeamHistoryMessage("Owner session locked. Saved team history is hidden.");
+    setTeamMessage("Owner session locked. Team report and goal were cleared.");
+    setChatMessage("Owner session locked. In-memory chat was cleared.");
+    setUnlockStatus(token ? "Owner controls locked locally; revoking the server session…" : "Owner session locked locally.");
+
     if (token && gatewayBaseUrl && activeTeamRunId) {
       try {
         await cancelRemoteTeamRun({baseUrl:gatewayBaseUrl,accessToken:token}, activeTeamRunId);
       } catch {
-        // Local abort below still stops waiting; server status remains available for later review.
+        // Local abort still stops waiting; server cancellation may be confirmed later.
       }
     }
-    teamAbortRef.current?.abort();
-    teamRunIdRef.current = null;
     if (token && gatewayBaseUrl) {
       try {
         const result = await revokeOwnerSession({baseUrl:gatewayBaseUrl,accessToken:token});
-        if (ownerTokenRef.current !== token) return;
-        setUnlockStatus(result.revoked ? "Owner session revoked by the server." : "Owner session was already inactive.");
+        if (ownerTokenRef.current !== null) return;
+        setUnlockStatus(result.revoked
+          ? "Owner session revoked by the server."
+          : "Owner session was already inactive.");
       } catch {
-        if (ownerTokenRef.current !== token) return;
-        setUnlockStatus("Local session cleared. Server revocation could not be confirmed; the token will still expire automatically.");
+        if (ownerTokenRef.current !== null) return;
+        setUnlockStatus("Owner session locked locally. Server revocation could not be confirmed; the token will still expire automatically.");
       }
-    } else {
+    } else if (ownerTokenRef.current === null) {
       setUnlockStatus("Owner session locked locally.");
     }
-    if (!token || ownerTokenRef.current === token) setOwnerToken(null);
   }
   async function handleDeviceLockRegistration() {
     const token = ownerToken;
