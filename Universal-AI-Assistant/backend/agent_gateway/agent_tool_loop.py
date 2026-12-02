@@ -43,18 +43,22 @@ async def run_tool_loop(
     *,
     max_tool_calls: int = MAX_TOOL_CALLS,
 ) -> dict:
-    if not 0 <= max_tool_calls <= MAX_TOOL_CALLS:
+    if type(max_tool_calls) is not int or not 0 <= max_tool_calls <= MAX_TOOL_CALLS:
         raise ValueError("Tool-call budget is outside the hard limit.")
     conversation = list(messages)
     executions: list[dict] = []
     for _ in range(max_tool_calls + 1):
         response = await call_model(conversation)
-        envelope = parse_agent_envelope(response.get("text", ""))
+        if not isinstance(response, dict) or not isinstance(response.get("text"), str):
+            raise ToolLoopProtocolError("Model adapter returned an invalid response shape.")
+        envelope = parse_agent_envelope(response["text"])
         if envelope["type"] == "final":
             return {"text": envelope["text"], "toolCalls": executions, "finishReason": "stop"}
         if len(executions) >= max_tool_calls:
             break
         result = await execute_tool(envelope["operation"], len(executions) + 1)
+        if not isinstance(result, dict):
+            raise ToolLoopProtocolError("Trusted tool adapter returned an invalid result shape.")
         # Only bounded typed metadata is returned to the model; never forward raw logs or secrets.
         safe_result = {
             "status": str(result.get("status", "unknown"))[:32],
