@@ -227,3 +227,12 @@ These are CI checks only. They do not prove a live provider, deployed gateway, p
 - Current CI for `7e5b4a9144bf5493b0d9934c740931f7378ae8dc`: Agent Core run `46847218014` has mobile typecheck, unit tests and gateway tests in progress; Tool Worker run `46847218033` was created but jobs had not appeared at last check. No APK artifact confirmed.
 - PR #1 remains open Draft/unmerged. Main base remains `96b7b4b75159e91ff0741b17e993cc362bc47b9e`. Do not merge or write to main.
 - Next: monitor current CI; fix any failure; verify the new allowlist/artifact-kind tests; continue worker completion/progress relay and device-lock/native Android tests. Deployment and physical Redmi 13C tests remain pending.
+
+## Resume update — 2026-12-02 (end-to-end durable tool completion)
+- Verified CI for `e57f3eb9407ca3cfaef0d8a3a3700ab8ca069fb2`: Agent Core unit tests passed, gateway tests passed, and all 8 Tool Worker jobs passed. Mobile typecheck was still in progress at last poll; Android APK build not verified.
+- Existing durable execution path was inspected end-to-end: owner-approved artifact -> specialist operation allowlist and artifact-kind check -> idempotent broker job -> consumer lease/heartbeat -> private worker -> strict job/operation-bound result -> bounded result persistence -> gateway polls broker status and returns completion to the agent. Existing consumer tests cover lease heartbeat during long worker execution and artifact staging, cancellation relay, strict response binding, and raw stdout/stderr exclusion.
+- Added a gateway + real SQLite JobStore integration test simulating a worker claiming, marking running, and completing the durable job; verifies the agent receives the succeeded status and the tool.completed audit event is written.
+- New commits: `e486465dbae04c7736452a650f7e10c1aae8e4ce` (test addition) and `51e7183e5aade576cc555b2ede36facbe8b39d38` (Python continuation syntax fix).
+- New test CI is pending/not yet verified. Do not claim test passed until the run for the new head completes.
+- PR #1 remains open Draft and unmerged; base/main head `96b7b4b75159e91ff0741b17e993cc362bc47b9e` unchanged. All writes must explicitly target `work/universal-ai-assistant-foundation`.
+- Next: verify new end-to-end test; complete mobile typecheck/Android build and capture APK artifact; improve visible job progress if UI needs it; private deployment and physical Redmi 13C test remain pending.
