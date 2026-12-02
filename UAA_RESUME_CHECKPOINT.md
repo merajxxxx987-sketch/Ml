@@ -200,3 +200,10 @@ These are CI checks only. They do not prove a live provider, deployed gateway, p
 - PR #1 remains open Draft; latest branch head `011b4cc9c69dfd88ca4be6c5039b43bd68d55162`.
 - CI for latest branch head: Agent Core run `46845985775` and Tool Worker run `46845985835` were pending when checkpoint was written. Verify results, especially mobile typecheck, Android export/prebuild/debug APK, agent-core tests and worker tests.
 - Next: confirm CI; fix any errors; add App-level recovery lifecycle tests if feasible; then continue durable gateway/worker orchestration and deployment validation. No APK handoff until full app and agent coordination are complete.
+
+
+## CI correction — 2026-12-02
+- Agent Core workflow for head `011b4cc9c69dfd88ca4be6c5039b43bd68d55162` exposed a test-only relative import error. 70 existing tests passed; the new recovery test file could not resolve its helper because the path climbed only two parent directories.
+- Corrected the import to `../../../apps/mobile/src/task-recovery.ts` in commit `f3bb493b5b858fbae893de9313231566012bac3d`. This is the correct relative path from `packages/agent-core/tests` to `apps/mobile/src`.
+- Latest workflow lookup for `f3bb493...` had not yet returned a run at checkpoint time. The previous run was cancelled by branch concurrency after newer commits; do not claim the corrected tests or APK build passed until a fresh run completes.
+- Verified PR #1 head is `f3bb493...`, still open Draft. Verified `main` remains at `96b7b4b75159e91ff0741b17e993cc362bc47b9e` after restoring it from the accidental default-branch commits. Continue all work only on the feature branch.
