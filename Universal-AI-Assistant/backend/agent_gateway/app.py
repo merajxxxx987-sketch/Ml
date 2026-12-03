@@ -1417,11 +1417,14 @@ async def _execute_persisted_team_run(
                 result = await _run_agent(agent_id, request, principal)
                 if result.get("finishReason") != "stop":
                     raise RuntimeError("Agent did not return a completed final response.")
+                result_text = result.get("text")
+                if not isinstance(result_text, str) or not result_text.strip() or len(result_text) > 1000:
+                    raise RuntimeError("Agent result is empty or exceeds the handoff limit.")
                 await asyncio.to_thread(
                     team_run_store.update_task, run_id, actor_id, workspace_id, task_id, "completed"
                 )
                 return {
-                    "agentId": agent_id, "taskId": task_id, "text": result.get("text", ""),
+                    "agentId": agent_id, "taskId": task_id, "text": result_text,
                     "provider": result.get("provider"), "finishReason": result.get("finishReason"),
                     "toolCalls": result.get("toolCalls", []),
                 }
@@ -1447,11 +1450,14 @@ async def _execute_persisted_team_run(
                 result = await _run_agent(agent_id, request, principal)
                 if result.get("finishReason") != "stop":
                     raise RuntimeError("Independent reviewer did not return a completed final response.")
+                review_text = result.get("text")
+                if not isinstance(review_text, str) or not review_text.strip() or len(review_text) > 16000:
+                    raise RuntimeError("Independent reviewer response is empty or exceeds the review limit.")
                 await asyncio.to_thread(
                     team_run_store.update_task, run_id, actor_id, workspace_id,
                     "independent-review", "completed"
                 )
-                return {"text": result.get("text", "")}
+                return {"text": review_text}
             except asyncio.CancelledError:
                 raise
             except Exception:
