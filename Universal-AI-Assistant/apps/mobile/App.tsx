@@ -132,7 +132,7 @@ export default function App() {
       setChatMessages([]);
       setChatBusy(false);
       setChatInput("");
-      setChatMessage("Owner session locked. In-memory chat was cleared.");
+      setChatMessage("Owner session locked. Private chat history is hidden.");
       setTeamReport(null);
       setTeamBusy(false);
       setTeamHistory([]);
@@ -498,6 +498,20 @@ export default function App() {
         : "No saved conversations yet. Start a chat to create one.");
     } catch (error) {
       if (ownerTokenRef.current === token) setChatHistoryMessage(error instanceof Error ? error.message : "Conversation history could not be loaded.");
+    }
+  }
+
+  async function removeChatConversation(conversationId: string) {
+    const token = ownerToken;
+    if (!token || !gatewayBaseUrl) return;
+    try {
+      const result = await deleteRemoteConversation({baseUrl:gatewayBaseUrl,accessToken:token},conversationId);
+      if (ownerTokenRef.current !== token || !result.deleted) return;
+      setChatConversations(current=>current.filter(item=>item.conversationId!==conversationId));
+      if (chatConversationId===conversationId) startNewChat();
+      setChatHistoryMessage("Conversation deleted from the private owner workspace.");
+    } catch (error) {
+      if (ownerTokenRef.current===token) setChatHistoryMessage(error instanceof Error?error.message:"Conversation could not be deleted.");
     }
   }
 
@@ -1382,7 +1396,7 @@ export default function App() {
           <Text style={s.small}>{chatHistoryMessage}</Text>
           {chatConversations.map(item=><TouchableOpacity key={item.conversationId} onPress={()=>{void loadChatConversation(item.conversationId);}} style={[s.command,{backgroundColor:chatConversationId===item.conversationId?"#1c2a43":"transparent",paddingHorizontal:8}]}>
             <View style={{flex:1,marginRight:8}}><Text style={s.commandText} numberOfLines={1}>{item.title}</Text><Text style={s.small}>{byId[item.agentId].name} · {item.messageCount} messages · {new Date(item.updatedAt).toLocaleString()}</Text></View>
-            <Text style={s.accent}>{chatConversationId===item.conversationId?"OPEN":"LOAD"}</Text>
+            <View style={{alignItems:"flex-end",gap:6}}><Text style={s.accent}>{chatConversationId===item.conversationId?"OPEN":"LOAD"}</Text><TouchableOpacity onPress={()=>Alert.alert("Delete saved conversation?","This removes the conversation from your private gateway history.",[{text:"Cancel",style:"cancel"},{text:"Delete",style:"destructive",onPress:()=>{void removeChatConversation(item.conversationId);}}])}><Text style={s.warning}>DELETE</Text></TouchableOpacity></View>
           </TouchableOpacity>)}
           <View style={{flexDirection:"row",flexWrap:"wrap",gap:8,marginTop:12}}>
             {AGENTS.map(agent=><TouchableOpacity key={agent.id} onPress={()=>setChatAgent(agent.id)} style={{backgroundColor:chatAgent===agent.id?"#8ba6ed":"#202e49",padding:9,borderRadius:10}}>
