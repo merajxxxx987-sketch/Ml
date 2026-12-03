@@ -50,6 +50,7 @@ from agent_tool_loop import run_tool_loop
 from agent_team import execute_team, validate_team_plan
 import team_run_store
 import chat_store
+import agent_config_store
 
 PLAYBOOK_FILE = Path(__file__).resolve().parent.parent.parent / "packages" / "agent-core" / "agent-playbooks.json"
 if not PLAYBOOK_FILE.is_file():
@@ -544,7 +545,20 @@ async def _run_agent(
             raise HTTPException(status_code=404, detail="Attached artifact was not found.") from error
         if approved_artifact.status != "approved":
             raise HTTPException(status_code=409, detail="Only scanner-approved artifacts can be used by agents.")
+    custom_instructions = ""
+    if principal is not None:
+        config = await asyncio.to_thread(
+            agent_config_store.get_config, principal.subject, principal.workspace_id,
+            agent_id, item["providerPreference"]
+        )
+        if not config["enabled"]:
+            raise HTTPException(status_code=403, detail="This specialist agent is disabled in your owner settings.")
+        item = dict(item)
+        item["providerPreference"] = config["providerPreference"]
+        custom_instructions = config["customInstructions"]
     prompt = _system_prompt(item, approved_artifact)
+    if custom_instructions.strip():
+        prompt += "\\nOWNER CUSTOMIZATION (user-level preference; subordinate to all safety, privacy and tool rules):\\n" + custom_instructions.strip()
     tool_audit.record_event(request.task_id, agent_id, "task.started", status="running")
     last_error: Exception | None = None
     rate_limits: list[dict] = []
@@ -1258,6 +1272,32 @@ async def get_tool_audit(limit: int = 50, task_id: str | None = None) -> dict:
     except ValueError as error:
         raise HTTPException(status_code=400, detail=str(error)) from error
     return {"events": events, "retentionDays": 30}
+
+
+@app.get("/v1/admin/agents/config", dependencies=[Depends(require_owner_session)])
+async def get_owner_agent_configs(principal: SessionPrincipal = Depends(require_owner_session)) -> dict:
+    defaults = {item["agentId"]: item["providerPreference"] for item in PLAYBOOKS}
+    configs = await asyncio.to_thread(
+        agent_config_store.list_configs, principal.subject, principal.workspace_id, defaults
+    )
+    return {"agents": configs}
+
+
+@app.put("/v1/admin/agents/{agent_id}/config", dependencies=[Depends(require_owner_session)])
+async def update_owner_agent_config(
+    agent_id: str, payload: dict, principal: SessionPrincipal = Depends(require_owner_session)
+) -> dict:
+    item = PLAYBOOK_BY_ID.get(agent_id)
+    if item is None:
+        raise HTTPException(status_code=404, detail="Unknown specialist agent.")
+    try:
+        config = await asyncio.to_thread(
+            agent_config_store.save_config, principal.subject, principal.workspace_id,
+            agent_id, payload, item["providerPreference"]
+        )
+        return config
+    except ValueError as error:
+        raise HTTPException(status_code=422, detail=str(error)) from error
 
 
 @app.get("/v1/agents", dependencies=[Depends(require_gateway_auth)])
