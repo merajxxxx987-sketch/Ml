@@ -229,9 +229,18 @@ class SourceArchiveScannerTests(unittest.TestCase):
             def oversized_worker(job_id, operation, input_path):
                 return {
                     "job_id": job_id, "operation": operation, "status": "completed",
-                    "tool": "scanner", "tool_version": "v" * 60,
-                    "scanned_file_count": 1, "scanned_bytes": 12,
-                    "summary": {"finding_count": 0, "findings": []},
+                    "tool": {"source.semgrep": "semgrep", "secrets.gitleaks": "gitleaks",
+                             "filesystem.trivy": "trivy"}[operation],
+                    "tool_version": "v" * 60, "scanned_file_count": 1, "scanned_bytes": 12,
+                    "summary": ({"finding_count": 0, "error_count": 0, "findings": []}
+                                if operation == "source.semgrep" else
+                                {"finding_count": 0, "findings": [], "secret_values_returned": False}
+                                if operation == "secrets.gitleaks" else
+                                {"finding_count": 0, "findings": [],
+                                 "counts": {"vulnerabilities": 0, "misconfigurations": 0,
+                                            "secrets": 0, "licenses": 0}}),
+                    **({"secret_values_returned": False}
+                       if operation in {"secrets.gitleaks", "filesystem.trivy"} else {}),
                 }
             backend._call_worker = oversized_worker
             with self.assertRaises(SourceArchiveScanError):
