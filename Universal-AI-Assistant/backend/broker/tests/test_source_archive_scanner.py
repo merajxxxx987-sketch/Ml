@@ -51,7 +51,7 @@ class SourceArchiveScannerTests(unittest.TestCase):
                             if operation == "secrets.gitleaks" else
                             {"finding_count": 0, "findings": [],
                              "counts": {"vulnerabilities": 0, "misconfigurations": 0,
-                                        "secrets": 0, "licenses": 0}}),
+                                        "secrets": 0, "licenses": 0, "secret_values_returned": False}}),
                 **({"secret_values_returned": False}
                    if operation in {"secrets.gitleaks", "filesystem.trivy"} else {}),
             }
@@ -108,7 +108,7 @@ class SourceArchiveScannerTests(unittest.TestCase):
                                 if operation == "secrets.gitleaks" else
                                 {"finding_count": 0, "findings": [],
                                  "counts": {"vulnerabilities": 0, "misconfigurations": 0,
-                                            "secrets": 0, "licenses": 0}}),
+                                            "secrets": 0, "licenses": 0, "secret_values_returned": False}}),
                     **({"secret_values_returned": False}
                        if operation in {"secrets.gitleaks", "filesystem.trivy"} else {}),
                 }
@@ -238,7 +238,7 @@ class SourceArchiveScannerTests(unittest.TestCase):
                                 if operation == "secrets.gitleaks" else
                                 {"finding_count": 0, "findings": [],
                                  "counts": {"vulnerabilities": 0, "misconfigurations": 0,
-                                            "secrets": 0, "licenses": 0}}),
+                                            "secrets": 0, "licenses": 0, "secret_values_returned": False}}),
                     **({"secret_values_returned": False}
                        if operation in {"secrets.gitleaks", "filesystem.trivy"} else {}),
                 }
@@ -276,7 +276,7 @@ class SourceArchiveScannerTests(unittest.TestCase):
             {"tool": "trivy", "secret_values_returned": False,
              "summary": {"finding_count": 0, "secret_values_returned": True, "findings": [],
                          "counts": {"vulnerabilities": 0, "misconfigurations": 0,
-                                    "secrets": 0, "licenses": 0}}},
+                                    "secrets": 0, "licenses": 0, "secret_values_returned": False}}},
         )
         for index, bad in enumerate(bad_reports):
             with self.subTest(report=index), tempfile.TemporaryDirectory() as temp:
@@ -295,7 +295,7 @@ class SourceArchiveScannerTests(unittest.TestCase):
                                     if operation == "secrets.gitleaks" else
                                     {"finding_count": 0, "findings": [],
                                      "counts": {"vulnerabilities": 0, "misconfigurations": 0,
-                                                "secrets": 0, "licenses": 0}}),
+                                                "secrets": 0, "licenses": 0, "secret_values_returned": False}}),
                         **({"secret_values_returned": False}
                            if operation in {"secrets.gitleaks", "filesystem.trivy"} else {}),
                     }
@@ -339,7 +339,7 @@ class SourceArchiveScannerTests(unittest.TestCase):
                                     if operation == "secrets.gitleaks" else
                                     {"finding_count": 0, "findings": [],
                                      "counts": {"vulnerabilities": 0, "misconfigurations": 0,
-                                                "secrets": 0, "licenses": 0}}),
+                                                "secrets": 0, "licenses": 0, "secret_values_returned": False}}),
                         **({"secret_values_returned": False}
                            if operation in {"secrets.gitleaks", "filesystem.trivy"} else {}),
                     }
