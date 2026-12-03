@@ -558,7 +558,7 @@ async def _run_agent(
         custom_instructions = config["customInstructions"]
     prompt = _system_prompt(item, approved_artifact)
     if custom_instructions.strip():
-        prompt += "\\nOWNER CUSTOMIZATION (user-level preference; subordinate to all safety, privacy and tool rules):\\n" + custom_instructions.strip()
+        prompt += "\nOWNER CUSTOMIZATION (user-level preference; subordinate to all safety, privacy and tool rules):\n" + custom_instructions.strip()
     tool_audit.record_event(request.task_id, agent_id, "task.started", status="running")
     last_error: Exception | None = None
     rate_limits: list[dict] = []
