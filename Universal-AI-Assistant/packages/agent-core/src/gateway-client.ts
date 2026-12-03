@@ -1150,6 +1150,31 @@ export async function createUaaProject(
     method:"POST", body:JSON.stringify({name:name.trim(),templateId})
   });
 }
+export interface UaaProjectFile {
+  path: string;
+  sizeBytes: number;
+}
+export interface UaaProjectFileContent extends UaaProjectFile {
+  projectId: string;
+  content: string;
+}
+export async function listUaaProjectFiles(
+  session: AgentGatewaySession, projectId: string
+): Promise<{projectId:string;files:UaaProjectFile[]}> {
+  if (!/^[0-9a-f]{32}$/.test(projectId)) throw new Error("Project identifier is invalid.");
+  return requestJson<{projectId:string;files:UaaProjectFile[]}>(session, "/v1/projects/"+projectId+"/files", {method:"GET"});
+}
+export async function readUaaProjectFile(
+  session: AgentGatewaySession, projectId: string, filePath: string
+): Promise<UaaProjectFileContent> {
+  if (!/^[0-9a-f]{32}$/.test(projectId) || typeof filePath!=="string" ||
+      !filePath || filePath.length>512 || filePath.startsWith("/") ||
+      filePath.split("/").some(part=>!part || part==="." || part===".." || !/^[A-Za-z0-9_.-]{1,100}$/.test(part))) {
+    throw new Error("Project file path is invalid.");
+  }
+  const encoded=filePath.split("/").map(encodeURIComponent).join("/");
+  return requestJson<UaaProjectFileContent>(session, "/v1/projects/"+projectId+"/files/"+encoded, {method:"GET"});
+}
 export async function getUaaProject(session: AgentGatewaySession, projectId: string): Promise<UaaProject> {
   if (!/^[0-9a-f]{32}$/.test(projectId)) throw new Error("Project identifier is invalid.");
   return requestJson<UaaProject>(session, "/v1/projects/"+projectId, {method:"GET"});
