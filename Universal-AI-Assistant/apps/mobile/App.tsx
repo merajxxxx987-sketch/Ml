@@ -12,7 +12,7 @@ import { ADMIN_COMMANDS, buildAdminPriorityPlan, parseAdminCommand } from "@uaa/
 import type { TaskStatus } from "@uaa/agent-core/orchestrator";
 import { TOOL_CATALOG, TOOL_CATEGORIES } from "@uaa/agent-core/toolkit";
 import { TOOL_CAPABILITIES } from "@uaa/agent-core/tool-execution";
-import { unlockOwner, fetchGitHubBridgeStatus, dispatchGitHubBuild, fetchLatestGitHubBuild, fetchProviderRateLimits, fetchWorkerToolProbe, fetchToolAudit, cancelAgentToolJob, revokeOwnerSession, createDeviceLockRegistrationChallenge, verifyDeviceLockRegistration, createDeviceLockAuthenticationChallenge, authenticateOwnerWithDeviceLock, listGitHubChangeProposals, getGitHubChangeProposal, createAgentGitHubProposal, approveGitHubChangeProposal, rejectGitHubChangeProposal, type GitHubChangeProposal, type GitHubChangeProposalDetail, type ProviderRateLimit, type WorkerToolAvailability, type ToolAuditEvent, uploadQuarantinedArtifact, scanQuarantinedArtifact, createArtifactJob, fetchBrokerArtifactJob, cancelBrokerArtifactJob, fetchOwnedArtifacts, fetchBrokerJobs, getOwnedArtifactDownloadRequest, deleteOwnedArtifact, runRemoteAgent, runRemoteTeam, cancelRemoteTeamRun, listRemoteTeamRuns, fetchRemoteTeamRun, type AgentTeamRunResult, type AgentTeamRunSummary, type AgentTeamRunEvent, type ArtifactKind, type OwnedArtifact, type BrokerArtifactJob, type ArtifactJobOperation } from "@uaa/agent-core/gateway-client";
+import { unlockOwner, fetchGitHubBridgeStatus, dispatchGitHubBuild, fetchLatestGitHubBuild, fetchProviderRateLimits, fetchWorkerToolProbe, fetchToolAudit, cancelAgentToolJob, revokeOwnerSession, createDeviceLockRegistrationChallenge, verifyDeviceLockRegistration, createDeviceLockAuthenticationChallenge, authenticateOwnerWithDeviceLock, listGitHubChangeProposals, getGitHubChangeProposal, createAgentGitHubProposal, approveGitHubChangeProposal, rejectGitHubChangeProposal, type GitHubChangeProposal, type GitHubChangeProposalDetail, type ProviderRateLimit, type WorkerToolAvailability, type ToolAuditEvent, uploadQuarantinedArtifact, scanQuarantinedArtifact, createArtifactJob, fetchBrokerArtifactJob, cancelBrokerArtifactJob, fetchOwnedArtifacts, fetchBrokerJobs, getOwnedArtifactDownloadRequest, deleteOwnedArtifact, runRemoteAgent, runRemoteTeam, cancelRemoteTeamRun, listRemoteTeamRuns, fetchRemoteTeamRun, type AgentTeamRunResult, type AgentTeamRunSummary, type AgentTeamRunEvent, type ArtifactKind, type OwnedArtifact, type BrokerArtifactJob, type ArtifactJobOperation, type ChatConversationMessage, type RemoteConversationSummary, listRemoteConversations, fetchRemoteConversation, createRemoteConversation, updateRemoteConversation } from "@uaa/agent-core/gateway-client";
 import { getDeviceId, createDevicePublicKey, signWithDeviceLock, isDeviceKeyAvailable } from "uaa-device-lock";
 import { findRemoteRunForTask, resolveRecoveredTaskStatus } from "./src/task-recovery";
 
@@ -88,7 +88,10 @@ export default function App() {
   const [artifactMessage,setArtifactMessage] = useState("No APK or source archive has been uploaded in this session.");
   const [chatAgent,setChatAgent] = useState<AgentId>("mira");
   const [chatInput,setChatInput] = useState("");
-  const [chatMessages,setChatMessages] = useState<{role:"user"|"assistant";content:string;agentId?:AgentId}[]>([]);
+  const [chatMessages,setChatMessages] = useState<ChatConversationMessage[]>([]);
+  const [chatConversations,setChatConversations] = useState<RemoteConversationSummary[]>([]);
+  const [chatConversationId,setChatConversationId] = useState<string|null>(null);
+  const [chatHistoryMessage,setChatHistoryMessage] = useState("Saved conversations are available after owner unlock.");
   const [chatBusy,setChatBusy] = useState(false);
   const [chatMessage,setChatMessage] = useState("Unlock the owner session and configure the private gateway to chat with an agent.");
   const [teamGoalInput,setTeamGoalInput] = useState("");
@@ -144,15 +147,20 @@ export default function App() {
       setWorkerProbeMessage("Owner session locked. Private worker details are hidden.");
       setGithubBridgeMessage("Owner session locked. Build status is hidden.");
     }
+      setChatConversations([]);
+      setChatConversationId(null);
   }, [ownerToken]);
 
   useEffect(() => {
     if (ownerToken && gatewayBaseUrl) {
       void refreshArtifactHistory();
+      void refreshChatHistory();
       void refreshBrokerJobHistory();
       void refreshTeamHistory();
     } else {
       setOwnedArtifacts([]);
+      setChatConversations([]);
+      setChatConversationId(null);
       setBrokerJobs([]);
       setOwnedArtifact(null);
       setArtifactJob(null);
@@ -397,6 +405,75 @@ export default function App() {
     }
   }
 
+  async function loadChatConversation(conversationId: string) {
+    const token = ownerToken;
+    if (!token || !gatewayBaseUrl) return;
+    setChatHistoryMessage("Loading saved conversation…");
+    try {
+      const saved = await fetchRemoteConversation({baseUrl:gatewayBaseUrl,accessToken:token}, conversationId);
+      if (ownerTokenRef.current !== token) return;
+      setChatConversationId(saved.conversationId);
+      setChatAgent(saved.agentId);
+      setChatMessages(saved.messages);
+      setChatHistoryMessage("Conversation loaded · saved privately on the gateway.");
+    } catch (error) {
+      if (ownerTokenRef.current === token) setChatHistoryMessage(error instanceof Error ? error.message : "Could not load saved conversation.");
+    }
+  }
+
+  async function refreshChatHistory() {
+    const token = ownerToken;
+    if (!token || !gatewayBaseUrl) return;
+    try {
+      const result = await listRemoteConversations({baseUrl:gatewayBaseUrl,accessToken:token},50);
+      if (ownerTokenRef.current !== token) return;
+      setChatConversations(result.conversations);
+      if (!chatConversationId && result.conversations.length) {
+        const latest = await fetchRemoteConversation({baseUrl:gatewayBaseUrl,accessToken:token},result.conversations[0].conversationId);
+        if (ownerTokenRef.current !== token) return;
+        setChatConversationId(latest.conversationId);
+        setChatAgent(latest.agentId);
+        setChatMessages(latest.messages);
+      }
+      setChatHistoryMessage(result.conversations.length
+        ? result.conversations.length + " saved conversation(s) · private owner workspace."
+        : "No saved conversations yet. Start a chat to create one.");
+    } catch (error) {
+      if (ownerTokenRef.current === token) setChatHistoryMessage(error instanceof Error ? error.message : "Conversation history could not be loaded.");
+    }
+  }
+
+  async function persistChatConversation(messages: ChatConversationMessage[], agentId: AgentId) {
+    const token = ownerTokenRef.current;
+    if (!token || !gatewayBaseUrl || !messages.length) return;
+    const firstUser = messages.find(item => item.role === "user")?.content ?? "New conversation";
+    const payload = {title:firstUser.replace(/\\s+/g," ").trim().slice(0,120) || "New conversation",
+      agentId,messages:messages.slice(-24)};
+    try {
+      const saved = chatConversationId
+        ? await updateRemoteConversation({baseUrl:gatewayBaseUrl,accessToken:token},chatConversationId,payload)
+        : await createRemoteConversation({baseUrl:gatewayBaseUrl,accessToken:token},payload);
+      if (ownerTokenRef.current !== token) return;
+      setChatConversationId(saved.conversationId);
+      setChatConversations(current => [{
+        conversationId:saved.conversationId,title:saved.title,agentId:saved.agentId,
+        messageCount:saved.messages.length,createdAt:saved.createdAt,updatedAt:saved.updatedAt
+      },...current.filter(item=>item.conversationId!==saved.conversationId)].slice(0,50));
+      setChatHistoryMessage("Conversation saved securely in your private owner workspace.");
+    } catch (error) {
+      if (ownerTokenRef.current === token) setChatHistoryMessage(
+        error instanceof Error ? "Chat is active, but history could not be saved: " + error.message
+          : "Chat is active, but conversation history could not be saved."
+      );
+    }
+  }
+
+  function startNewChat() {
+    setChatConversationId(null);
+    setChatMessages([]);
+    setChatHistoryMessage("New conversation. Your next message will create a private saved chat.");
+  }
+
   async function sendAgentMessage() {
     const message = chatInput.trim();
     const token = ownerToken;
@@ -408,6 +485,7 @@ export default function App() {
     }
     const nextMessages = [...chatMessages, {role:"user" as const,content:message,agentId:chatAgent}].slice(-12);
     setChatMessages(nextMessages);
+    void persistChatConversation(nextMessages, chatAgent);
     setChatInput("");
     setChatBusy(true);
     setChatMessage("Sending your request to " + byId[chatAgent].name + " through the private gateway…");
@@ -429,7 +507,9 @@ export default function App() {
         ? "\n\nBroker tools: " + result.toolCalls.map(call=>call.operation+" · "+call.status+
             (call.jobId?" · "+call.jobId:"")).join("\n")
         : "";
-      setChatMessages(current=>[...current,{role:"assistant" as const,content:result.text+toolSummary,agentId:chatAgent}].slice(-24));
+      const completedMessages = [...nextMessages,{role:"assistant" as const,content:result.text+toolSummary,agentId:chatAgent}].slice(-24);
+      setChatMessages(completedMessages);
+      await persistChatConversation(completedMessages, chatAgent);
       setChatMessage(result.provider + " · " + result.model + " · " + result.finishReason +
         (ownedArtifact?.status === "approved" ? " · approved artifact attached" : " · no artifact attached"));
       if (result.toolCalls?.some(call=>call.jobId)) {
@@ -1234,7 +1314,16 @@ export default function App() {
         </View>
         <Text style={s.section}>Talk to a specialist agent</Text>
         <View style={s.card}>
-          <Text style={s.copy}>Requests go through your private gateway. Tool calls are bound to the currently selected scanner-approved artifact; the model cannot choose file paths or shell commands. Chat stays in memory and clears when you lock the owner session.</Text>
+          <Text style={s.copy}>Requests go through your private gateway. Tool calls are bound to the currently selected scanner-approved artifact; the model cannot choose file paths or shell commands. Conversation history is stored in your private owner workspace and hidden when you lock.</Text>
+          <View style={{flexDirection:"row",gap:8,marginTop:10}}>
+            <TouchableOpacity onPress={startNewChat} style={[s.button,{flex:1,marginTop:0}]}><Text style={s.buttonText}>NEW CHAT</Text></TouchableOpacity>
+            <TouchableOpacity disabled={!ownerToken} onPress={()=>{void refreshChatHistory();}} style={[s.button,{flex:1,marginTop:0},!ownerToken&&s.disabled]}><Text style={s.buttonText}>REFRESH HISTORY</Text></TouchableOpacity>
+          </View>
+          <Text style={s.small}>{chatHistoryMessage}</Text>
+          {chatConversations.map(item=><TouchableOpacity key={item.conversationId} onPress={()=>{void loadChatConversation(item.conversationId);}} style={[s.command,{backgroundColor:chatConversationId===item.conversationId?"#1c2a43":"transparent",paddingHorizontal:8}]}>
+            <View style={{flex:1,marginRight:8}}><Text style={s.commandText} numberOfLines={1}>{item.title}</Text><Text style={s.small}>{byId[item.agentId].name} · {item.messageCount} messages · {new Date(item.updatedAt).toLocaleString()}</Text></View>
+            <Text style={s.accent}>{chatConversationId===item.conversationId?"OPEN":"LOAD"}</Text>
+          </TouchableOpacity>)}
           <View style={{flexDirection:"row",flexWrap:"wrap",gap:8,marginTop:12}}>
             {AGENTS.map(agent=><TouchableOpacity key={agent.id} onPress={()=>setChatAgent(agent.id)} style={{backgroundColor:chatAgent===agent.id?"#8ba6ed":"#202e49",padding:9,borderRadius:10}}>
               <Text style={{color:chatAgent===agent.id?"#10182b":"#dce5fa",fontSize:10,fontWeight:"800"}}>{agent.name}</Text>
