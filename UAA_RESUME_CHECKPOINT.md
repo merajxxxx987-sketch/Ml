@@ -445,3 +445,13 @@ These are CI checks only. They do not prove a live provider, deployed gateway, p
 - GitHub Actions returned Agent Core checks run 1765 and Tool Worker checks run 1246 as failed. All listed jobs showed failure; job-log retrieval returned BlobNotFound, so the exact cause could not be diagnosed from logs. A rerun of failed jobs was requested for both runs, but the runs still reported failure in the latest status query.
 - Do NOT interpret these failures as proven code-test failures: job logs were unavailable and the job conclusions may include cancellation/infrastructure issues. Equally, do NOT claim tests passed. Mobile typecheck, Android export, broker tests and worker tests remain unverified.
 - No APK artifact was produced or shared, no gateway/worker deployed, and no Redmi 13C device verification performed.
+
+
+## Four-step integration batch — 2026-12-03
+- Rechecked PR #1 at head `b8220e40c08af414ae3d7e18ef521e726daf9e83`; it remains open/draft and targets `main`. PR metadata reported mergeable=true at this check. The feature branch is the only write target.
+- Agent Core run 1766 (run ID `47029160227`) and Tool Worker run 1247 (run ID `47029160207`) both completed with failure. All listed jobs were marked failed. Individual job-log retrieval returned GitHub `BlobNotFound` 404, so the underlying cause remains unknown. Failed-job reruns were requested successfully, but the run query still returned the original completed attempts; no new successful run is confirmed.
+- Confirmed there is no committed npm lockfile in the UAA root or mobile app directory. The CI uses `npm install --no-audit --no-fund`; the new Expo Sharing dependency is declared in the mobile workspace package manifest. Dependency resolution and typecheck are still unverified.
+- Hardened Android artifact sharing against an owner-session change that occurs after the download response/size check but before the share sheet opens: the cached download is now deleted and not shared when the owner token no longer matches.
+- Tightened the approved-artifact download client to accept canonical UUID structure (including version and variant nibbles), rather than any 36-character string of hex digits and hyphens. Added a regression case for a 36-hyphen identifier.
+- Expanded the runner diagnostic workflow to run for a PR touching that workflow and report hosted-runner OS/architecture, event, disk, memory and basic toolchain availability. The workflow edit itself should trigger a diagnostic run; it has not yet been observed.
+- Changes committed sequentially on the feature branch only; no test was run locally, and CI has not yet validated these changes. No APK build, deployment, production signing, or Redmi 13C test was performed.
