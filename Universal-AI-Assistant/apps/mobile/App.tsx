@@ -45,6 +45,7 @@ function isStoredTask(value: unknown): value is Task {
 
 export default function App() {
   const [tab,setTab] = useState<Tab>("home");
+  const [moreOpen,setMoreOpen] = useState(false);
   const [language,setLanguage] = useState<AppLanguage>("bn");
   const [languageLoaded,setLanguageLoaded] = useState(false);
   useEffect(() => {
@@ -1565,7 +1566,7 @@ export default function App() {
   return <SafeAreaView style={s.safe}>
     <ExpoStatusBar style="light"/>
     <View style={s.header}><View style={{flexDirection:"row",alignItems:"center",gap:10}}><BrandMark/><View><Text style={s.eyebrow}>{t("YOUR AI WORKSPACE")}</Text><Text style={s.brand}>Universal <Text style={s.accent}>AI</Text></Text></View></View><View style={{alignItems:"flex-end",gap:6}}><TouchableOpacity onPress={()=>setLanguage(current=>current==="en"?"bn":"en")} style={s.pill}><Text style={{color:"#b9c8e8",fontSize:9,fontWeight:"800"}}>{language==="en"?"বাংলা":"ENGLISH"}</Text></TouchableOpacity><Text style={s.pill}>{t("FOUNDATION")}</Text></View></View>
-    <ScrollView horizontal showsHorizontalScrollIndicator={false} style={s.tabs} contentContainerStyle={s.tabRail}>{(["home","team","tasks","projects","personal","admin","tools"] as Tab[]).map(tabKey=><TouchableOpacity key={tabKey} onPress={()=>setTab(tabKey)} style={[s.tab,tab===tabKey&&s.active]}><Text style={[s.tabText,tab===tabKey&&s.tabTextActive]}>{t(tabKey==="personal"?"MY AI":tabKey.toUpperCase())}{tabKey==="tasks"&&tasks.length?" · "+String(tasks.length):""}</Text></TouchableOpacity>)}</ScrollView>
+    <View style={s.tabs}><View style={{flexDirection:"row",justifyContent:"space-around"}}>{(["home","team","projects"] as Tab[]).map(tabKey=><TouchableOpacity key={tabKey} onPress={()=>{setTab(tabKey);setMoreOpen(false);}} style={[s.tab,tab===tabKey&&s.active,{flex:1}]}><Text style={[s.tabText,tab===tabKey&&s.tabTextActive]}>{t(tabKey.toUpperCase())}</Text></TouchableOpacity>)}<TouchableOpacity onPress={()=>setMoreOpen(value=>!value)} style={[s.tab,(!["home","team","projects"].includes(tab)||moreOpen)&&s.active,{flex:1}]}><Text style={[s.tabText,(!["home","team","projects"].includes(tab)||moreOpen)&&s.tabTextActive]}>{moreOpen?"CLOSE":"MORE"} ▾</Text></TouchableOpacity></View>{(moreOpen||!["home","team","projects"].includes(tab)) ? <View style={{flexDirection:"row",flexWrap:"wrap",backgroundColor:"#0e1729",borderTopWidth:1,borderColor:"#1d2940"}}>{(["tasks","personal","admin","tools"] as Tab[]).map(tabKey=><TouchableOpacity key={tabKey} onPress={()=>{setTab(tabKey);setMoreOpen(false);}} style={[s.tab,tab===tabKey&&s.active,{width:"25%",alignItems:"center"}]}><Text style={[s.tabText,tab===tabKey&&s.tabTextActive]}>{t(tabKey==="personal"?"MY AI":tabKey.toUpperCase())}{tabKey==="tasks"&&tasks.length?" · "+String(tasks.length):""}</Text></TouchableOpacity>)}</View> : null}</View>
     {!loaded ? <View style={s.loading}><ActivityIndicator color="#91aaff"/><Text style={s.muted}>{t("Loading workspace…")}</Text></View> :
     <ScrollView contentContainerStyle={s.content} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" removeClippedSubviews={true} scrollEventThrottle={16}>
       {warning ? <Text style={s.warning}>{warning}</Text> : null}
