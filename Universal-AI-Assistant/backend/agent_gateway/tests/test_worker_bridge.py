@@ -199,6 +199,7 @@ class WorkerBridgeTests(unittest.TestCase):
                 archive.writestr("AndroidManifest.xml", b"minimal-manifest")
                 archive.writestr("classes.dex", b"dex\n035\0")
 
+            expected_sha256 = __import__("hashlib").sha256(apk_path.read_bytes()).hexdigest()
             original_root, original_token = worker_app.WORKSPACE_ROOT, worker_app.WORKER_TOKEN
             worker_app.WORKSPACE_ROOT = root
             worker_app.WORKER_TOKEN = token
@@ -223,7 +224,7 @@ class WorkerBridgeTests(unittest.TestCase):
         self.assertEqual(result["operation"], "apk.inspect")
         self.assertEqual(result["job_id"], job_id)
         self.assertTrue(result["apk"]["has_android_manifest"])
-        self.assertEqual(result["artifact"]["sha256"], __import__("hashlib").sha256(apk_path.read_bytes()).hexdigest())
+        self.assertEqual(result["artifact"]["sha256"], expected_sha256)
 
 
 
