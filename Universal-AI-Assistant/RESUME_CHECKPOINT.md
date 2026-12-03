@@ -1179,3 +1179,10 @@ This section is the authoritative handoff point. If the user opens a new chat/ta
 - CI on the earlier head `4a4d0b4c5fc3bf5f0c37ecd1ed1e71faf4eeb8ed`: Unit Tests passed; Gateway Tests and Mobile TypeScript/ARM64 APK job were still in progress; Tool Worker workflow pending; runner diagnostic passed. This does not verify the later commits listed above.
 - Still outside code-only completion: configure/deploy private gateway, free-tier provider consent and credentials, private worker/broker infrastructure, live end-to-end execution, Redmi 13C installation/biometric testing, signing and final release. These are not silently marked complete.
 - PR #1 remains Draft/Open/Unmerged, base `main`; no changes to `main`.
+
+
+## Additional mobile correctness fix — 2026-12-03
+- Chat messages now retain the identity of the specialist that actually produced each reply. Switching the selected agent no longer relabels earlier replies, and saving an approved agent lesson records the original responding agent rather than whichever agent is selected later.
+- Agent identity metadata is kept in local UI state only; only the supported role/content chat contract is sent to the gateway.
+- Commit: `7d22e5579892c915dc2a4b3309cc2ecce178643c`.
+- CI for the later code-only batch is queued/running; the immediately preceding head `4b8bc9f2edc5d5e949c35ed9211016dae9640893` passed Agent Core unit tests and gateway tests, but its ARM64 APK job was still building. It does not include the final durable-state type hardening or this chat identity fix.
