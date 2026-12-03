@@ -56,7 +56,7 @@ export default function FeatureDirectory({ onNavigate, language }: { onNavigate:
       (filter === "ALL" || item.category === filter) &&
       (!q || (item.title + " " + item.description + " " + item.keywords + " " + (bnFeatures[item.id]?.title ?? "") + " " + (bnFeatures[item.id]?.description ?? "")).toLowerCase().includes(q))
     );
-  }, [query, filter]);
+  }, [query, filter, language]);
 
   return <View style={{ marginTop:22 }}>
     <Text style={{ color:"#f3f6ff", fontSize:20, fontWeight:"900" }}>{label("Find a feature")}</Text>
