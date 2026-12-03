@@ -133,6 +133,7 @@ export default function App() {
       setChatBusy(false);
       setChatInput("");
       setChatMessage("Owner session locked. Private chat history is hidden.");
+      setChatHistoryMessage("Owner session locked. Private conversation history is hidden.");
       setTeamReport(null);
       setTeamBusy(false);
       setTeamHistory([]);
@@ -531,7 +532,7 @@ export default function App() {
         conversationId:saved.conversationId,title:saved.title,agentId:saved.agentId,
         messageCount:saved.messages.length,createdAt:saved.createdAt,updatedAt:saved.updatedAt
       },...current.filter(item=>item.conversationId!==saved.conversationId)].slice(0,50));
-      setChatHistoryMessage("Conversation saved securely in your private owner workspace.");
+      setChatHistoryMessage("Conversation saved in your private owner workspace.");
     } catch (error) {
       if (ownerTokenRef.current === token) setChatHistoryMessage(
         error instanceof Error ? "Chat is active, but history could not be saved: " + error.message
