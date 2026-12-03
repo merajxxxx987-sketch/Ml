@@ -1437,6 +1437,15 @@ export default function App() {
                 </TouchableOpacity>
               </View>
               <TextInput value={current.customInstructions} onChangeText={value=>setAgentConfigs(old=>({...old,[agent.id]:{...current,customInstructions:value}}))} editable={!!ownerToken&&agentConfigBusy!==agent.id} multiline maxLength={2000} placeholder={"Optional instructions for "+agent.name+" (max 2,000 characters)"} placeholderTextColor="#71809d" style={[s.input,{minHeight:64,marginTop:8}]}/>
+              <Text style={s.label}>PROVIDER PREFERENCE ORDER</Text>
+              <View style={{flexDirection:"row",flexWrap:"wrap",gap:7,marginTop:7}}>
+                {(["gemini","qwen","groq","openrouter"] as const).map(provider=>{
+                  const selected=current.providerPreference.includes(provider);
+                  return <TouchableOpacity key={provider} disabled={!ownerToken||agentConfigBusy!==null||(!selected&&current.providerPreference.length>=4)||(selected&&current.providerPreference.length===1)} onPress={()=>setAgentConfigs(old=>({...old,[agent.id]:{...current,providerPreference:selected?current.providerPreference.filter(item=>item!==provider):[...current.providerPreference,provider]}}))} style={{backgroundColor:selected?"#314a70":"#202e49",padding:8,borderRadius:8,opacity:!ownerToken?0.4:1}}>
+                    <Text style={{color:selected?"#edf2ff":"#9aa9c5",fontSize:9,fontWeight:"800"}}>{provider.toUpperCase()}{selected?" ✓":""}</Text>
+                  </TouchableOpacity>;
+                })}
+              </View>
               <TouchableOpacity disabled={!ownerToken||!config||agentConfigBusy!==null} onPress={()=>{void saveAgentConfig(agent.id);}} style={[s.button,(!ownerToken||!config||agentConfigBusy!==null)&&s.disabled]}><Text style={s.buttonText}>{agentConfigBusy===agent.id?"SAVING…":"SAVE "+agent.name.toUpperCase()+" SETTINGS"}</Text></TouchableOpacity>
             </View>;
           })}
