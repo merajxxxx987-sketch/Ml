@@ -43,7 +43,7 @@ function isStoredTask(value: unknown): value is Task {
 
 export default function App() {
   const [tab,setTab] = useState<Tab>("home");
-  const [language,setLanguage] = useState<AppLanguage>("en");
+  const [language,setLanguage] = useState<AppLanguage>("bn");
   const [languageLoaded,setLanguageLoaded] = useState(false);
   useEffect(() => {
     const subscription = BackHandler.addEventListener("hardwareBackPress", () => {
