@@ -8,7 +8,8 @@ on:
 # Avoid spending runners on superseded commits from the same PR/branch.
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.head.ref || github.ref_name }}
-  cancel-in-progress: true
+  # Keep the current PR run alive; rapid feature-branch commits must not cancel CI before jobs start.
+  cancel-in-progress: false
 
 jobs:
   mobile-typecheck:
