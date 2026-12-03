@@ -555,7 +555,7 @@ export default function App() {
       setChatMessage("Unlock the owner session and configure the private HTTPS gateway first.");
       return;
     }
-    const nextMessages = [...chatMessages, {role:"user" as const,content:message,agentId:chatAgent}].slice(-12);
+    const nextMessages = [...chatMessages, {role:"user" as const,content:message,agentId:chatAgent}].slice(-24);
     setChatMessages(nextMessages);
     setChatInput("");
     setChatBusy(true);
