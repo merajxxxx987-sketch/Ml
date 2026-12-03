@@ -405,3 +405,12 @@ These are CI checks only. They do not prove a live provider, deployed gateway, p
 - Important remaining REA limitation identified: decompile/decode jobs currently persist only bounded output metadata; the consumer removes the per-job workspace after completion, so generated JADX/APKTool output files are not yet retained as downloadable owner artifacts. Do not claim downloadable decompilation output is complete. Next work must implement quarantine-first artifact packaging/retention and an owner-authorized download flow, or explicitly keep the feature marked metadata-only.
 - These changes are committed to `work/universal-ai-assistant-foundation` only. Tests have been added/updated but have not been executed in CI or locally. No APK build, live deployment, or Redmi 13C device test was run.
 - PR #1 remains Draft/Open/Unmerged and targets `main`; main was not modified. Check latest PR head and workflow runs before claiming CI status.
+
+
+## Reverse-engineering output retention — 2026-12-03
+- Added bounded packaging of successful JADX/APKTool output directories in the durable broker consumer.
+- Packaging accepts only the exact broker-selected output directory for the operation, rejects symlinks and special files, validates relative paths, caps file count and expanded bytes, rechecks inode/size while opening with O_NOFOLLOW, and caps the resulting ZIP size.
+- The archive is ingested through the existing ArtifactStore.ingest path as a source_archive artifact. This means it enters the existing quarantine-first lifecycle; the worker job result stores only bounded artifact metadata (artifact_id, kind, name, size, SHA-256 and quarantine status), never source contents or raw logs.
+- Added regression tests for successful packaging into a quarantined artifact, denial of worker access before scan approval, worker-reported file-count mismatch, and symlink rejection.
+- Important: this does NOT yet provide an owner download route or automatically scan/approve the generated archive. The artifact remains quarantined and inaccessible to workers until the existing trusted source-scanner workflow approves it. Owner-authorized download is a separate next integration task.
+- Changes are committed on work/universal-ai-assistant-foundation; main remains untouched. Tests have been added but have NOT been executed locally or in CI at the time of this checkpoint. No live JADX/APKTool run or device test has been performed.
