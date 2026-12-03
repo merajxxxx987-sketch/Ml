@@ -447,7 +447,7 @@ export default function App() {
     const token = ownerTokenRef.current;
     if (!token || !gatewayBaseUrl || !messages.length) return;
     const firstUser = messages.find(item => item.role === "user")?.content ?? "New conversation";
-    const payload = {title:firstUser.replace(/\\s+/g," ").trim().slice(0,120) || "New conversation",
+    const payload = {title:firstUser.replace(/\s+/g," ").trim().slice(0,120) || "New conversation",
       agentId,messages:messages.slice(-24)};
     try {
       const saved = chatConversationId
@@ -485,7 +485,6 @@ export default function App() {
     }
     const nextMessages = [...chatMessages, {role:"user" as const,content:message,agentId:chatAgent}].slice(-12);
     setChatMessages(nextMessages);
-    void persistChatConversation(nextMessages, chatAgent);
     setChatInput("");
     setChatBusy(true);
     setChatMessage("Sending your request to " + byId[chatAgent].name + " through the private gateway…");
