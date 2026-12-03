@@ -76,7 +76,7 @@ export default function FeatureDirectory({ onNavigate, language }: { onNavigate:
       {FILTERS.map(item => <TouchableOpacity key={item} onPress={() => setFilter(item)} accessibilityRole="button" accessibilityState={{ selected:filter===item }}
         style={{ paddingHorizontal:13, paddingVertical:8, borderRadius:18, backgroundColor:filter===item?"#8ba6ed":"#1a2942", borderWidth:1, borderColor:filter===item?"#a9bfff":"#2c3c58" }}>
         <Text style={{ color:filter===item?"#10182b":"#b8c6df", fontSize:10, fontWeight:"900" }}>{label(item)}</Text>
-      </TouchableOpacity>)}
+      </TouchableOpacity>; })}
     </View>
     <View style={{ flexDirection:"row", flexWrap:"wrap", justifyContent:"space-between" }}>
       {visible.map(item => { const localized = language === "bn" ? bnFeatures[item.id] : undefined; return <TouchableOpacity key={item.id} onPress={() => onNavigate(item.tab)} accessibilityRole="button"
