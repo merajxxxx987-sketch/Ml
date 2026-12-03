@@ -539,7 +539,7 @@ export interface ArtifactScanResult {
 export async function scanQuarantinedArtifact(
   session: AgentGatewaySession, artifactId: string
 ): Promise<ArtifactScanResult> {
-  if (!/^[0-9a-f-]{36}$/i.test(artifactId)) throw new Error("Artifact identifier is invalid.");
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(artifactId)) throw new Error("Artifact identifier is invalid.");
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 22 * 60 * 1000);
   let result: ArtifactScanResult;
