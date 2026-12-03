@@ -116,3 +116,36 @@ class RetentionScheduler:
             return RetentionRunSummary(True, batches, len(removed), tuple(removed))
         finally:
             self._release(token)
+
+
+def main() -> None:
+    """Run one bounded retention pass; invoke from a trusted external scheduler."""
+    import json
+    import os
+
+    try:
+        from .artifact_store import ArtifactStore
+    except ImportError:
+        from artifact_store import ArtifactStore
+
+    store = ArtifactStore(
+        os.getenv("UAA_ARTIFACT_ROOT", "/data/uaa-artifacts"),
+        os.getenv("UAA_ARTIFACT_DB_PATH", "/data/uaa-artifacts.sqlite3"),
+        retention_days=int(os.getenv("UAA_ARTIFACT_RETENTION_DAYS", "30")),
+    )
+    scheduler = RetentionScheduler(
+        store,
+        batch_size=int(os.getenv("UAA_RETENTION_BATCH_SIZE", "100")),
+        lease_seconds=int(os.getenv("UAA_RETENTION_LEASE_SECONDS", "900")),
+    )
+    result = scheduler.run(max_batches=int(os.getenv("UAA_RETENTION_MAX_BATCHES", "10")))
+    print(json.dumps({
+        "acquired": result.acquired,
+        "batches": result.batches,
+        "deleted_count": result.deleted_count,
+        "artifact_ids": list(result.artifact_ids),
+    }, separators=(",", ":")))
+
+
+if __name__ == "__main__":
+    main()
