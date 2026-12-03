@@ -51,6 +51,7 @@ from agent_team import execute_team, validate_team_plan
 import team_run_store
 import chat_store
 import agent_config_store
+import project_store
 
 PLAYBOOK_FILE = Path(__file__).resolve().parent.parent.parent / "packages" / "agent-core" / "agent-playbooks.json"
 if not PLAYBOOK_FILE.is_file():
@@ -1708,3 +1709,62 @@ async def cancel_agent_team_run(
     return {"runId": run_id, "status": record["status"],
             "cancelled": record["status"] in {"cancelled", "cancel_requested"}}
 
+
+
+@app.get("/v1/projects/templates", dependencies=[Depends(require_owner_session)])
+async def list_project_templates() -> dict:
+    """Return the reviewed, fixed starter-template catalog."""
+    return {"templates": project_store.list_templates()}
+
+
+@app.get("/v1/projects", dependencies=[Depends(require_owner_session)])
+async def list_owner_projects(
+    limit: int = 50, principal: SessionPrincipal = Depends(require_owner_session)
+) -> dict:
+    try:
+        projects = await asyncio.to_thread(
+            project_store.list_projects, principal.subject, principal.workspace_id, limit
+        )
+        return {"projects": projects}
+    except ValueError as error:
+        raise HTTPException(status_code=400, detail="Project list limit is invalid.") from error
+
+
+@app.post("/v1/projects", status_code=201, dependencies=[Depends(require_owner_session)])
+async def create_owner_project(
+    payload: dict, principal: SessionPrincipal = Depends(require_owner_session)
+) -> dict:
+    if not isinstance(payload, dict) or set(payload) != {"name", "templateId"}:
+        raise HTTPException(status_code=422, detail="Only project name and a reviewed template ID are accepted.")
+    try:
+        return await asyncio.to_thread(
+            project_store.create_project, principal.subject, principal.workspace_id,
+            payload["name"], payload["templateId"]
+        )
+    except ValueError as error:
+        raise HTTPException(status_code=422, detail=str(error)) from error
+
+
+@app.get("/v1/projects/{project_id}", dependencies=[Depends(require_owner_session)])
+async def get_owner_project(
+    project_id: str, principal: SessionPrincipal = Depends(require_owner_session)
+) -> dict:
+    try:
+        return await asyncio.to_thread(
+            project_store.get_project, project_id, principal.subject, principal.workspace_id
+        )
+    except KeyError as error:
+        raise HTTPException(status_code=404, detail="Project not found.") from error
+
+
+@app.delete("/v1/projects/{project_id}", dependencies=[Depends(require_owner_session)])
+async def delete_owner_project(
+    project_id: str, principal: SessionPrincipal = Depends(require_owner_session)
+) -> dict:
+    try:
+        deleted = await asyncio.to_thread(
+            project_store.delete_project, project_id, principal.subject, principal.workspace_id
+        )
+        return {"deleted": deleted}
+    except KeyError as error:
+        raise HTTPException(status_code=404, detail="Project not found.") from error
