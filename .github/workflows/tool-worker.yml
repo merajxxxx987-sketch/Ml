@@ -93,8 +93,25 @@ jobs:
           docker run --rm uaa-security-scan:test semgrep --version
           docker run --rm uaa-security-scan:test gitleaks version
           docker run --rm uaa-security-scan:test trivy --version
-          docker run --rm --volume "$GITHUB_WORKSPACE:/repo:ro" --entrypoint gitleaks uaa-security-scan:test dir /repo --redact --exit-code 1
-          docker run --rm --volume "$GITHUB_WORKSPACE:/repo:ro" --entrypoint gitleaks uaa-security-scan:test git /repo --redact --exit-code 1
+          set +e
+          docker run --rm --volume "$GITHUB_WORKSPACE:/repo:ro" --volume "$RUNNER_TEMP:/reports" --entrypoint gitleaks uaa-security-scan:test dir /repo --redact --report-format json --report-path /reports/gitleaks-dir.json
+          dir_status=$?
+          docker run --rm --volume "$GITHUB_WORKSPACE:/repo:ro" --volume "$RUNNER_TEMP:/reports" --entrypoint gitleaks uaa-security-scan:test git /repo --redact --report-format json --report-path /reports/gitleaks-git.json
+          git_status=$?
+          set -e
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          for name in ("gitleaks-dir.json", "gitleaks-git.json"):
+              path = Path(__import__("os").environ["RUNNER_TEMP"]) / name
+              findings = json.loads(path.read_text()) if path.exists() else []
+              print(f"{name}: {len(findings)} finding(s)")
+              for item in findings:
+                  # Never print secret values to Actions logs.
+                  print("  " + " | ".join(str(item.get(key, "")) for key in ("RuleID", "File", "StartLine", "Description")))
+          PY
+          test "$dir_status" -eq 0
+          test "$git_status" -eq 0
           docker run --rm --entrypoint python uaa-security-scan:test -c 'import os; m=os.stat("/workspaces").st_mode; assert m & 0o2770 == 0o2770'
 
   mobsf-compose:
