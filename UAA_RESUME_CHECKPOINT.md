@@ -622,3 +622,19 @@ These are CI checks only. They do not prove a live provider, deployed gateway, p
 - A Tool Worker run `47037332549` was created for an earlier intermediate commit but ended cancelled with no jobs. At the latest poll, GitHub returned no push or pull_request workflow run for current head `27287e60934a04e57455868f20b2c82813b1e0cc`. The new scanner tests and code therefore remain UNVERIFIED by CI; do not claim they passed.
 - PR #1 remains Open/Draft/Unmerged, based on `main`; mergeability was temporarily reported false immediately after the latest sequential commits and must be rechecked. No changes to `main`.
 - No latest-head APK verification/upload, physical Redmi 13C test, provider activation or backend/worker deployment is confirmed. Do not share an APK link until agent communication and app completion gates are met.
+
+
+## 2026-12-03 next batch — scanner contract CI repair + agent handoff isolation tests
+- Polled Agent Core run `47037488353` and Tool Worker run `47037486863` for prior head `7d79babd3c59f71f851733253de55a9546c7cc00`.
+- Agent Core: `unit-tests` SUCCESS; `gateway-tests` FAILURE; `mobile-typecheck` was still running the ARM64 debug APK Gradle assemble when checked.
+- Gateway failure diagnosis from the job log: the two positive source-archive scan route tests returned 502 because their fake scanner responses still used the old loose schema. The new strict attestation requires exact Semgrep/Gitleaks/Trivy identities, Semgrep error_count, Gitleaks redaction attestation, and Trivy counts/redaction attestation. Updated both gateway fixtures to model the actual worker response contract.
+- Tool Worker: 7 jobs SUCCESS; `broker-tests` FAILURE in the newly added malformed scanner report test (Trivy redaction report case). Inspection showed the production Trivy worker places `secret_values_returned=false` inside `summary`, while the validator incorrectly checked it at report top level. Corrected the validator to check the summary; this is a production contract fix, not a weakened test.
+- Additional Agent Communication regression tests in `backend/agent_gateway/tests/test_agent_team_route.py` now verify:
+  - The downstream Verity task receives the Scout result through the TEAM HANDOFF prompt and is explicitly told peer data is untrusted.
+  - The independent Skeptic reviewer receives both upstream and downstream agent results.
+  - Team run, event and cancellation routes return 404 for a different owner and for the same owner in another workspace.
+  - The owner-session test helper can mint distinct owner/workspace principals for isolation checks.
+- Feature-branch commits in this batch: `de875614aa1f4164d827770e0b8f05b4cc19011c` (Trivy summary attestation fix), `2bd23e5ebce49002e09c985e89473762828fc261` (gateway scanner fixtures), `67ab82648b464cccb09a09129ae71b215e23edca` (team handoff and route isolation tests).
+- The failing CI runs were executed against the earlier head, before the fixes above. No workflow run has yet been returned for the latest feature-branch head at the last poll; these fixes and tests remain UNVERIFIED by CI. Do not report them as passed.
+- PR #1 remains Open/Draft/Unmerged, base `main`; latest head after this batch is `67ab82648b464cccb09a09129ae71b215e23edca`, mergeable=true at last poll. No writes to `main`.
+- No latest-head APK verification/upload, physical Redmi 13C test, provider activation, or gateway/worker deployment is confirmed. Keep the final APK gated on completed agent communication and full integration.
