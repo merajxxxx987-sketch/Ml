@@ -1192,7 +1192,7 @@ export async function createUaaProjectEditProposal(
   if (!/^[0-9a-f]{32}$/.test(projectId) || typeof path!=="string" || !path ||
       path.length>240 || path.startsWith("/") ||
       path.split("/").some(part=>!part||part==="."||part===".."||!/^[A-Za-z0-9_.-]{1,100}$/.test(part)) ||
-      typeof content!=="string" || new TextEncoder().encode(content).byteLength>64000) {
+      typeof content!=="string" || content.length>64000) {
     throw new Error("Project edit proposal is invalid or too large.");
   }
   return requestJson<UaaProjectEditProposal>(session,"/v1/projects/"+projectId+"/proposals",{
