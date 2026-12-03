@@ -59,3 +59,12 @@
 - [ ] Versioned release with known limitations.
 
 Only mark an item complete after implementation and verification. Mocks and placeholders must be labeled.
+
+
+## Final code-only integration batch — 2026-12-03
+- [x] Route every urgent `Admin/` task through Atlas, Mira, Scout, Echo, Verity, Pixel, Forge and Sentinel in a bounded dependency chain; retain Skeptic as the independent reviewer.
+- [x] Keep approval boundaries explicit in the Admin plan; urgency never grants permission to edit files or perform gated external actions.
+- [x] Persist a team run as failed when any task is incomplete or independent review fails/requests changes; retain the bounded report for diagnosis.
+- [x] Add unit and gateway-route regression coverage for the eight-specialist chain, independent Skeptic review and incomplete/rejected team outcomes.
+- [ ] Await CI for the latest code batch. Source changes are committed, but these new tests are not marked verified until the current workflow succeeds.
+- [ ] Remaining items requiring owner/deployment/device action stay open; see the deployment and Android release gates below.
