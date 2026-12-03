@@ -100,6 +100,15 @@ class AgentTeamTests(unittest.IsolatedAsyncioTestCase):
         report = await execute_team("goal", [task("one", "forge")], run, review)
         self.assertEqual(report["reviewStatus"], "failed")
 
+    async def test_oversized_raw_reviewer_response_fails_closed(self):
+        async def run(agent_id, task_id, prompt):
+            return {"agentId": agent_id, "taskId": task_id, "text": "complete"}
+        async def review(*_args):
+            return {"text": " " * 16001}
+        report = await execute_team("goal", [task("one", "forge")], run, review)
+        self.assertEqual(report["reviewStatus"], "failed")
+        self.assertIn("ValueError", report["review"]["error"])
+
     async def test_reviewer_findings_are_bounded(self):
         async def run(agent_id, task_id, prompt):
             return {"agentId": agent_id, "taskId": task_id, "text": "complete"}
