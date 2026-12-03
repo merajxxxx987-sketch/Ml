@@ -24,7 +24,8 @@
     "expo-document-picker": "~14.0.7",
     "llama.rn": "0.13.0-rc.12",
     "expo-file-system": "~19.0.24",
-    "expo-sharing": "~14.0.7"
+    "expo-sharing": "~14.0.7",
+    "expo-splash-screen": "~0.30.10"
   },
   "devDependencies": {
     "@types/react": "~19.1.0",
