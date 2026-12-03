@@ -133,6 +133,12 @@ const BN: Record<string, string> = {
   "CLOSE PREVIEW":"পূর্বরূপ বন্ধ",
   "NOT CONNECTED":"সংযুক্ত নয়",
   "Private quarantine · 30-day default retention":"ব্যক্তিগত Quarantine · ডিফল্ট ৩০ দিনের সংরক্ষণ",
+  "Requests go through your private gateway. Tool calls are bound to the currently selected scanner-approved artifact; the model cannot choose file paths or shell commands. Conversation history is stored in your private owner workspace and hidden when you lock.":"অনুরোধ তোমার ব্যক্তিগত Gateway দিয়ে যায়। Tool Call নির্বাচিত ও নিরাপত্তা পরীক্ষায় অনুমোদিত ফাইলের মধ্যেই সীমাবদ্ধ; মডেল নিজে File Path বা Shell Command বেছে নিতে পারে না। কথোপকথনের ইতিহাস ব্যক্তিগত Workspace-এ থাকে এবং Lock করলে লুকানো হয়।",
+  "No approved artifact selected. Normal conversation is available; worker tools will be rejected until an approved artifact is attached in Admin.":"কোনো অনুমোদিত ফাইল নির্বাচন করা হয়নি। সাধারণ কথোপকথন করা যাবে; Admin থেকে অনুমোদিত ফাইল যুক্ত না করা পর্যন্ত Worker Tool-এর অনুরোধ প্রত্যাখ্যাত হবে।",
+  "Ask your selected agent…":"নির্বাচিত Agent-কে প্রশ্ন করো…",
+  "AGENT IS WORKING…":"Agent কাজ করছে…",
+  "SEND TO":"পাঠাও",
+  "SAVE LAST AGENT REPLY TO MY AI MEMORY":"Agent-এর শেষ উত্তর আমার AI স্মৃতিতে রাখো",
 };
 
 export function translate(language: AppLanguage, value: string): string {
