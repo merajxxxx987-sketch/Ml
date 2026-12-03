@@ -635,3 +635,30 @@ test("gateway client propagates owner cancellation and clears the in-flight requ
     globalThis.fetch = originalFetch;
   }
 });
+
+
+test("gateway client aborts a stalled request at its bounded timeout", async () => {
+  const originalFetch = globalThis.fetch;
+  const originalSetTimeout = globalThis.setTimeout;
+  let capturedSignal;
+  globalThis.fetch = async (_url, init) => {
+    capturedSignal = init.signal;
+    return new Promise((_resolve, reject) => {
+      init.signal.addEventListener("abort", () => reject(new Error("aborted")), {once:true});
+    });
+  };
+  globalThis.setTimeout = (callback, _delay, ...args) => {
+    queueMicrotask(() => callback(...args));
+    return 0;
+  };
+  try {
+    await assert.rejects(() => runRemoteAgent(session, "mira", {
+      taskId: "timeout-test",
+      messages: [{role:"user",content:"This request must time out"}]
+    }), /timed out/);
+    assert.equal(capturedSignal.aborted, true);
+  } finally {
+    globalThis.fetch = originalFetch;
+    globalThis.setTimeout = originalSetTimeout;
+  }
+});
