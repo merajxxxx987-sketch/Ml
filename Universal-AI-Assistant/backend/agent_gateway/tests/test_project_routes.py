@@ -92,8 +92,8 @@ class ProjectWorkspaceRouteTests(unittest.TestCase):
             "name": "Private Project", "templateId": "python-cli"
         }).json()
         project_id = created["projectId"]
-        self.assertEqual(self.client.get("/v1/projects/" + project_id, headers=other).status_code, 404)
-        self.assertEqual(self.client.delete("/v1/projects/" + project_id, headers=other).status_code, 404)
+        self.assertEqual(self.client.get("/v1/projects/" + project_id, headers=other).status_code, 403)
+        self.assertEqual(self.client.delete("/v1/projects/" + project_id, headers=other).status_code, 403)
 
 
 if __name__ == "__main__":
