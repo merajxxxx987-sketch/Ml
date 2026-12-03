@@ -110,7 +110,10 @@ export default function App() {
   const [projectMessage,setProjectMessage] = useState("Unlock owner controls to load private projects.");
   const [projectBusy,setProjectBusy] = useState(false);
   const [projectFiles,setProjectFiles] = useState<UaaProjectFile[]>([]);
-  const [projectFilePreview,setProjectFilePreview] = useState<UaaProjectFileContent|null>(null);\n  const [projectEditDraft,setProjectEditDraft] = useState(\"\");\n  const [projectProposals,setProjectProposals] = useState<UaaProjectEditProposal[]>([]);\n  const [projectProposalPreview,setProjectProposalPreview] = useState<UaaProjectEditProposal|null>(null);
+  const [projectFilePreview,setProjectFilePreview] = useState<UaaProjectFileContent|null>(null);
+  const [projectEditDraft,setProjectEditDraft] = useState("");
+  const [projectProposals,setProjectProposals] = useState<UaaProjectEditProposal[]>([]);
+  const [projectProposalPreview,setProjectProposalPreview] = useState<UaaProjectEditProposal|null>(null);
 
   const [chatBusy,setChatBusy] = useState(false);
   const [chatMessage,setChatMessage] = useState("Unlock the owner session and configure the private gateway to chat with an agent.");
