@@ -382,3 +382,14 @@
 - Android ARM64 Gradle build reached dependency resolution but Maven Central returned HTTP 429 for gson:2.9.1. Updated Agent Core workflow to enable Gradle dependency caching and retry only HTTP-429 failures up to 3 attempts with bounded 30/60-second waits; other Gradle failures still fail immediately.
 - The updated Agent Core workflow is on current branch head and awaits a fresh PR run. Older build run is not proof of the new retry logic. APK has not yet been verified or uploaded.
 - Current branch: work/universal-ai-assistant-foundation. PR #1 remains Draft/Open/Unmerged against main; main untouched. Repository visibility is still Public. Keep the repository Public only as long as needed; after all work, user must manually switch it to Private.
+
+
+## Gateway resilience + successful ARM64 debug APK — 2026-12-03
+
+- Verified successful ARM64 debug APK generation and artifact upload on commit `9674031aef0eded383230893b0c4cfea3a53a61f`. Artifact: `universal-ai-assistant-debug-apk`, 63,110,088 bytes (~60.2 MiB), SHA-256 `dd75b30ec6a6109b8cf2e4604bc00f41332cbf37704ed87a0729b862bb59c48c`, temporary artifact expires 2026-12-10.
+- Agent Core unit tests, gateway tests and mobile typecheck passed on that commit. All eight Tool Worker jobs and the runner diagnostic passed.
+- Added gateway request timeout/cancellation handling: 30-second default, 120-second agent run/proposal allowance, 20-second owner unlock allowance. Covers response body reads and propagates caller cancellation.
+- Added client regression tests for stalled-request timeout and explicit cancellation.
+- Updated README, gateway deployment notes, roadmap and Android device-lock docs with the verified CI APK state and the remaining non-CI gates.
+- Latest code head `80452118eb6a908d0b70ea5d71981c1b989d59a4`; fresh Agent Core and Tool Worker runs triggered, diagnostic passed. Their final conclusions are pending at this log entry. Earlier APK artifact is not a build of this new head.
+- PR #1 remains Draft/Open/Unmerged against main. No deployment, signing or physical Redmi 13C test has been performed; main remains unchanged.
