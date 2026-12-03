@@ -117,11 +117,19 @@ jobs:
           done
           echo "Gradle dependency resolution remained rate-limited after 3 attempts."
           exit 1
-      - name: Verify APK output and report size
+      - name: Verify APK integrity, package identity and ARM64 ABI
         working-directory: Universal-AI-Assistant/apps/mobile/android
+        shell: bash
         run: |
-          test -s app/build/outputs/apk/debug/app-debug.apk
-          ls -lh app/build/outputs/apk/debug/app-debug.apk
+          set -euo pipefail
+          apk="app/build/outputs/apk/debug/app-debug.apk"
+          test -s "$apk"
+          unzip -t "$apk" >/dev/null
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$apk" | tee "$RUNNER_TEMP/uaa-apk-badging.txt"
+          grep -Fq "package: name='com.rxmeraj.universalaiassistant'" "$RUNNER_TEMP/uaa-apk-badging.txt"
+          grep -Fq "native-code: 'arm64-v8a'" "$RUNNER_TEMP/uaa-apk-badging.txt"
+          ls -lh "$apk"
+          sha256sum "$apk"
           df -h /
       - uses: actions/upload-artifact@v4
         with:
