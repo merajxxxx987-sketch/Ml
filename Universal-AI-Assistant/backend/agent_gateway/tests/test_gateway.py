@@ -107,15 +107,19 @@ class AgentGatewayTests(unittest.TestCase):
             self.assertEqual(repeated.status_code, 200, repeated.text)
             self.assertFalse(repeated.json()["deleted"])
 
-            other_workspace_token = self.make_session(
-                secret, workspace_id="other-workspace", jti="other-workspace-delete-session"
+            # Exercise the storage scope check with an otherwise valid owner
+            # principal in a different workspace. Normal owner sessions are
+            # intentionally pinned to "personal" by require_owner_session.
+            app.app.dependency_overrides[app.require_owner_session] = lambda: app.SessionPrincipal(
+                "owner", "other-workspace", "owner", "test-session"
             )
-            now = int(time.time())
-            session_store.register_session("other-workspace-delete-session", now, now + 900)
-            cross_workspace = self.client.delete(
-                "/v1/admin/artifacts/" + result["artifactId"],
-                headers={"Authorization": "Bearer " + other_workspace_token},
-            )
+            try:
+                cross_workspace = self.client.delete(
+                    "/v1/admin/artifacts/" + result["artifactId"],
+                    headers=self.headers(),
+                )
+            finally:
+                app.app.dependency_overrides.pop(app.require_owner_session, None)
             self.assertEqual(cross_workspace.status_code, 404)
 
 
