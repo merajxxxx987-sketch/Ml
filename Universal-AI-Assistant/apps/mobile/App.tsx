@@ -113,6 +113,7 @@ export default function App() {
   const [projectFilePreview,setProjectFilePreview] = useState<UaaProjectFileContent|null>(null);
   const [projectEditDraft,setProjectEditDraft] = useState("");
   const [projectProposals,setProjectProposals] = useState<UaaProjectEditProposal[]>([]);
+  const [projectProposalEvents,setProjectProposalEvents] = useState<UaaProjectProposalEvent[]>([]);
   const [projectProposalPreview,setProjectProposalPreview] = useState<UaaProjectEditProposal|null>(null);
 
   const [chatBusy,setChatBusy] = useState(false);
