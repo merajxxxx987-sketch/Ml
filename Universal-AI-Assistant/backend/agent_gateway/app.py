@@ -49,6 +49,7 @@ from scanner_adapter import ArtifactScannerAdapter
 from agent_tool_loop import run_tool_loop
 from agent_team import execute_team, validate_team_plan
 import team_run_store
+import chat_store
 
 PLAYBOOK_FILE = Path(__file__).resolve().parent.parent.parent / "packages" / "agent-core" / "agent-playbooks.json"
 if not PLAYBOOK_FILE.is_file():
@@ -1493,6 +1494,54 @@ async def _execute_persisted_team_run(
         )
     finally:
         _TEAM_TASKS.pop(run_id, None)
+
+
+@app.get("/v1/conversations", dependencies=[Depends(require_owner_session)])
+async def list_conversations(principal: SessionPrincipal = Depends(require_owner_session), limit: int = 50) -> dict:
+    try:
+        items = await asyncio.to_thread(chat_store.list_conversations, principal.subject, principal.workspace_id, limit)
+        return {"conversations": items}
+    except ValueError as error:
+        raise HTTPException(status_code=422, detail=str(error)) from error
+
+
+@app.post("/v1/conversations", status_code=201, dependencies=[Depends(require_owner_session)])
+async def create_conversation(payload: dict, principal: SessionPrincipal = Depends(require_owner_session)) -> dict:
+    try:
+        return await asyncio.to_thread(chat_store.save_conversation, principal.subject, principal.workspace_id, payload)
+    except ValueError as error:
+        raise HTTPException(status_code=422, detail=str(error)) from error
+
+
+@app.get("/v1/conversations/{conversation_id}", dependencies=[Depends(require_owner_session)])
+async def get_conversation(conversation_id: str, principal: SessionPrincipal = Depends(require_owner_session)) -> dict:
+    try:
+        return await asyncio.to_thread(chat_store.get_conversation, conversation_id, principal.subject, principal.workspace_id)
+    except ValueError as error:
+        raise HTTPException(status_code=422, detail=str(error)) from error
+    except KeyError as error:
+        raise HTTPException(status_code=404, detail="Conversation not found.") from error
+
+
+@app.put("/v1/conversations/{conversation_id}", dependencies=[Depends(require_owner_session)])
+async def update_conversation(conversation_id: str, payload: dict, principal: SessionPrincipal = Depends(require_owner_session)) -> dict:
+    try:
+        return await asyncio.to_thread(chat_store.save_conversation, principal.subject, principal.workspace_id, payload, conversation_id)
+    except ValueError as error:
+        raise HTTPException(status_code=422, detail=str(error)) from error
+    except KeyError as error:
+        raise HTTPException(status_code=404, detail="Conversation not found.") from error
+
+
+@app.delete("/v1/conversations/{conversation_id}", dependencies=[Depends(require_owner_session)])
+async def remove_conversation(conversation_id: str, principal: SessionPrincipal = Depends(require_owner_session)) -> dict:
+    try:
+        deleted = await asyncio.to_thread(chat_store.delete_conversation, conversation_id, principal.subject, principal.workspace_id)
+        return {"deleted": deleted}
+    except ValueError as error:
+        raise HTTPException(status_code=422, detail=str(error)) from error
+    except KeyError as error:
+        raise HTTPException(status_code=404, detail="Conversation not found.") from error
 
 
 @app.post("/v1/teams/run", status_code=202, dependencies=[Depends(require_owner_session)])
