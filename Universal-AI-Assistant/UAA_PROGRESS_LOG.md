@@ -431,3 +431,14 @@
 - Current latest code commit at time of checkpoint: 47bed2c31e1d01f1209f1fa02a4f02a4f8981b9b. No current-head CI result or new APK artifact is confirmed yet. Do not use historical APK artifacts as this build.
 - Remaining code work: finish localization coverage, add provider setup/consent UX, complete remote worker lifecycle and live deployment integration, and review agent configuration UX. External requirements remain private gateway/provider/worker deployment, real device checks, signing and release.
 - PR #1 remains Draft/Open/Unmerged against main; no merge or main changes.
+
+
+## Follow-up integration checkpoint — 2026-12-03
+- Latest code commit before this checkpoint: ec86981d2c662e3737c9149ea2928d93100e47e9.
+- Added dedicated private SQLite persistence for specialist conversations, owner-scoped create/list/read/update/delete APIs, mobile history loading/deletion, and save-on-reply/failure. Storage path is /data/uaa-chat.sqlite3 on the persistent gateway-state volume.
+- Added owner-scoped agent settings database and APIs. The owner can enable/disable non-core specialists, set custom instructions up to 2,000 characters and configure provider preference order. Atlas and Skeptic cannot be disabled; disabled specialists are rejected at actual execution. Mobile controls are in the Team tab.
+- Added saved EN/বাংলা preference, Bengali default for new installs, and an expanding translation dictionary applied to navigation, primary home, personal, agent-management and developer/admin labels. This remains partial localization; dynamic statuses, errors and some screen copy still need translation.
+- LocalAI runtime, model integrity/download, and typed Worker/Broker source integrations already exist in source; real Redmi device inference and private worker deployment remain unverified/external.
+- Current CI run set from commit deaee34659092d386a785e386c956b21ccdc9578: Agent Core jobs are queued; Tool Worker and diagnostic jobs are pending. A newer source commit ec86981 may trigger a replacement run. No latest-head test result or APK artifact is confirmed.
+- Current PR #1 remains Draft/Open/Unmerged, base main; do not merge. The GitHub API currently reports repository visibility as PUBLIC (private=false). Owner should switch it back to Private when ready; do not change visibility without explicit instruction.
+- Still external: deploy private HTTPS gateway and worker/broker stack, provide/consent to server-side provider credentials, provision private persistent data volumes, validate live agent-to-worker calls, install and test on Redmi 13C, then sign and release. No production completion claim.
