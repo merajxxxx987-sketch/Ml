@@ -91,5 +91,27 @@ class TeamRunStoreTests(unittest.TestCase):
         self.assertEqual(team_run_store.get_run(interrupted["runId"], "owner", "personal")["status"], "interrupted")
 
 
+    def test_incomplete_or_rejected_review_report_cannot_be_marked_completed(self):
+        incomplete = team_run_store.create_run(actor_id="owner", workspace_id="personal", goal="Incomplete team")
+        team_run_store.mark_running(incomplete["runId"], "owner", "personal")
+        team_run_store.finish_run(incomplete["runId"], "owner", "personal", {
+            "accepted": True, "completed": 1, "total": 2, "reviewStatus": "failed",
+            "executions": [{"taskId": "first", "status": "completed"}, {"taskId": "second", "status": "failed"}]
+        })
+        loaded = team_run_store.get_run(incomplete["runId"], "owner", "personal")
+        self.assertEqual(loaded["status"], "failed")
+        self.assertEqual(loaded["errorCode"], "team_incomplete")
+        self.assertEqual(loaded["report"]["completed"], 1)
+        self.assertEqual(team_run_store.list_events(incomplete["runId"], "owner", "personal")[-1]["eventType"], "team.failed")
+
+        rejected = team_run_store.create_run(actor_id="owner", workspace_id="personal", goal="Review rejected")
+        team_run_store.mark_running(rejected["runId"], "owner", "personal")
+        team_run_store.finish_run(rejected["runId"], "owner", "personal", {
+            "accepted": True, "completed": 1, "total": 1, "reviewStatus": "changes-requested"
+        })
+        rejected_loaded = team_run_store.get_run(rejected["runId"], "owner", "personal")
+        self.assertEqual(rejected_loaded["status"], "failed")
+        self.assertEqual(rejected_loaded["errorCode"], "review_not_approved")
+
 if __name__ == "__main__":
     unittest.main()
