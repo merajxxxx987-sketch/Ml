@@ -63,12 +63,12 @@ jobs:
           import re
           gradle = Path("android/app/build.gradle")
           content = gradle.read_text()
-          pattern = r"(?m)^react\\s*\\{\\s*$"
+          pattern = r"(?m)^react\s*\{\s*$"
           matches = list(re.finditer(pattern, content))
           if len(matches) != 1:
               raise SystemExit("Expected exactly one React Native react block in generated app/build.gradle")
           start = matches[0].end()
-          content = content[:start] + "\\n  // Embed JS bundle in debug APK; Metro is not required.\\n  debuggableVariants = []" + content[start:]
+          content = content[:start] + "\n  // Embed JS bundle in debug APK; Metro is not required.\n  debuggableVariants = []" + content[start:]
           gradle.write_text(content)
           print("Configured debug variant to embed index.android.bundle")
           PY
