@@ -37,6 +37,30 @@ class ProjectStoreTests(unittest.TestCase):
         self.assertEqual(project_store.list_projects("owner", "personal"), [])
         self.assertFalse(os.path.exists(root + "/" + created["projectId"]))
 
+    def test_lists_and_reads_only_curated_project_files(self):
+        created = project_store.create_project("owner", "personal", "Read Only", "python-cli")
+        files = project_store.list_project_files(created["projectId"], "owner", "personal")
+        self.assertEqual({item["path"] for item in files}, {"README.md", "main.py", ".gitignore"})
+        main = project_store.read_project_file(created["projectId"], "owner", "personal", "main.py")
+        self.assertIn("Hello from your UAA project", main["content"])
+        with self.assertRaises(KeyError):
+            project_store.read_project_file(created["projectId"], "owner", "personal", "../outside")
+        with self.assertRaises(KeyError):
+            project_store.read_project_file(created["projectId"], "owner", "personal", "unknown.txt")
+
+    def test_project_file_reads_reject_symlinks(self):
+        created = project_store.create_project("owner", "personal", "Symlink Check", "python-cli")
+        target = self.temp.name + "/outside.txt"
+        with open(target, "w", encoding="utf-8") as handle:
+            handle.write("private outside data")
+        link = self.temp.name + "/projects/" + created["projectId"] + "/main.py"
+        os.unlink(link)
+        os.symlink(target, link)
+        with self.assertRaises(RuntimeError):
+            project_store.list_project_files(created["projectId"], "owner", "personal")
+        with self.assertRaises(KeyError):
+            project_store.read_project_file(created["projectId"], "owner", "personal", "main.py")
+
     def test_projects_are_isolated_by_owner_and_workspace(self):
         created = project_store.create_project("owner", "personal", "Private", "web-static")
         with self.assertRaises(KeyError):
