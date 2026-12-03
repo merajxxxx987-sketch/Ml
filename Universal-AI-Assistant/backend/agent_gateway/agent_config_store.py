@@ -5,6 +5,7 @@ import json
 import os
 import re
 import sqlite3
+import tempfile
 from pathlib import Path
 from typing import Any
 
@@ -14,10 +15,20 @@ ALWAYS_ENABLED = {"atlas", "skeptic"}
 
 
 def _connect() -> sqlite3.Connection:
-    raw = os.getenv("UAA_AGENT_CONFIG_DB_PATH", "/data/uaa-agent-config.sqlite3")
+    configured_path = os.getenv("UAA_AGENT_CONFIG_DB_PATH")
+    raw = configured_path or "/data/uaa-agent-config.sqlite3"
     path = Path(raw)
     if raw != ":memory:":
-        path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+        try:
+            path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+        except PermissionError:
+            # Production deployments must configure a writable persistent volume.
+            # This fallback is only for local/CI runs with no explicit DB path.
+            if configured_path:
+                raise
+            raw = str(Path(tempfile.gettempdir()) / f"uaa-agent-config-{os.getpid()}.sqlite3")
+            path = Path(raw)
+            path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
     db = sqlite3.connect(raw, timeout=10, isolation_level=None)
     db.row_factory = sqlite3.Row
     db.execute("PRAGMA busy_timeout=10000")
