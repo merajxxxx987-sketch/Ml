@@ -147,8 +147,19 @@ jobs:
           "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$apk" | tee "$RUNNER_TEMP/uaa-apk-badging.txt"
           grep -Fq "package: name='com.rxmeraj.universalaiassistant'" "$RUNNER_TEMP/uaa-apk-badging.txt"
           grep -Fq "native-code: 'arm64-v8a'" "$RUNNER_TEMP/uaa-apk-badging.txt"
-          unzip -l "$apk" | grep -F "assets/index.android.bundle"
-          unzip -p "$apk" assets/index.android.bundle | head -c 1 | grep -q .
+          python - <<'PY'
+          from pathlib import Path
+          from zipfile import ZipFile
+          apk = Path("app/build/outputs/apk/debug/app-debug.apk")
+          with ZipFile(apk) as archive:
+              info = archive.getinfo("assets/index.android.bundle")
+              if info.file_size <= 0:
+                  raise SystemExit("Embedded Android JavaScript bundle is empty")
+              with archive.open(info) as bundle:
+                  if not bundle.read(1):
+                      raise SystemExit("Embedded Android JavaScript bundle could not be read")
+              print(f"Verified assets/index.android.bundle ({info.file_size} bytes)")
+          PY
           ls -lh "$apk"
           sha256sum "$apk"
           df -h /
