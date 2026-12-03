@@ -19,6 +19,15 @@ This package is a trusted-backend Python library only: **there are no HTTP route
 - PostgreSQL metadata and S3-compatible object storage are selected together by `UAA_DATABASE_URL`; SQLite + local files remain the development fallback. Use the offline migration utility below to verify and copy existing SQLite metadata and local objects.
 - Scanner lease methods are trusted-internal primitives, not client-facing APIs. `scanner_adapter.py` now obtains a one-use lease, opens only the exact quarantined bytes for that job, requires the trusted scanner to return a measured SHA-256 plus engine/version and a strict verdict, then consumes the lease. Invalid digest or scanner exceptions revoke the lease and append `artifact.scan_failed`; the artifact stays quarantined for safe retry. The backend implementation is injected at trusted service composition time, never supplied by an HTTP/mobile client.
 
+## Retention maintenance runner
+- The Compose maintenance profile includes a one-shot `retention-scheduler` container using the same managed PostgreSQL and private object-storage credentials as the broker. It has no worker token and does not join the specialist worker network.
+- Invoke it from a trusted external scheduler or an operator-controlled maintenance window:
+  ```sh
+  docker compose -f compose.workers.yml --profile maintenance run --rm retention-scheduler
+  ```
+- The process takes the durable single-runner lease, renews it between bounded batches, emits a compact JSON summary, and exits. A lease collision is a safe no-op. Configure an external schedule, alert on non-zero exits, and review the deletion count; the Compose profile itself is not a cron service and does not schedule itself.
+- Defaults: 30-day retention, 100 objects per batch, at most 10 batches per invocation, 15-minute lease. Tune only after storage and database capacity review.
+
 ## Append-only audit foundation
 `audit_log.py` provides a backend-only hash-chained audit log:
 - Uses the same `UAA_DATABASE_URL` PostgreSQL database when configured; SQLite remains the local-development fallback. PostgreSQL appends serialize the global hash chain with a transaction-scoped advisory lock.
@@ -38,7 +47,7 @@ The future gateway must verify a real signed user session (issuer, audience, sig
 - Identity provider/session validation, workspace ACL database and authenticated API gateway.
 - Public upload/download service, scanner executable adapter/callback, worker launcher and mobile connection.
 - Deploy and verify the managed PostgreSQL database and private S3-compatible bucket; run and review the dry-run migration, then apply separately for every legacy broker SQLite DB before switching runtime configuration. Configure least-privilege bucket credentials and provider-side encryption.
-- Deployment/monitoring of the trusted retention scheduler, stronger secure-deletion guarantees, audit export/unification across databases, off-host immutable audit storage, encrypted volumes, backups and restore tests.
+- External scheduling/monitoring of the one-shot retention runner, stronger secure-deletion guarantees, audit export/unification across databases, off-host immutable audit storage, encrypted volumes, backups and restore tests.
 - Disposable per-job container/VM, deny-by-default egress, enforced CPU/RAM/disk/time quotas and operational monitoring.
 
 Keep the app gateway disabled until identity and authorization are configured. Rebuild, edits, install, signing, device control, release, deployment, deletion and outbound network operations require separate server-side owner approval.
