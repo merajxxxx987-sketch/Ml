@@ -13,8 +13,11 @@ import json
 import os
 import re
 import shutil
+import stat
+import tempfile
 import time
 import uuid
+import zipfile
 from concurrent.futures import ThreadPoolExecutor, TimeoutError as FutureTimeout
 from pathlib import Path
 from urllib.parse import urlparse
@@ -190,6 +193,111 @@ class DurableWorkerConsumer:
             shutil.rmtree(job_dir, ignore_errors=True)
             raise ConsumerError("apk_staging_failed") from exc
         return "input.apk"
+
+    def _ingest_reverse_output(self, lease: Lease, result: dict) -> dict:
+        """Package trusted-tool output without following links; ingest it quarantined."""
+        job = lease.job
+        expected = "jadx-output" if job.operation == "apk.decompile" else "apktool-output"
+        if job.operation not in {"apk.decompile", "apk.decode_resources"}:
+            raise ConsumerError("reverse_output_operation_invalid")
+        if result.get("output_directory") != expected:
+            raise ConsumerError("reverse_output_directory_invalid")
+
+        job_dir = _workspace_root(self.workspace_root, create=False) / str(uuid.UUID(job.job_id))
+        output_dir = job_dir / expected
+        if output_dir.is_symlink() or not output_dir.is_dir():
+            raise ConsumerError("reverse_output_directory_missing")
+        resolved = output_dir.resolve()
+        if resolved.parent != job_dir or resolved != output_dir:
+            raise ConsumerError("reverse_output_directory_unsafe")
+
+        files: list[tuple[Path, str, int, int]] = []
+        total_bytes = 0
+        for current, directories, filenames in os.walk(output_dir, topdown=True, followlinks=False):
+            current_path = Path(current)
+            safe_directories = []
+            for name in directories:
+                child = current_path / name
+                info = child.lstat()
+                if not stat.S_ISDIR(info.st_mode):
+                    raise ConsumerError("reverse_output_special_file")
+                safe_directories.append(name)
+            directories[:] = safe_directories
+            for name in filenames:
+                source = current_path / name
+                info = source.lstat()
+                if not stat.S_ISREG(info.st_mode):
+                    raise ConsumerError("reverse_output_special_file")
+                relative = source.relative_to(output_dir).as_posix()
+                if (not relative or relative.startswith("/") or "\\" in relative
+                        or any(part in {"", ".", ".."} for part in relative.split("/"))
+                        or len(relative) > 1024):
+                    raise ConsumerError("reverse_output_path_invalid")
+                total_bytes += info.st_size
+                if total_bytes > self.artifacts.max_expanded_bytes:
+                    raise ConsumerError("reverse_output_expanded_size_limit")
+                files.append((source, relative, info.st_size, info.st_ino))
+                if len(files) > min(self.artifacts.max_archive_entries, 100_000):
+                    raise ConsumerError("reverse_output_file_count_limit")
+        if not files or len(files) != result.get("output_file_count"):
+            raise ConsumerError("reverse_output_file_count_mismatch")
+
+        archive_name = expected + ".zip"
+        fd, archive_path_raw = tempfile.mkstemp(prefix=".uaa-output-", suffix=".zip", dir=job_dir)
+        archive_path = Path(archive_path_raw)
+        try:
+            os.fchmod(fd, 0o600)
+            with os.fdopen(fd, "w+b") as archive_file:
+                with zipfile.ZipFile(archive_file, "w", compression=zipfile.ZIP_DEFLATED) as archive:
+                    for source, relative, expected_size, expected_inode in files:
+                        flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0)
+                        descriptor = os.open(source, flags)
+                        with os.fdopen(descriptor, "rb") as input_file:
+                            current = os.fstat(input_file.fileno())
+                            if (not stat.S_ISREG(current.st_mode) or current.st_ino != expected_inode
+                                    or current.st_size != expected_size):
+                                raise ConsumerError("reverse_output_changed_during_packaging")
+                            info = zipfile.ZipInfo(relative)
+                            info.create_system = 3
+                            info.external_attr = (stat.S_IFREG | 0o600) << 16
+                            info.compress_type = zipfile.ZIP_DEFLATED
+                            written = 0
+                            with archive.open(info, "w") as output_file:
+                                while True:
+                                    chunk = input_file.read(1024 * 1024)
+                                    if not chunk:
+                                        break
+                                    written += len(chunk)
+                                    if written > expected_size:
+                                        raise ConsumerError("reverse_output_changed_during_packaging")
+                                    output_file.write(chunk)
+                            if written != expected_size:
+                                raise ConsumerError("reverse_output_changed_during_packaging")
+                archive_file.flush()
+                os.fsync(archive_file.fileno())
+            archive_size = archive_path.stat().st_size
+            if archive_size <= 0 or archive_size > self.artifacts.max_archive_bytes:
+                raise ConsumerError("reverse_output_archive_size_limit")
+            with archive_path.open("rb") as stream:
+                artifact = self.artifacts.ingest(
+                    actor_id=job.actor_id,
+                    workspace_id=job.workspace_id,
+                    kind="source_archive",
+                    original_name=archive_name,
+                    stream=stream,
+                )
+            if artifact.status != "quarantined":
+                raise ConsumerError("reverse_output_not_quarantined")
+            return {
+                "artifact_id": artifact.artifact_id,
+                "kind": artifact.kind,
+                "name": artifact.original_name,
+                "size_bytes": artifact.size_bytes,
+                "sha256": artifact.sha256,
+                "status": artifact.status,
+            }
+        finally:
+            archive_path.unlink(missing_ok=True)
 
     def _worker_endpoint_for_operation(self, operation: str) -> tuple[str, str]:
         if operation == "apk.inspect":
@@ -496,6 +604,8 @@ class DurableWorkerConsumer:
             status = payload["status"]
             if status == "completed":
                 result = self._safe_result(lease.job.operation, payload)
+                if lease.job.operation in {"apk.decompile", "apk.decode_resources"}:
+                    result["output_artifact"] = self._ingest_reverse_output(lease, result)
                 self.jobs.complete(
                     job_id=lease.job.job_id, worker_id=lease.worker_id,
                     lease_token=lease.lease_token, result=result,
