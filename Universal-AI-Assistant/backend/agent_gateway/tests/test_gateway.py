@@ -1269,7 +1269,7 @@ class AgentGatewayTests(unittest.TestCase):
         import tempfile
         with tempfile.TemporaryDirectory() as directory:
             with patch.dict(os.environ, {"UAA_AUTH_DB_PATH": directory + "/auth.sqlite3"}, clear=True):
-                challenge_id = passkey_auth._save_challenge("authentication", "dGVzdC1jaGFsbGVuZ2U")
+                challenge_id = passkey_auth._save_challenge("authentication", "dGVzdC1jaGFsbGVuZ2U")  # gitleaks:allow -- base64-encoded test challenge, not a credential
                 self.assertEqual(passkey_auth._consume_challenge(challenge_id, "authentication"), b"test-challenge")
                 with self.assertRaises(Exception):
                     passkey_auth._consume_challenge(challenge_id, "authentication")
