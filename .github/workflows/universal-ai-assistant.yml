@@ -55,15 +55,15 @@ jobs:
           from pathlib import Path
           settings = Path("android/settings.gradle")
           content = settings.read_text()
-          needle = "pluginManagement {\\n"
+          needle = "pluginManagement {\n"
           if content.count(needle) != 1:
               raise SystemExit("Expected exactly one pluginManagement block in generated settings.gradle")
           repositories = (
               needle
-              + "  repositories {\\n"
-              + "    maven { url = uri('https://maven-central.storage-download.googleapis.com/maven2/') }\\n"
-              + "    gradlePluginPortal()\\n"
-              + "  }\\n"
+              + "  repositories {\n"
+              + "    maven { url = uri('https://maven-central.storage-download.googleapis.com/maven2/') }\n"
+              + "    gradlePluginPortal()\n"
+              + "  }\n"
           )
           settings.write_text(content.replace(needle, repositories, 1))
           PY
