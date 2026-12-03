@@ -197,6 +197,63 @@ def get_project(project_id: str, actor_id: str, workspace_id: str) -> dict:
             "templateName": template["name"], "fileCount": len(template["files"]),
             "createdAt": row["created_at"], "updatedAt": row["updated_at"]}
 
+
+def list_project_files(project_id: str, actor_id: str, workspace_id: str) -> list[dict]:
+    project = get_project(project_id, actor_id, workspace_id)
+    root = _root()
+    project_dir = root / project["projectId"]
+    if project_dir.is_symlink() or project_dir.resolve(strict=True).parent != root:
+        raise RuntimeError("project_root_escape")
+    files = []
+    for relative in sorted(_TEMPLATES[project["templateId"]]["files"]):
+        target = project_dir.joinpath(*relative.split("/"))
+        if target.is_symlink():
+            raise RuntimeError("project_file_symlink")
+        resolved = target.resolve(strict=True)
+        if not resolved.is_relative_to(project_dir.resolve(strict=True)) or not resolved.is_file():
+            raise RuntimeError("project_file_invalid")
+        size = resolved.stat().st_size
+        if size > MAX_FILE_BYTES:
+            raise RuntimeError("project_file_too_large")
+        files.append({"path": relative, "sizeBytes": size})
+    if len(files) > MAX_FILES:
+        raise RuntimeError("project_file_limit")
+    return files
+
+
+def read_project_file(project_id: str, actor_id: str, workspace_id: str, relative: str) -> dict:
+    project = get_project(project_id, actor_id, workspace_id)
+    allowed = _TEMPLATES[project["templateId"]]["files"]
+    parts = relative.split("/") if isinstance(relative, str) else []
+    if (not parts or any(part in ("", ".", "..") or
+            not re.fullmatch(r"[A-Za-z0-9_.-]{1,100}", part) for part in parts) or
+            relative not in allowed):
+        raise KeyError("project_file_not_found")
+    root = _root()
+    project_dir = root / project["projectId"]
+    if project_dir.is_symlink() or project_dir.resolve(strict=True).parent != root:
+        raise RuntimeError("project_root_escape")
+    target = project_dir.joinpath(*parts)
+    if target.is_symlink():
+        raise KeyError("project_file_not_found")
+    resolved = target.resolve(strict=True)
+    if not resolved.is_relative_to(project_dir.resolve(strict=True)) or not resolved.is_file():
+        raise KeyError("project_file_not_found")
+    flags = os.O_RDONLY
+    if hasattr(os, "O_NOFOLLOW"):
+        flags |= os.O_NOFOLLOW
+    fd = os.open(resolved, flags)
+    try:
+        with os.fdopen(fd, "rb") as handle:
+            content = handle.read(MAX_FILE_BYTES + 1)
+    finally:
+        pass
+    if len(content) > MAX_FILE_BYTES:
+        raise RuntimeError("project_file_too_large")
+    return {"projectId": project["projectId"], "path": relative,
+            "content": content.decode("utf-8", errors="strict"), "sizeBytes": len(content)}
+
+
 def delete_project(project_id: str, actor_id: str, workspace_id: str) -> bool:
     project = get_project(project_id, actor_id, workspace_id)
     root = _root()
