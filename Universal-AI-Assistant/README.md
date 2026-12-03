@@ -2,6 +2,9 @@
 
 Standalone Android-first assistant with nine coordinated specialist agents. This project is independent of SPIDER.
 
+## Local-first and optional cloud
+See [Local-first execution and optional cloud upgrade](docs/LOCAL_FIRST_ARCHITECTURE.md). Local inference is the default; cloud execution requires explicit owner consent, configured credentials and a reachable private gateway.
+
 ## Teams
 - Personal Assistant: Mira, Scout, Echo, Verity
 - AI Coding: Atlas (Admin/Lead), Pixel, Forge, Sentinel, Skeptic
