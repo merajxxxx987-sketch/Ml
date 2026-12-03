@@ -54,7 +54,7 @@ export default function FeatureDirectory({ onNavigate, language }: { onNavigate:
     const q = query.trim().toLowerCase();
     return FEATURES.filter(item =>
       (filter === "ALL" || item.category === filter) &&
-      (!q || (item.title + " " + item.description + " " + item.keywords).toLowerCase().includes(q))
+      (!q || (item.title + " " + item.description + " " + item.keywords + " " + (bnFeatures[item.id]?.title ?? "") + " " + (bnFeatures[item.id]?.description ?? "")).toLowerCase().includes(q))
     );
   }, [query, filter]);
 
