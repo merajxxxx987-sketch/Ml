@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { fetchAgentDirectory, fetchProviderRateLimits, runRemoteAgent, unlockOwner, createGitHubChangeProposal, listGitHubChangeProposals, approveGitHubChangeProposal, createDeviceLockRegistrationChallenge, verifyDeviceLockRegistration, createDeviceLockAuthenticationChallenge, authenticateOwnerWithDeviceLock, revokeOwnerSession, fetchWorkerToolProbe, uploadQuarantinedArtifact, scanQuarantinedArtifact, createArtifactJob, fetchBrokerArtifactJob, cancelBrokerArtifactJob, fetchOwnedArtifacts, fetchBrokerJobs, getOwnedArtifactDownloadRequest, cancelAgentToolJob, runRemoteTeam, listRemoteTeamRuns, fetchRemoteTeamRun, createAgentGitHubProposal } from "../src/gateway-client.ts";
+import { fetchAgentDirectory, fetchProviderRateLimits, runRemoteAgent, unlockOwner, createGitHubChangeProposal, listGitHubChangeProposals, approveGitHubChangeProposal, createDeviceLockRegistrationChallenge, verifyDeviceLockRegistration, createDeviceLockAuthenticationChallenge, authenticateOwnerWithDeviceLock, revokeOwnerSession, fetchWorkerToolProbe, uploadQuarantinedArtifact, scanQuarantinedArtifact, createArtifactJob, fetchBrokerArtifactJob, cancelBrokerArtifactJob, fetchOwnedArtifacts, fetchBrokerJobs, getOwnedArtifactDownloadRequest, deleteOwnedArtifact, cancelAgentToolJob, runRemoteTeam, listRemoteTeamRuns, fetchRemoteTeamRun, createAgentGitHubProposal } from "../src/gateway-client.ts";
 
 const session = { baseUrl: "https://gateway.example.test", accessToken: "signed-user-session-token-123456" };
 
@@ -584,4 +584,28 @@ test("live team polling validates event payloads before forwarding progress call
   },undefined,()=>{progress++;}),/invalid or oversized team progress events/);
   assert.equal(progress,0);
  }finally{globalThis.fetch=originalFetch;}
+});
+
+
+test("artifact download and deletion clients enforce canonical UUIDs", async () => {
+  const originalFetch = globalThis.fetch;
+  const artifactId = "12345678-1234-4234-8234-123456789012";
+  let captured;
+  globalThis.fetch = async (url, init) => {
+    captured = {url:String(url),init};
+    return new Response(JSON.stringify({artifactId,deleted:true}), {
+      status:200,headers:{"Content-Type":"application/json"}
+    });
+  };
+  try {
+    await assert.rejects(() => deleteOwnedArtifact(session, "------------------------------------"), /identifier is invalid/);
+    assert.throws(() => getOwnedArtifactDownloadRequest(session, "------------------------------------"), /identifier is invalid/);
+    const result = await deleteOwnedArtifact(session, artifactId);
+    assert.deepEqual(result,{artifactId,deleted:true});
+    assert.equal(captured.url,"https://gateway.example.test/v1/admin/artifacts/"+artifactId);
+    assert.equal(captured.init.method,"DELETE");
+    assert.equal(captured.init.headers.Authorization,"Bearer "+session.accessToken);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
 });
