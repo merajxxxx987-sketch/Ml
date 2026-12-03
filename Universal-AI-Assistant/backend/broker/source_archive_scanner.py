@@ -208,6 +208,67 @@ class SourceArchiveScannerBackend:
             raise SourceArchiveScanError("private source scanner returned an invalid result")
         return payload
 
+    @staticmethod
+    def _validate_worker_report(operation: str, report: dict) -> dict:
+        expected_tools = {
+            "source.semgrep": "semgrep",
+            "secrets.gitleaks": "gitleaks",
+            "filesystem.trivy": "trivy",
+        }
+        if operation not in expected_tools or not isinstance(report, dict):
+            raise SourceArchiveScanError("private source scanner returned an unsupported report")
+        if report.get("tool") != expected_tools[operation]:
+            raise SourceArchiveScanError("private source scanner tool identity does not match operation")
+        version = report.get("tool_version")
+        file_count = report.get("scanned_file_count")
+        scanned_bytes = report.get("scanned_bytes")
+        if (not isinstance(version, str) or not version.strip() or len(version) > 100
+                or not isinstance(file_count, int) or isinstance(file_count, bool)
+                or not 0 <= file_count <= MAX_ARCHIVE_ENTRIES
+                or not isinstance(scanned_bytes, int) or isinstance(scanned_bytes, bool)
+                or not 0 <= scanned_bytes <= MAX_EXPANDED_BYTES):
+            raise SourceArchiveScanError("private source scanner returned invalid scan metadata")
+        summary = report.get("summary")
+        if not isinstance(summary, dict):
+            raise SourceArchiveScanError("private source scanner summary is invalid")
+        finding_count = summary.get("finding_count")
+        findings = summary.get("findings")
+        if (not isinstance(finding_count, int) or isinstance(finding_count, bool)
+                or not 0 <= finding_count <= 100_000
+                or not isinstance(findings, list) or len(findings) > 1000
+                or len(findings) > finding_count):
+            raise SourceArchiveScanError("private source scanner findings are outside limits")
+        allowed_fields = {"rule_id", "path", "line", "severity", "redacted", "target", "id", "category"}
+        for finding in findings:
+            if not isinstance(finding, dict) or set(finding) - allowed_fields:
+                raise SourceArchiveScanError("private source scanner finding has unexpected fields")
+            for key in ("rule_id", "path", "severity", "target", "id", "category"):
+                value = finding.get(key)
+                if value is not None and (not isinstance(value, str) or len(value) > 1024):
+                    raise SourceArchiveScanError("private source scanner finding metadata is invalid")
+            line = finding.get("line")
+            if line is not None and (not isinstance(line, int) or isinstance(line, bool)
+                                     or not 1 <= line <= 10_000_000):
+                raise SourceArchiveScanError("private source scanner finding line is invalid")
+            if operation == "secrets.gitleaks" and finding.get("redacted") is not True:
+                raise SourceArchiveScanError("secret scanner finding is not marked redacted")
+        if operation == "source.semgrep":
+            errors = summary.get("error_count")
+            if not isinstance(errors, int) or isinstance(errors, bool) or not 0 <= errors <= 100_000:
+                raise SourceArchiveScanError("Semgrep error count is invalid")
+        elif operation == "secrets.gitleaks":
+            if report.get("secret_values_returned") is not False:
+                raise SourceArchiveScanError("secret scanner did not attest redaction")
+        else:
+            counts = summary.get("counts")
+            required = {"vulnerabilities", "misconfigurations", "secrets", "licenses"}
+            if (not isinstance(counts, dict) or set(counts) != required
+                    or any(not isinstance(value, int) or isinstance(value, bool)
+                           or not 0 <= value <= 100_000 for value in counts.values())
+                    or report.get("secret_values_returned") is not False):
+                raise SourceArchiveScanError("Trivy summary is invalid or not redacted")
+        return report
+
     def scan(self, stream: BinaryIO, *, expected_sha256: str, scan_job_id: str) -> ScannerVerdict:
         job_root: Path | None = None
         try:
@@ -229,7 +290,8 @@ class SourceArchiveScannerBackend:
                 raise SourceArchiveScanError("source archive digest does not match scanner lease")
             reports = {}
             for operation in ("source.semgrep", "secrets.gitleaks", "filesystem.trivy"):
-                reports[operation] = self._call_worker(job_id, operation, "source")
+                reports[operation] = self._validate_worker_report(
+                    operation, self._call_worker(job_id, operation, "source"))
             policy_input = {
                 "schemaVersion": 1,
                 "artifactSha256": measured,
