@@ -517,3 +517,25 @@ These are CI checks only. They do not prove a live provider, deployed gateway, p
 - No APK link is to be shared until the app is complete and agent communication/management requirements are verified. PR #1 remains Open/Draft/Unmerged, based on main; main is untouched.
 - Current active run IDs: Agent Core `47032489985`; Tool Worker `47032490039` (completed success); Diagnostic `47032489947` (completed success). Mobile job ID `144001041181`.
 - Next: monitor mobile job `144001041181`. If disk cleanup remains stuck, inspect its completed logs before changing the cleanup step; avoid cancelling an active build unless necessary. Then fix any Expo TypeScript/export/Gradle/APK failures, rerun CI, and only later handle private visibility manually with the owner.
+
+
+## Fast-track mobile CI + public-repository secret scan — 2026-12-03 (latest)
+- User requested larger batches and faster completion while the repository is temporarily public. Verified repository visibility remains `public`; PR #1 remains Draft/Open/Unmerged and base `main`; no changes to `main`.
+- Mobile TypeScript failures from the first real CI run were fixed in `Universal-AI-Assistant/apps/mobile/App.tsx`:
+  - Expo legacy FileSystem `getInfoAsync` does not accept the unsupported `{size:true}` option; it now calls `getInfoAsync(uri)`, while still verifying returned file size metadata.
+  - `ArtifactStatus` intentionally excludes `deleted`; UI no longer compares against a nonexistent status. Successful deletion already removes the selected item from local state and clears selection only after gateway confirmation.
+- Agent Core workflow disk-cleanup bottleneck removed. The old step performed recursive `du` over huge hosted-runner directories and `docker system prune`; latest workflow now checks disk only, preserving caches and avoiding slow destructive cleanup. Concurrency group now includes commit SHA so a stale hung build does not block validation of the latest feature commit.
+- Verified CI for feature commit `c1c768f8e2fc9839ffe9e39c906839804e3fe68e`:
+  - Agent Core unit tests: SUCCESS.
+  - Gateway security/provider tests: SUCCESS.
+  - Mobile dependency installation: SUCCESS.
+  - Mobile TypeScript typecheck: SUCCESS.
+  - Expo Android JavaScript export: SUCCESS.
+  - Expo Android native prebuild: SUCCESS.
+  - Gradle setup and generated autolinking inspection: SUCCESS.
+  - ARM64 debug APK Gradle build: still IN PROGRESS; no APK verification or upload confirmed yet.
+- Added Gitleaks checks to Tool Worker CI for both current source tree (`gitleaks dir`) and full Git history (`gitleaks git`), with redaction. Initial source-tree scan found 2 candidate findings and failed closed. No secret values were printed. Updated workflow to write JSON reports to ephemeral runner temp storage and print only rule ID, file, line and description (never secret value), so the exact locations can be investigated. This reporting scan is running in latest Tool Worker run; do not call the candidates real credentials until classified. If any real credential is found, remove it and immediately rotate/revoke it; deleting or privatizing later does not make an exposed secret safe.
+- Security-scanner image, reverse-engineering image, Android SDK image, broker tests, worker tests, MobSF Compose and private Compose checks have succeeded in earlier runs. Latest scan-enhanced Tool Worker workflow is still in progress/failure investigation; do not claim Gitleaks clean.
+- Latest code/workflow head at this checkpoint: `cc7295e78fef474ecbb3b69b99858a63e00899dc`. Active mobile build jobs on prior commits `c1c768f8...` and `ca7910bd...` are both still in Gradle ARM64 APK step; latest scan-enhanced Agent Core run `47033806508` is also running mobile dependency install and gateway tests. Tool Worker scan-enhanced run `47033799934` is running the reporting Gitleaks scan.
+- No APK was delivered, no backend/provider deployed, no API keys provisioned, no device install tested. Even after CI APK generation, agent communication is not live until a private gateway/worker deployment and server-side provider credentials are configured. Do not claim completion or send an APK link until integration and owner device testing gates are met.
+- Next: inspect the reporting Gitleaks output; classify and fix any real leak or narrow false-positive allowlist; let the ARM64 build finish and inspect APK size/artifact; update README verification section to reflect exact current CI results; run the final integration gates and update this checkpoint before reverting repository visibility to Private manually.
