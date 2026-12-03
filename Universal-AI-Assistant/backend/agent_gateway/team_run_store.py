@@ -261,11 +261,22 @@ def finish_run(run_id: str, actor_id: str, workspace_id: str, report: dict) -> N
                        (_now(), run_id))
             _event(db, run_id, "team.cancelled")
         else:
-            db.execute("UPDATE team_runs SET status='completed',current_task_id=NULL,report_json=?,updated_at=? WHERE run_id=?",
-                       (encoded, _now(), run_id))
-            _event(db, run_id, "team.completed", {"completed": report.get("completed", 0),
-                                                  "total": report.get("total", 0),
-                                                  "reviewStatus": report.get("reviewStatus", "unknown")})
+            completed = report.get("completed")
+            total = report.get("total")
+            review_status = report.get("reviewStatus")
+            counts_valid = type(completed) is int and type(total) is int and total > 0 and 0 <= completed <= total
+            all_tasks_completed = counts_valid and completed == total
+            review_accepted = review_status in {"passed", "not-required"}
+            final_status = "completed" if all_tasks_completed and review_accepted else "failed"
+            error_code = None if final_status == "completed" else (
+                "team_incomplete" if not all_tasks_completed else "review_not_approved"
+            )
+            db.execute("UPDATE team_runs SET status=?,current_task_id=NULL,report_json=?,error_code=?,updated_at=? WHERE run_id=?",
+                       (final_status, encoded, error_code, _now(), run_id))
+            _event(db, run_id, "team." + final_status, {"completed": completed if counts_valid else 0,
+                                                        "total": total if counts_valid else 0,
+                                                        "reviewStatus": review_status if isinstance(review_status, str) else "unknown",
+                                                        "errorCode": error_code})
         db.commit()
     except Exception:
         db.rollback()
