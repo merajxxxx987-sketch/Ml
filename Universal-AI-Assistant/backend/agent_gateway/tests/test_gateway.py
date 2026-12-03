@@ -790,7 +790,7 @@ class AgentGatewayTests(unittest.TestCase):
             "OPENROUTER_API_KEY": "server-only-openrouter-secret",
             "OPENROUTER_MODEL": "router-test",
         }
-        with patch.dict(os.environ, provider_env, clear=True):
+        with patch.dict(os.environ, provider_env):
             response = self.client.get("/v1/providers/status", headers={"Authorization": "Bearer " + token})
         self.assertEqual(response.status_code, 200)
         payload = response.json()
@@ -818,7 +818,7 @@ class AgentGatewayTests(unittest.TestCase):
             "OPENROUTER_API_KEY": "server-only-openrouter-secret",
             "OPENROUTER_MODEL": "router-test",
         }
-        with patch.dict(os.environ, provider_env, clear=True):
+        with patch.dict(os.environ, provider_env):
             response = self.client.get("/v1/providers/status", headers={"Authorization": "Bearer " + token})
         self.assertEqual(response.status_code, 200)
         providers = response.json()["providers"]
