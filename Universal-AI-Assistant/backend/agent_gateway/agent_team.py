@@ -184,7 +184,10 @@ async def execute_team(
             )
             try:
                 raw = await review_agent("skeptic", review_prompt)
-                parsed = json.loads(raw.get("text", "")) if isinstance(raw, dict) else None
+                raw_text = raw.get("text") if isinstance(raw, dict) else None
+                if not isinstance(raw_text, str) or not raw_text.strip() or len(raw_text) > 16000:
+                    raise ValueError("Independent reviewer response is empty or exceeds the review limit.")
+                parsed = json.loads(raw_text)
                 if (not isinstance(parsed, dict) or type(parsed.get("approved")) is not bool
                         or not isinstance(parsed.get("summary"), str) or not parsed["summary"].strip()
                         or len(parsed["summary"]) > 2000
