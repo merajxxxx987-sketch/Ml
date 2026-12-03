@@ -68,3 +68,10 @@ Only mark an item complete after implementation and verification. Mocks and plac
 - [x] Add unit and gateway-route regression coverage for the eight-specialist chain, independent Skeptic review and incomplete/rejected team outcomes.
 - [ ] Await CI for the latest code batch. Source changes are committed, but these new tests are not marked verified until the current workflow succeeds.
 - [ ] Remaining items requiring owner/deployment/device action stay open; see the deployment and Android release gates below.
+
+
+## Persistent conversation integration — 2026-12-03
+- [x] Add a private owner/workspace-scoped SQLite conversation store with bounded message counts and payload sizes, 90-day expiry, and a 100-conversation cap.
+- [x] Add signed owner-session API routes to create, list, read, update and delete conversations.
+- [x] Connect the mobile specialist chat to save and reload conversations; hide the history list when the owner session locks.
+- [ ] Run the new store and gateway route tests in CI and verify migration/deployment on the private gateway.
