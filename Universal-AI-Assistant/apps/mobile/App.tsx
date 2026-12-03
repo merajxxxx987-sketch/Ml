@@ -519,7 +519,10 @@ export default function App() {
         if (active) setArtifactJob(active);
       }
     } catch (error) {
-      if (ownerTokenRef.current === token) setChatMessage(error instanceof Error ? error.message : "Agent request failed.");
+      if (ownerTokenRef.current === token) {
+        await persistChatConversation(nextMessages, chatAgent);
+        setChatMessage(error instanceof Error ? error.message : "Agent request failed.");
+      }
     } finally {
       clearTimeout(timeout);
       if (ownerTokenRef.current === token) setChatBusy(false);
