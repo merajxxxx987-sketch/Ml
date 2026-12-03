@@ -13,6 +13,13 @@ const FEATURES: Feature[] = [
   { id:"admin", title:"Owner & Admin", description:"Manage the private session, security and worker activity.", tab:"admin", category:"WORK", icon:"⌑", keywords:"unlock fingerprint security owner audit" },
   { id:"github", title:"GitHub & Builds", description:"Check repository connection, review changes and request APK builds.", tab:"tools", category:"TOOLS", icon:"⌘", keywords:"git github repository actions build apk commit proposal" },
   { id:"developer", title:"Developer Tools", description:"Find APK, Android, reverse-engineering and security tools.", tab:"tools", category:"TOOLS", icon:"⌘", keywords:"jadx apktool adb gradle logcat mobsf semgrep gitleaks trivy" },
+  { id:"git", title:"Git", description:"Work with repository history, branches and source changes in a controlled workspace.", tab:"tools", category:"TOOLS", icon:"⑂", keywords:"git commit branch diff log clone repository" },
+  { id:"github", title:"GitHub", description:"Check the connected repository, inspect proposed changes and review build status.", tab:"tools", category:"TOOLS", icon:"⌘", keywords:"github pull request actions repo build workflow" },
+  { id:"jadx", title:"JADX", description:"Inspect authorized APKs by converting DEX bytecode into readable source.", tab:"admin", category:"TOOLS", icon:"⌕", keywords:"apk decompile reverse engineering java dex" },
+  { id:"apktool", title:"APKTool", description:"Decode APK resources, manifest and Smali for authorized analysis.", tab:"admin", category:"TOOLS", icon:"▣", keywords:"apk manifest resources smali decode" },
+  { id:"android-build", title:"Android SDK & Gradle", description:"Prepare, compile and package Android projects.", tab:"tools", category:"TOOLS", icon:"⚙", keywords:"android sdk gradle build compile apk" },
+  { id:"device-debug", title:"ADB & Logcat", description:"Inspect app logs and troubleshoot a connected Android device or emulator.", tab:"tools", category:"TOOLS", icon:"⌁", keywords:"adb logcat device debug emulator" },
+  { id:"security", title:"Security Scanners", description:"Check source and APK artifacts with Semgrep, Gitleaks, Trivy and MobSF.", tab:"admin", category:"TOOLS", icon:"◇", keywords:"semgrep gitleaks trivy mobsf security scan vulnerability" },
   { id:"artifacts", title:"APK & File Scanner", description:"Upload an APK or source ZIP, scan it and inspect approved files.", tab:"admin", category:"TOOLS", icon:"▤", keywords:"artifact upload scan quarantine apk zip" },
   { id:"memory", title:"Private Memory", description:"Save, search and export notes for your personal AI.", tab:"personal", category:"AI", icon:"♡", keywords:"memory notes knowledge save export" }
 ];
