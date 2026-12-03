@@ -93,6 +93,8 @@ jobs:
           docker run --rm uaa-security-scan:test semgrep --version
           docker run --rm uaa-security-scan:test gitleaks version
           docker run --rm uaa-security-scan:test trivy --version
+          docker run --rm --volume "$GITHUB_WORKSPACE:/repo:ro" --entrypoint gitleaks uaa-security-scan:test dir /repo --redact --exit-code 1
+          docker run --rm --volume "$GITHUB_WORKSPACE:/repo:ro" --entrypoint gitleaks uaa-security-scan:test git /repo --redact --exit-code 1
           docker run --rm --entrypoint python uaa-security-scan:test -c 'import os; m=os.stat("/workspaces").st_mode; assert m & 0o2770 == 0o2770'
 
   mobsf-compose:
