@@ -19,6 +19,7 @@ COPY backend/agent_gateway/agent_tool_loop.py ./agent_tool_loop.py
 COPY backend/agent_gateway/agent_team.py ./agent_team.py
 COPY backend/agent_gateway/chat_store.py ./chat_store.py
 COPY backend/agent_gateway/agent_config_store.py ./agent_config_store.py
+COPY backend/agent_gateway/project_store.py ./project_store.py
 COPY backend/agent_gateway/team_run_store.py ./team_run_store.py
 COPY backend/agent_gateway/tool_audit.py ./tool_audit.py
 COPY backend/broker/audit_log.py ./audit_log.py
