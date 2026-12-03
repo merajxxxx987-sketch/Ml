@@ -63,6 +63,7 @@ This is source code, not a verified APK. APK generation and real-device verifica
 - The mobile Admin screen can select APK and source ZIP files through Android's document picker, upload them into private quarantine, request trusted scanning, create typed broker jobs, refresh/cancel jobs and review owner-scoped artifact/job history.
 - APK scanning requires the configured MobSF verdict policy. Source ZIP scanning requires Semgrep, redacted Gitleaks, Trivy and an explicit `SOURCE_VERDICT_POLICY` module:function. No finding score is interpreted as approval automatically.
 - Artifact and job history endpoints are restricted to the signed owner and exact workspace. Mobile never receives object-storage paths, worker URLs or worker credentials.
+- Owner artifact revocation is exposed through the signed gateway and mobile Admin UI; deletion is blocked while the same workspace has queued/leased/running jobs. Expired artifacts can be removed by the bounded one-shot Compose maintenance runner; an external trusted scheduler still must invoke it.
 
 
 ## Coordinated team execution and proposal workflow
