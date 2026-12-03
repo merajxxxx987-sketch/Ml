@@ -1247,6 +1247,11 @@ class AgentGatewayTests(unittest.TestCase):
             })
             self.assertEqual(updated.status_code, 200, updated.text)
             self.assertFalse(updated.json()["enabled"])
+            disabled_run = self.client.post("/v1/agents/mira/run", headers=headers, json={
+                "taskId": "disabled-agent-run",
+                "messages": [{"role": "user", "content": "This should not execute."}],
+            })
+            self.assertEqual(disabled_run.status_code, 403, disabled_run.text)
             forbidden = self.client.put("/v1/admin/agents/atlas/config", headers=headers, json={
                 "enabled": False, "customInstructions": "", "providerPreference": ["gemini"],
             })
