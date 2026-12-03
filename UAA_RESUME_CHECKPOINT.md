@@ -455,3 +455,10 @@ These are CI checks only. They do not prove a live provider, deployed gateway, p
 - Tightened the approved-artifact download client to accept canonical UUID structure (including version and variant nibbles), rather than any 36-character string of hex digits and hyphens. Added a regression case for a 36-hyphen identifier.
 - Expanded the runner diagnostic workflow to run for a PR touching that workflow and report hosted-runner OS/architecture, event, disk, memory and basic toolchain availability. The workflow edit itself should trigger a diagnostic run; it has not yet been observed.
 - Changes committed sequentially on the feature branch only; no test was run locally, and CI has not yet validated these changes. No APK build, deployment, production signing, or Redmi 13C test was performed.
+
+
+## Follow-up CI result — 2026-12-03
+- New runs were observed on the updated head `d0a17b2e6152cd9561a73f76ce8b6fbe47cf5f03`: Agent Core run 1766? (new run ID `47030072340`), Tool Worker run 1250 (run ID `47030072824`), and UAA runner diagnostic (run ID `47030072333`). All three completed with failure.
+- The diagnostic workflow itself also failed, despite containing only hosted-runner environment/toolchain checks. Its job-log download returned `BlobNotFound` 404, as did Agent Core and Tool Worker job-log downloads. Therefore this confirms the diagnostic was triggered but does not establish whether the cause is account billing/Actions availability, runner allocation, or another GitHub-side failure. Do not guess the cause.
+- The latest run list shows repeated fast failures across many successive commits/workflows. No green workflow, usable job log, or successful runner diagnostic is currently available. CI execution is therefore blocked/unverified and must be resolved before treating tests or APK build as validated.
+- The three code hardening changes described above are present on the feature branch. No local test execution is available in this session. No APK was built.
