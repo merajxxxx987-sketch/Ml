@@ -113,5 +113,71 @@ class ProjectWorkspaceRouteTests(unittest.TestCase):
         self.assertEqual(self.client.delete("/v1/projects/" + project_id, headers=other).status_code, 401)
 
 
+    def test_project_edit_requires_owner_preview_and_explicit_approval(self):
+        headers = {"Authorization": "Bearer " + self.owner_token()}
+        created = self.client.post("/v1/projects", headers=headers, json={
+            "name": "Proposal Project", "templateId": "python-cli"
+        }).json()
+        project_id = created["projectId"]
+        original = self.client.get(
+            f"/v1/projects/{project_id}/files/main.py", headers=headers
+        ).json()["content"]
+        proposed = original + "\\n# owner approved change\\n"
+        pending = self.client.post(
+            f"/v1/projects/{project_id}/proposals", headers=headers,
+            json={"path": "main.py", "content": proposed},
+        )
+        self.assertEqual(pending.status_code, 201, pending.text)
+        proposal = pending.json()
+        self.assertEqual(proposal["status"], "pending")
+        self.assertEqual(proposal["preview"], proposed)
+        unchanged = self.client.get(
+            f"/v1/projects/{project_id}/files/main.py", headers=headers
+        ).json()["content"]
+        self.assertEqual(unchanged, original)
+        listed = self.client.get(
+            f"/v1/projects/{project_id}/proposals", headers=headers
+        )
+        self.assertEqual(listed.status_code, 200, listed.text)
+        self.assertEqual(listed.json()["proposals"][0]["proposalId"], proposal["proposalId"])
+        approved = self.client.post(
+            f"/v1/projects/{project_id}/proposals/{proposal['proposalId']}/approve",
+            headers=headers,
+        )
+        self.assertEqual(approved.status_code, 200, approved.text)
+        self.assertEqual(approved.json()["status"], "approved")
+        updated = self.client.get(
+            f"/v1/projects/{project_id}/files/main.py", headers=headers
+        ).json()["content"]
+        self.assertEqual(updated, proposed)
+        repeated = self.client.post(
+            f"/v1/projects/{project_id}/proposals/{proposal['proposalId']}/approve",
+            headers=headers,
+        )
+        self.assertEqual(repeated.status_code, 409)
+
+    def test_project_edit_proposals_are_owner_scoped_and_paths_bounded(self):
+        headers = {"Authorization": "Bearer " + self.owner_token()}
+        created = self.client.post("/v1/projects", headers=headers, json={
+            "name": "Scoped Proposal", "templateId": "python-cli"
+        }).json()
+        project_id = created["projectId"]
+        invalid = self.client.post(
+            f"/v1/projects/{project_id}/proposals", headers=headers,
+            json={"path": "../outside", "content": "unsafe"},
+        )
+        self.assertEqual(invalid.status_code, 404)
+        proposal = self.client.post(
+            f"/v1/projects/{project_id}/proposals", headers=headers,
+            json={"path": "main.py", "content": "print('pending')\\n"},
+        ).json()
+        other = {"Authorization": "Bearer " + self.owner_token("other", "personal", "project-proposal-other")}
+        denied = self.client.post(
+            f"/v1/projects/{project_id}/proposals/{proposal['proposalId']}/approve",
+            headers=other,
+        )
+        self.assertEqual(denied.status_code, 404)
+
+
 if __name__ == "__main__":
     unittest.main()
