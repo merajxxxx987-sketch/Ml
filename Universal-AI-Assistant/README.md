@@ -101,4 +101,4 @@ GitHub Actions has successfully generated and verified an ARM64 debug APK for co
 
 
 ## Mobile localization status
-- The app now stores the owner's English/Bengali language selection and translates the navigation and primary workflow labels. Remaining screen copy, dynamic provider/status messages and some accessibility labels still need full localization; this is not yet a complete bilingual release.
+- The app now stores the owner's English/Bengali language selection, defaults new installs to Bengali, and translates navigation plus primary home, personal, agent-management and developer/admin labels. Remaining dynamic provider/status messages, some screen copy and accessibility labels still need full localization; this is not yet a complete bilingual release.
