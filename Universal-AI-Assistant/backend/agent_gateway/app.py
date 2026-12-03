@@ -1224,16 +1224,16 @@ async def github_build_status(run_id: int) -> dict:
 async def provider_configuration_status() -> dict:
     """Expose safe provider readiness and privacy gates; never return credentials or custom URLs."""
     free_only = _free_only()
+    provider_status = {}
+    for provider in PROVIDER_IDS:
+        configured = _provider_config(provider) is not None
+        eligible = configured and (
+            (provider == "gemini" and os.getenv("GEMINI_MODEL", "") == FREE_TIER_GEMINI_MODEL)
+            if free_only else True
+        )
+        provider_status[provider] = {"configured": configured, "eligible": eligible}
     return {
-        "providers": {
-            provider: {
-                "configured": _provider_config(provider) is not None,
-                "eligible": (
-                    provider == "gemini" and os.getenv("GEMINI_MODEL", "") == FREE_TIER_GEMINI_MODEL
-                ) if free_only else _provider_config(provider) is not None,
-            }
-            for provider in PROVIDER_IDS
-        },
+        "providers": provider_status,
         "freeOnly": free_only,
         "freeTierDataSharingAllowed": _free_tier_data_sharing_allowed(),
         "privacyNotice": "Free-tier provider prompts may be used to improve provider products; enable only after owner consent.",
