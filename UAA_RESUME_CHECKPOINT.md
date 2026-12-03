@@ -580,3 +580,10 @@ These are CI checks only. They do not prove a live provider, deployed gateway, p
 - Test commit: `6d44ab13a129da525de1ae64899d2bc5c15f3934`. At the immediate post-commit poll, GitHub had not yet returned a PR workflow run for this new head; PR mergeability was temporarily reported false while GitHub recalculates. Recheck PR and workflow status before further edits.
 - Current artifact download/share implementation reviewed: owner-only approved artifact action, HTTPS endpoint builder, bearer auth, 256 MiB cap, app-cache download, HTTP status and exact-size validation, token-change cleanup, Android share sheet. Expo SDK 54 package declarations include `expo-file-system ~19.0.24` and `expo-sharing ~14.0.7`; mobile typecheck on the prior head passed.
 - No local execution of tests, no production deployment, no provider activation, no physical Redmi 13C test, and no final APK verification for the new test commit. Do not send an APK link until the requested app and agent integration criteria are met.
+
+
+## 2026-12-03 follow-up — artifact fail-closed regression coverage
+- Extended `backend/agent_gateway/tests/test_gateway.py` again: when the configured trusted source scanner policy is unavailable, the scan endpoint must return HTTP 503 and the source archive must remain `quarantined`. This is tested before the existing test-only metadata transition to approved state.
+- The same download test now also asserts approved-artifact downloads return 404 for a different owner and for the same owner in another workspace.
+- Latest test-source commit: `388ba1f6a134365f111025258c3d196d01e3798d`. The prior CI triggered on `6d44ab1` was still running; the newest regression additions have not yet been executed by CI at checkpoint time. Poll workflows on the current PR head after this checkpoint commit.
+- The scanner-unavailable regression uses a patched configuration loader, so it does not require or call any live scanner service and explicitly checks the artifact state remains quarantined.
