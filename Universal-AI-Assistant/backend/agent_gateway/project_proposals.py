@@ -57,6 +57,13 @@ def _connect() -> sqlite3.Connection:
         )
     """)
     db.execute("CREATE INDEX IF NOT EXISTS project_proposals_owner_idx ON project_edit_proposals(project_id, actor_id, workspace_id, created_at)")
+    db.execute("""CREATE TABLE IF NOT EXISTS project_proposal_events (
+        event_id TEXT PRIMARY KEY, proposal_id TEXT NOT NULL, project_id TEXT NOT NULL,
+        actor_id TEXT NOT NULL, workspace_id TEXT NOT NULL, event_type TEXT NOT NULL,
+        path TEXT NOT NULL, base_sha256 TEXT NOT NULL, proposed_sha256 TEXT NOT NULL,
+        created_at TEXT NOT NULL
+    )""")
+    db.execute("CREATE INDEX IF NOT EXISTS project_proposal_events_owner_idx ON project_proposal_events(project_id,actor_id,workspace_id,created_at)")
     if raw != ":memory:":
         try:
             os.chmod(raw, 0o600)
@@ -91,6 +98,37 @@ def _current_file(project_id: str, actor_id: str, workspace_id: str, relative: s
     return resolved, current
 
 
+def _record_event(db: sqlite3.Connection, proposal_id: str, project_id: str,
+                  actor_id: str, workspace_id: str, event_type: str, path: str,
+                  base_hash: str, proposed_hash: str) -> None:
+    db.execute(
+        """INSERT INTO project_proposal_events
+        (event_id,proposal_id,project_id,actor_id,workspace_id,event_type,path,base_sha256,proposed_sha256,created_at)
+        VALUES(?,?,?,?,?,?,?,?,?,?)""",
+        (uuid.uuid4().hex, proposal_id, project_id, actor_id, workspace_id,
+         event_type, path, base_hash, proposed_hash, _stamp(_now())),
+    )
+
+
+def list_proposal_events(project_id: str, actor_id: str, workspace_id: str, limit: int = 50) -> list[dict]:
+    project_store.get_project(project_id, actor_id, workspace_id)
+    if not isinstance(limit, int) or not 1 <= limit <= 100:
+        raise ValueError("proposal_audit_limit_invalid")
+    db = _connect()
+    try:
+        rows = db.execute(
+            """SELECT proposal_id,event_type,path,base_sha256,proposed_sha256,created_at
+            FROM project_proposal_events WHERE project_id=? AND actor_id=? AND workspace_id=?
+            ORDER BY created_at DESC,event_id DESC LIMIT ?""",
+            (project_id, actor_id, workspace_id, limit),
+        ).fetchall()
+        return [{"proposalId": row["proposal_id"], "event": row["event_type"], "path": row["path"],
+                 "baseSha256": row["base_sha256"], "proposedSha256": row["proposed_sha256"],
+                 "createdAt": row["created_at"]} for row in rows]
+    finally:
+        db.close()
+
+
 def create_proposal(project_id: str, actor_id: str, workspace_id: str, relative: str, content: str) -> dict:
     if not isinstance(content, str):
         raise ValueError("proposal_content_invalid")
@@ -104,6 +142,7 @@ def create_proposal(project_id: str, actor_id: str, workspace_id: str, relative:
     proposed_hash = hashlib.sha256(encoded).hexdigest()
     db = _connect()
     try:
+        db.execute("BEGIN IMMEDIATE")
         db.execute(
             """INSERT INTO project_edit_proposals
             (proposal_id,project_id,actor_id,workspace_id,path,base_sha256,proposed_sha256,
@@ -112,6 +151,12 @@ def create_proposal(project_id: str, actor_id: str, workspace_id: str, relative:
             (proposal_id, project_id, actor_id, workspace_id, relative, base_hash,
              proposed_hash, encoded, "pending", _stamp(now), _stamp(now + timedelta(hours=EXPIRY_HOURS))),
         )
+        _record_event(db, proposal_id, project_id, actor_id, workspace_id, "created", relative, base_hash, proposed_hash)
+        db.commit()
+    except Exception:
+        if db.in_transaction:
+            db.rollback()
+        raise
     finally:
         db.close()
     return {"proposalId": proposal_id, "projectId": project_id, "path": relative,
@@ -180,12 +225,14 @@ def approve_proposal(project_id: str, proposal_id: str, actor_id: str, workspace
         if _now() >= datetime.fromisoformat(row["expires_at"]):
             db.execute("UPDATE project_edit_proposals SET status='expired', decided_at=? WHERE proposal_id=?",
                        (_stamp(_now()), proposal_id))
+            _record_event(db, proposal_id, project_id, actor_id, workspace_id, "expired", row["path"], row["base_sha256"], row["proposed_sha256"])
             db.commit()
             raise ValueError("proposal_expired")
         target, current = _current_file(project_id, actor_id, workspace_id, row["path"])
         if hashlib.sha256(current).hexdigest() != row["base_sha256"]:
             db.execute("UPDATE project_edit_proposals SET status='stale', decided_at=? WHERE proposal_id=?",
                        (_stamp(_now()), proposal_id))
+            _record_event(db, proposal_id, project_id, actor_id, workspace_id, "stale", row["path"], row["base_sha256"], row["proposed_sha256"])
             db.commit()
             raise ValueError("proposal_stale_base")
         proposed = bytes(row["proposed_content"])
@@ -209,6 +256,7 @@ def approve_proposal(project_id: str, proposal_id: str, actor_id: str, workspace
             raise
         db.execute("UPDATE project_edit_proposals SET status='approved', decided_at=? WHERE proposal_id=?",
                    (_stamp(_now()), proposal_id))
+        _record_event(db, proposal_id, project_id, actor_id, workspace_id, "approved", row["path"], row["base_sha256"], row["proposed_sha256"])
         db.commit()
         return {"proposalId": proposal_id, "projectId": project_id, "path": row["path"],
                 "status": "approved", "sha256": row["proposed_sha256"]}
@@ -234,6 +282,8 @@ def reject_proposal(project_id: str, proposal_id: str, actor_id: str, workspace_
         if cursor.rowcount != 1:
             db.rollback()
             raise KeyError("proposal_not_found")
+        row = db.execute("SELECT path,base_sha256,proposed_sha256 FROM project_edit_proposals WHERE proposal_id=?", (proposal_id,)).fetchone()
+        _record_event(db, proposal_id, project_id, actor_id, workspace_id, "rejected", row["path"], row["base_sha256"], row["proposed_sha256"])
         db.commit()
         return {"proposalId": proposal_id, "status": "rejected"}
     finally:
