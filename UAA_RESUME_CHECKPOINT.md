@@ -603,3 +603,22 @@ These are CI checks only. They do not prove a live provider, deployed gateway, p
 - Prior Agent Core run `47036554101` on earlier test commit `388ba1f` now reports unit-tests SUCCESS and gateway-tests SUCCESS, confirming the cross-owner/workspace download denial and scanner-unavailable/quarantine-retention regression test passed. Its mobile job was still at ARM64 Gradle APK assemble, not yet confirmed complete.
 - Tool Worker run `47036465479` on earlier test commit `6d44ab1` ultimately reports all 8 jobs SUCCESS, including broker-tests, worker-tests, JADX/APKTool image, security scanner image, Android SDK image and all private Compose checks. This validates the previous worker suite, but not the just-added ZIP-limit tests.
 - Current PR #1 remains Open, Draft, Unmerged, base `main`; branch head at this checkpoint is `3edbba383655b83a8e3a3ef78b8cbd56e1fc3483`, mergeable=true on latest poll. No changes to `main`.
+
+
+## 2026-12-03 continuation — scanner report validation + archive abuse coverage
+- Added strict validation in `backend/broker/source_archive_scanner.py` before the trusted verdict policy is called:
+  - Exact operation-to-tool identity (Semgrep/Gitleaks/Trivy).
+  - Bounded scanner version, scanned file count and scanned byte count; booleans are not accepted as integers.
+  - Bounded finding counts/list sizes and finding field names/types/lengths/line ranges.
+  - Semgrep error count must be valid; Gitleaks findings must be individually marked redacted and its summary must attest `secret_values_returned=false`; Trivy must provide all four bounded counters and attest no secret values were returned.
+  - Any mismatch raises a scan error, so the trusted approval policy is never invoked on malformed worker output.
+- Expanded `test_source_archive_scanner.py`:
+  - Wrong scanner identity, missing/false redaction attestation and unredacted secret findings must fail closed.
+  - Boolean/negative scan metadata, oversized versions/findings and excessive finding counts must fail closed before policy invocation.
+  - Archive entry-count, expanded-byte, compression-ratio, Windows drive-path and backslash traversal cases must be rejected before any private worker is called.
+  - Updated positive fixtures to match the actual typed worker response schema, including Gitleaks redaction and Trivy counters.
+- Feature branch commits for this batch: `a82b8a31c4d62c2f058a8929210714fef5558197`, `8a7f4b702502a08e8efbec0f3a62d0f843355cbe`, `9b2fa58be46386ffa660dc34702e7b4e155bb51a`, `f0a5bccea6aaa569cd85fa75f80bf9def8ec70df`, `b901d567cc5806ec090d6d407c1111ad9e01be14`, `27287e60934a04e57455868f20b2c82813b1e0cc`.
+- CI evidence before this new batch: Tool Worker run `47036768346` completed SUCCESS across all 8 jobs (broker-tests, worker-tests, Android SDK image, security scanner image, private gateway/worker Compose, MobSF Compose, reverse-engineering image). Agent Core run `47036768491` unit-tests and gateway-tests SUCCESS; ARM64 debug APK Gradle assemble was still running at last poll. These runs predate the scanner-report validation commits and do NOT validate the new tests.
+- A Tool Worker run `47037332549` was created for an earlier intermediate commit but ended cancelled with no jobs. At the latest poll, GitHub returned no push or pull_request workflow run for current head `27287e60934a04e57455868f20b2c82813b1e0cc`. The new scanner tests and code therefore remain UNVERIFIED by CI; do not claim they passed.
+- PR #1 remains Open/Draft/Unmerged, based on `main`; mergeability was temporarily reported false immediately after the latest sequential commits and must be rechecked. No changes to `main`.
+- No latest-head APK verification/upload, physical Redmi 13C test, provider activation or backend/worker deployment is confirmed. Do not share an APK link until agent communication and app completion gates are met.
