@@ -971,6 +971,11 @@ def delete_owned_artifact(
     artifact_id: uuid.UUID,
     principal: SessionPrincipal = Depends(require_owner_session),
 ) -> dict:
+    if _job_store().has_active_artifact_job(
+        actor_id=principal.subject, workspace_id=principal.workspace_id,
+        artifact_id=str(artifact_id),
+    ):
+        raise HTTPException(status_code=409, detail="Cancel or finish active jobs before deleting this artifact.")
     try:
         deleted = _artifact_store().delete_owned(
             artifact_id=str(artifact_id), actor_id=principal.subject,
