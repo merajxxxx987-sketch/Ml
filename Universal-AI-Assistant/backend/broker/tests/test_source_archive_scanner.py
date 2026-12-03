@@ -42,10 +42,18 @@ class SourceArchiveScannerTests(unittest.TestCase):
                 "job_id": job_id,
                 "operation": operation,
                 "status": "completed",
-                "tool": operation.split(".")[-1], "tool_version": "1.0.0",
-                "scanned_file_count": 1,
-                "scanned_bytes": 12,
-                "summary": {"finding_count": 0, "findings": []},
+                "tool": {"source.semgrep": "semgrep", "secrets.gitleaks": "gitleaks",
+                         "filesystem.trivy": "trivy"}[operation],
+                "tool_version": "1.0.0", "scanned_file_count": 1, "scanned_bytes": 12,
+                "summary": ({"finding_count": 0, "error_count": 0, "findings": []}
+                            if operation == "source.semgrep" else
+                            {"finding_count": 0, "findings": [], "secret_values_returned": False}
+                            if operation == "secrets.gitleaks" else
+                            {"finding_count": 0, "findings": [],
+                             "counts": {"vulnerabilities": 0, "misconfigurations": 0,
+                                        "secrets": 0, "licenses": 0}}),
+                **({"secret_values_returned": False}
+                   if operation in {"secrets.gitleaks", "filesystem.trivy"} else {}),
             }
 
         backend._call_worker = worker
@@ -91,9 +99,18 @@ class SourceArchiveScannerTests(unittest.TestCase):
                 ))
                 return {
                     "job_id": job_id, "operation": operation, "status": "completed",
-                    "tool": operation.split(".")[-1], "tool_version": "1.0.0",
-                    "scanned_file_count": 1, "scanned_bytes": 12,
-                    "summary": {"finding_count": 0, "findings": []},
+                    "tool": {"source.semgrep": "semgrep", "secrets.gitleaks": "gitleaks",
+                             "filesystem.trivy": "trivy"}[operation],
+                    "tool_version": "1.0.0", "scanned_file_count": 1, "scanned_bytes": 12,
+                    "summary": ({"finding_count": 0, "error_count": 0, "findings": []}
+                                if operation == "source.semgrep" else
+                                {"finding_count": 0, "findings": [], "secret_values_returned": False}
+                                if operation == "secrets.gitleaks" else
+                                {"finding_count": 0, "findings": [],
+                                 "counts": {"vulnerabilities": 0, "misconfigurations": 0,
+                                            "secrets": 0, "licenses": 0}}),
+                    **({"secret_values_returned": False}
+                       if operation in {"secrets.gitleaks", "filesystem.trivy"} else {}),
                 }
 
             backend._call_worker = inspect_staged_tree
@@ -238,6 +255,74 @@ class SourceArchiveScannerTests(unittest.TestCase):
                 )
             self.assertFalse(hasattr(self, "policy_report"))
             self.assertEqual(list(Path(temp).iterdir()), [])
+
+    def test_scanner_reports_must_match_tool_identity_and_redaction_contract(self):
+        payload = make_zip()
+        bad_reports = (
+            {"tool": "apktool"},
+            {"tool": "gitleaks", "secret_values_returned": True,
+             "summary": {"finding_count": 1, "findings": [
+                 {"rule_id": "key", "path": "src/config.py", "line": 2, "redacted": False}
+             ]}},
+            {"tool": "trivy", "secret_values_returned": True,
+             "summary": {"finding_count": 0, "findings": [],
+                         "counts": {"vulnerabilities": 0, "misconfigurations": 0,
+                                    "secrets": 0, "licenses": 0}}},
+        )
+        for index, bad in enumerate(bad_reports):
+            with self.subTest(report=index), tempfile.TemporaryDirectory() as temp:
+                backend, _ = self.make_backend(Path(temp))
+                policy_called = []
+                backend.verdict_policy = lambda report: policy_called.append(report) or "approved"
+
+                def worker(job_id, operation, input_path):
+                    expected = {
+                        "tool": {"source.semgrep": "semgrep", "secrets.gitleaks": "gitleaks",
+                                 "filesystem.trivy": "trivy"}[operation],
+                        "tool_version": "1.0.0", "scanned_file_count": 1, "scanned_bytes": 12,
+                        "summary": ({"finding_count": 0, "error_count": 0, "findings": []}
+                                    if operation == "source.semgrep" else
+                                    {"finding_count": 0, "findings": [], "secret_values_returned": False}
+                                    if operation == "secrets.gitleaks" else
+                                    {"finding_count": 0, "findings": [],
+                                     "counts": {"vulnerabilities": 0, "misconfigurations": 0,
+                                                "secrets": 0, "licenses": 0}}),
+                        **({"secret_values_returned": False}
+                           if operation in {"secrets.gitleaks", "filesystem.trivy"} else {}),
+                    }
+                    if operation == ("source.semgrep", "secrets.gitleaks", "filesystem.trivy")[index]:
+                        expected.update(bad)
+                    return {"job_id": job_id, "operation": operation,
+                            "status": "completed", **expected}
+
+                backend._call_worker = worker
+                with self.assertRaises(SourceArchiveScanError):
+                    backend.scan(io.BytesIO(payload),
+                                 expected_sha256=hashlib.sha256(payload).hexdigest(),
+                                 scan_job_id=f"owner-scan-bad-report-{index}")
+                self.assertEqual(policy_called, [])
+                self.assertEqual(list(Path(temp).iterdir()), [])
+
+    def test_scanner_rejects_archive_limits_before_calling_workers(self):
+        payloads = (
+            (make_zip([("one.py", b"1"), ("two.py", b"2")]), {"max_entries": 1}),
+            (make_zip([("large.py", b"x" * 128)]), {"max_expanded_bytes": 32}),
+            (make_zip([("ratio.txt", b"0" * 4096)]), {"max_compression_ratio": 2}),
+            (make_zip([("C:/outside.txt", b"bad")]), {}),
+            (make_zip([("src\\\\..\\\\outside.txt", b"bad")]), {}),
+        )
+        for index, (payload, limits) in enumerate(payloads):
+            with self.subTest(case=index), tempfile.TemporaryDirectory() as temp:
+                backend, calls = self.make_backend(Path(temp))
+                backend.max_entries = limits.get("max_entries", backend.max_entries)
+                backend.max_expanded_bytes = limits.get("max_expanded_bytes", backend.max_expanded_bytes)
+                backend.max_compression_ratio = limits.get("max_compression_ratio", backend.max_compression_ratio)
+                with self.assertRaises(SourceArchiveScanError):
+                    backend.scan(io.BytesIO(payload),
+                                 expected_sha256=hashlib.sha256(payload).hexdigest(),
+                                 scan_job_id=f"owner-scan-limit-{index}")
+                self.assertEqual(calls, [])
+                self.assertEqual(list(Path(temp).iterdir()), [])
 
     def test_worker_url_requires_private_https(self):
         with tempfile.TemporaryDirectory() as temp:
