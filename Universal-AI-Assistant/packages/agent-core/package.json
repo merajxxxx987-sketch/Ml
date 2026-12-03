@@ -13,7 +13,8 @@
     "./toolkit": "./src/toolkit.ts",
     "./agent-playbooks": "./src/agent-playbooks.ts",
     "./gateway-client": "./src/gateway-client.ts",
-    "./gateway-runner": "./src/gateway-runner.ts"
+    "./gateway-runner": "./src/gateway-runner.ts",
+    "./execution-mode": "./src/execution-mode.ts"
   },
   "types": "./src/index.ts"
 }
