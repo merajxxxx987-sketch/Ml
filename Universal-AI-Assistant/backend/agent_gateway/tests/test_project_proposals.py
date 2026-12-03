@@ -50,6 +50,17 @@ class ProjectEditProposalTests(unittest.TestCase):
         with self.assertRaises(KeyError):
             project_proposals.reject_proposal(self.project["projectId"], proposal["proposalId"], "owner", "personal")
 
+    def test_proposal_audit_records_create_approve_reject_and_stale_events(self):
+        first = project_proposals.create_proposal(self.project["projectId"], "owner", "personal", "main.py", "print('approved')\\n")
+        project_proposals.approve_proposal(self.project["projectId"], first["proposalId"], "owner", "personal")
+        second = project_proposals.create_proposal(self.project["projectId"], "owner", "personal", "main.py", "print('rejected')\\n")
+        project_proposals.reject_proposal(self.project["projectId"], second["proposalId"], "owner", "personal")
+        events = project_proposals.list_proposal_events(self.project["projectId"], "owner", "personal")
+        self.assertEqual([event["event"] for event in events[:4]], ["rejected", "created", "approved", "created"])
+        self.assertTrue(all(event["proposalId"] for event in events))
+        with self.assertRaises(KeyError):
+            project_proposals.list_proposal_events(self.project["projectId"], "intruder", "personal")
+
     def test_invalid_path_and_oversized_content_rejected(self):
         with self.assertRaises(KeyError):
             project_proposals.create_proposal(self.project["projectId"], "owner", "personal", "../outside", "bad")
