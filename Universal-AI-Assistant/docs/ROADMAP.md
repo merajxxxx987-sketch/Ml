@@ -89,3 +89,12 @@ Only mark an item complete after implementation and verification. Mocks and plac
 - [x] Add create/load/delete controls for saved specialist conversations.
 - [ ] Complete translation coverage across every screen, dynamic status, error and accessibility label.
 - [ ] Verify all new chat/agent settings APIs on current-head CI and private deployment.
+
+
+## Follow-up integration checkpoint — 2026-12-03
+- [x] Add owner-scoped persistent specialist chat history with mobile load/save/delete controls.
+- [x] Add owner-managed specialist enablement, custom instructions and provider preference ordering; enforce these settings in gateway execution.
+- [x] Add a persisted Bengali/English switch, Bengali default and translations for primary workflow labels.
+- [ ] Complete translation coverage across every screen and dynamic status/error message.
+- [ ] Verify new chat/agent APIs and mobile UI on the latest code head in CI.
+- [ ] Deploy gateway/providers/workers and validate a real agent-to-worker operation.
