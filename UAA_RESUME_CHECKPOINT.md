@@ -594,3 +594,12 @@ These are CI checks only. They do not prove a live provider, deployed gateway, p
 - Tool Worker run `47036554102` for that test commit was pending at the latest poll. The previous Tool Worker run `47036465479` had broker-tests and the three Compose validation jobs successful; reverse-engineering image, worker image, Android SDK image and security scanner image were still running.
 - PR #1 remains Open/Draft/Unmerged, base `main`; latest branch head at this checkpoint is `541639dad4a27363c901a3846dc96b8f48d99c69`. GitHub reports mergeable=true. No writes to `main`.
 - Recheck Agent Core and Tool Worker runs before considering the artifact pipeline regression batch verified. The debug APK build from earlier head `2a1b600` was still in Gradle assemble at last poll; it does not verify the latest test additions and is not a final APK for release.
+
+
+## 2026-12-03 continuation — reverse-output ZIP limit regression tests
+- Added `test_reverse_output_enforces_archive_entry_and_expanded_byte_limits` to `backend/broker/tests/test_worker_consumer.py`.
+- The test covers two fail-closed cases using isolated temporary workspaces: output file count above the configured archive-entry limit must raise `reverse_output_file_count_limit`; aggregate output bytes above the configured expanded-size limit must raise `reverse_output_expanded_size_limit`. No archive should be ingested in either case.
+- Test commit: `3edbba383655b83a8e3a3ef78b8cbd56e1fc3483`. No CI run was yet visible for this exact commit at checkpoint time; the new tests are authored but not yet executed.
+- Prior Agent Core run `47036554101` on earlier test commit `388ba1f` now reports unit-tests SUCCESS and gateway-tests SUCCESS, confirming the cross-owner/workspace download denial and scanner-unavailable/quarantine-retention regression test passed. Its mobile job was still at ARM64 Gradle APK assemble, not yet confirmed complete.
+- Tool Worker run `47036465479` on earlier test commit `6d44ab1` ultimately reports all 8 jobs SUCCESS, including broker-tests, worker-tests, JADX/APKTool image, security scanner image, Android SDK image and all private Compose checks. This validates the previous worker suite, but not the just-added ZIP-limit tests.
+- Current PR #1 remains Open, Draft, Unmerged, base `main`; branch head at this checkpoint is `3edbba383655b83a8e3a3ef78b8cbd56e1fc3483`, mergeable=true on latest poll. No changes to `main`.
