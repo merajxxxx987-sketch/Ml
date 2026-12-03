@@ -31,6 +31,25 @@ export default function FeatureDirectory({ onNavigate, language }: { onNavigate:
   const [filter, setFilter] = useState<(typeof FILTERS)[number]>("ALL");
   const bn: Record<string,string> = { "Find a feature":"ফিচার খুঁজে নাও","Search what you want to do. Each card explains its purpose and opens the right section.":"তুমি কী করতে চাও লিখে খুঁজো। প্রতিটি কার্ডে কাজের বিবরণ আছে; চাপলে সরাসরি সেই বিভাগ খুলবে।","Search: GitHub, APK, agents, memory…":"খুঁজো: GitHub, APK, Agent, Memory…","No matching feature. Try another word.":"মিল পাওয়া যায়নি। অন্য শব্দ দিয়ে খুঁজে দেখো।","OPEN SECTION":"বিভাগ খুলুন","ALL":"সব","AI":"এআই","WORK":"কাজ","TOOLS":"টুলস" };
   const label = (value: string) => language === "bn" ? (bn[value] ?? value) : value;
+  const bnFeatures: Record<string,{title:string;description:string}> = {
+    team:{title:"AI টিম",description:"Atlas ও বিশেষজ্ঞ Agent-দের দিয়ে একসাথে একটি লক্ষ্য সম্পন্ন করো।"},
+    personal:{title:"আমার অফলাইন AI",description:"এই ফোনে চলা Local Model-এর সঙ্গে চ্যাট করো।"},
+    agents:{title:"Agent পরিচিতি",description:"প্রতিটি Agent-এর দায়িত্ব, দক্ষতা ও কাজ দেখো।"},
+    tasks:{title:"কাজের তালিকা",description:"কাজ তৈরি করো, অগ্রগতি দেখো এবং অপেক্ষমাণ কাজ চালাও।"},
+    projects:{title:"প্রজেক্ট ওয়ার্কস্পেস",description:"প্রজেক্ট তৈরি করো, ফাইল দেখো এবং প্রস্তাবিত পরিবর্তন যাচাই করো।"},
+    admin:{title:"মালিক ও নিরাপত্তা",description:"Private Session, নিরাপত্তা ও Worker কার্যক্রম পরিচালনা করো।"},
+    github:{title:"GitHub ও বিল্ড",description:"Repository সংযোগ, পরিবর্তনের প্রস্তাব ও APK Build-এর অবস্থা দেখো।"},
+    developer:{title:"ডেভেলপার টুলস",description:"APK, Android, Reverse Engineering ও Security টুল খুঁজে নাও।"},
+    git:{title:"Git",description:"নিয়ন্ত্রিত Workspace-এ Repository History, Branch ও Source পরিবর্তন দেখো।"},
+    "github-tools":{title:"GitHub",description:"সংযুক্ত Repository, পরিবর্তনের প্রস্তাব ও Build-এর অবস্থা যাচাই করো।"},
+    jadx:{title:"JADX",description:"অনুমোদিত APK-এর DEX Bytecode থেকে পড়ার উপযোগী Source দেখো।"},
+    apktool:{title:"APKTool",description:"অনুমোদিত বিশ্লেষণের জন্য APK Resource, Manifest ও Smali Decode করো।"},
+    "android-build":{title:"Android SDK ও Gradle",description:"Android Project প্রস্তুত, Compile ও APK Package করো।"},
+    "device-debug":{title:"ADB ও Logcat",description:"Android Device বা Emulator-এর Log দেখে সমস্যা খুঁজে বের করো।"},
+    security:{title:"Security Scanner",description:"Semgrep, Gitleaks, Trivy ও MobSF দিয়ে Source এবং APK পরীক্ষা করো।"},
+    artifacts:{title:"APK ও ফাইল স্ক্যান",description:"APK বা Source ZIP আপলোড, স্ক্যান ও অনুমোদিত ফাইল পরীক্ষা করো।"},
+    memory:{title:"ব্যক্তিগত Memory",description:"Personal AI-এর জন্য নোট সংরক্ষণ, খোঁজা ও Export করো।"}
+  };
   const visible = useMemo(() => {
     const q = query.trim().toLowerCase();
     return FEATURES.filter(item =>
@@ -60,7 +79,7 @@ export default function FeatureDirectory({ onNavigate, language }: { onNavigate:
       </TouchableOpacity>)}
     </View>
     <View style={{ flexDirection:"row", flexWrap:"wrap", justifyContent:"space-between" }}>
-      {visible.map(item => <TouchableOpacity key={item.id} onPress={() => onNavigate(item.tab)} accessibilityRole="button"
+      {visible.map(item => { const localized = language === "bn" ? bnFeatures[item.id] : undefined; return <TouchableOpacity key={item.id} onPress={() => onNavigate(item.tab)} accessibilityRole="button"
         style={{ width:"48.5%", minHeight:142, marginTop:10, padding:13, borderRadius:15, borderWidth:1, borderColor:"#2a3b5b", backgroundColor:"#141f35" }}>
         <View style={{ flexDirection:"row", alignItems:"center", justifyContent:"space-between" }}>
           <View style={{ width:31, height:31, borderRadius:10, alignItems:"center", justifyContent:"center", backgroundColor:"#263b61" }}>
@@ -68,8 +87,8 @@ export default function FeatureDirectory({ onNavigate, language }: { onNavigate:
           </View>
           <Text style={{ color:"#8296bd", fontSize:8, fontWeight:"900" }}>{label(item.category)}</Text>
         </View>
-        <Text style={{ color:"#f0f4ff", fontSize:12, fontWeight:"900", marginTop:10 }}>{item.title}</Text>
-        <Text style={{ color:"#9cabc7", fontSize:10, lineHeight:15, marginTop:5, flex:1 }}>{item.description}</Text>
+        <Text style={{ color:"#f0f4ff", fontSize:12, fontWeight:"900", marginTop:10 }}>{localized?.title ?? item.title}</Text>
+        <Text style={{ color:"#9cabc7", fontSize:10, lineHeight:15, marginTop:5, flex:1 }}>{localized?.description ?? item.description}</Text>
         <Text style={{ color:"#a9c0ff", fontSize:9, fontWeight:"900", marginTop:8 }}>{label("OPEN SECTION")}  ›</Text>
       </TouchableOpacity>)}
     </View>
