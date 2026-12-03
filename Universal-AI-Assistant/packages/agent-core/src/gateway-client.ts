@@ -983,6 +983,57 @@ async function requestJson<T>(
   });
 }
 
+export interface ChatConversationMessage {
+  role: "user" | "assistant";
+  content: string;
+  agentId?: AgentId;
+}
+export interface RemoteConversationSummary {
+  conversationId: string;
+  title: string;
+  agentId: AgentId;
+  messageCount: number;
+  createdAt: string;
+  updatedAt: string;
+}
+export interface RemoteConversation extends Omit<RemoteConversationSummary, "messageCount"> {
+  messages: ChatConversationMessage[];
+}
+export interface RemoteConversationWrite {
+  title: string;
+  agentId: AgentId;
+  messages: ChatConversationMessage[];
+}
+export function listRemoteConversations(
+  session: AgentGatewaySession, limit = 50
+): Promise<{conversations: RemoteConversationSummary[]}> {
+  if (!Number.isInteger(limit) || limit < 1 || limit > 50) throw new Error("Conversation history limit is invalid.");
+  return requestJson(session, "/v1/conversations?limit=" + limit, {method:"GET"});
+}
+export function fetchRemoteConversation(
+  session: AgentGatewaySession, conversationId: string
+): Promise<RemoteConversation> {
+  if (!/^[0-9a-f]{32}$/.test(conversationId)) throw new Error("Conversation identifier is invalid.");
+  return requestJson(session, "/v1/conversations/" + conversationId, {method:"GET"});
+}
+export function createRemoteConversation(
+  session: AgentGatewaySession, payload: RemoteConversationWrite
+): Promise<RemoteConversation> {
+  return requestJson(session, "/v1/conversations", {method:"POST", body:JSON.stringify(payload)});
+}
+export function updateRemoteConversation(
+  session: AgentGatewaySession, conversationId: string, payload: RemoteConversationWrite
+): Promise<RemoteConversation> {
+  if (!/^[0-9a-f]{32}$/.test(conversationId)) throw new Error("Conversation identifier is invalid.");
+  return requestJson(session, "/v1/conversations/" + conversationId, {method:"PUT", body:JSON.stringify(payload)});
+}
+export function deleteRemoteConversation(
+  session: AgentGatewaySession, conversationId: string
+): Promise<{deleted:boolean}> {
+  if (!/^[0-9a-f]{32}$/.test(conversationId)) throw new Error("Conversation identifier is invalid.");
+  return requestJson(session, "/v1/conversations/" + conversationId, {method:"DELETE"});
+}
+
 export function fetchAgentDirectory(
   session: AgentGatewaySession,
   signal?: AbortSignal
