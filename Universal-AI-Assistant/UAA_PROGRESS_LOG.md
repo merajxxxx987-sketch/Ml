@@ -402,3 +402,14 @@
 - Test commit: `12828de0adcfc66e0335ab9c14348c967d7c57c7`; fresh CI must pass before the test is marked verified.
 - Still not release-complete: private gateway/provider/worker deployment, real tool-job round trip, owner-approved provider configuration, Redmi 13C installation/biometric and fallback testing, and signed release build remain external gates. No claim of full production completion.
 - PR #1 remains Draft/Open/Unmerged; `main` unchanged.
+
+
+## Code-only completion batch — 2026-12-03
+- Added `buildAdminPriorityPlan()`: an urgent `Admin/` task now follows all eight specialist agents in a dependency chain (Atlas → Mira → Scout → Echo → Verity → Pixel → Forge → Sentinel), then the separate Skeptic review. Mobile queued urgent tasks use this full plan; normal tasks retain the shorter workflow.
+- Approval boundaries are embedded in the plan. Priority does not grant permission, preempt an already-running team, or authorize repository writes / external actions.
+- Hardened durable team result semantics: `finish_run` now persists a failed terminal state and bounded report when any task did not complete, or the independent review failed / requested changes. Only all-complete runs with passed or explicitly not-required review become completed.
+- Added tests for Admin eight-agent plan ordering and dependencies, unsafe task IDs, all-eight-agent handoff, full gateway route + independent Skeptic, and failed durable states for incomplete/rejected results.
+- Code commits include `4120bdabe16cc3cff1ede11eafe2126e8a98820f`, `b90306a565fa61ef138da78294fdb46051bd21eb`, `4a4d0b4c5fc3bf5f0c37ecd1ed1e71faf4eeb8ed`, `5a89c8332a842879c654790709a8b3fbe93d02c7`, `b9382942fde2e941d6e60fe686c1d012bd3a3d6a`, `c06eff797f21a7ff1b202a9121d545aa5cf38106`, `12c9e8def553e5564bd91455e63070469932d3ce`. Documentation commits follow.
+- CI on the earlier head `4a4d0b4c5fc3bf5f0c37ecd1ed1e71faf4eeb8ed`: Unit Tests passed; Gateway Tests and Mobile TypeScript/ARM64 APK job were still in progress; Tool Worker workflow pending; runner diagnostic passed. This does not verify the later commits listed above.
+- Still outside code-only completion: configure/deploy private gateway, free-tier provider consent and credentials, private worker/broker infrastructure, live end-to-end execution, Redmi 13C installation/biometric testing, signing and final release. These are not silently marked complete.
+- PR #1 remains Draft/Open/Unmerged, base `main`; no changes to `main`.
