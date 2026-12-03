@@ -265,7 +265,7 @@ class SourceArchiveScannerBackend:
             if (not isinstance(counts, dict) or set(counts) != required
                     or any(not isinstance(value, int) or isinstance(value, bool)
                            or not 0 <= value <= 100_000 for value in counts.values())
-                    or report.get("secret_values_returned") is not False):
+                    or summary.get("secret_values_returned") is not False):
                 raise SourceArchiveScanError("Trivy summary is invalid or not redacted")
         return report
 
