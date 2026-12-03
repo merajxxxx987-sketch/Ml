@@ -60,6 +60,6 @@ Protocol requirements:
 - Regression tests cover registration, invalid signatures, challenge replay, device revocation, rate limiting and typed mobile client requests.
 - Dockerfile and environment example include the new device-lock module/database.
 
-**Not yet verified:** latest GitHub Actions run must pass; the Android debug APK must build; native prompt and fallback must be tested on the Redmi 13C / Android 15. Until then, keep the recovery command available and do not claim production-ready login.
+**Verification status — 2026-12-03:** Agent Core unit/gateway tests, mobile typecheck, Android JavaScript bundle export, native Expo prebuild and ARM64 debug APK assembly/output verification passed in GitHub Actions on commit `9674031aef0eded383230893b0c4cfea3a53a61f`. The APK artifact was uploaded successfully. Physical BiometricPrompt, fingerprint and device-credential fallback testing on the Redmi 13C / Android 15 is still pending. Keep the recovery command available and do not claim production-ready login until that device test passes.
 
 Legacy WebAuthn backend source/dependency remains temporarily for rollback, but its mobile UI is removed and setup guide is deprecated. Do not configure passkey RP IDs, Asset Links or signing fingerprints. Remove the legacy implementation only after successful physical-device end-to-end verification.
