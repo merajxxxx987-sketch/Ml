@@ -555,3 +555,10 @@ These are CI checks only. They do not prove a live provider, deployed gateway, p
 - Latest Agent Core PR run: 47034974564 on commit 49b911d. Unit tests PASS; mobile typecheck PASS; Expo Android export PASS; native prebuild PASS; autolinking inspection PASS; Gradle setup PASS; ARM64 assembleDebug is IN PROGRESS with Gradle dependency cache enabled and HTTP-429-only retry (up to 3 attempts); APK verify/upload pending. Gateway tests and gateway container liveness passed; gateway job is finishing cleanup.
 - Latest Tool Worker PR run: 47034974607 on same commit. MobSF, private gateway/worker Compose and reverse-engineering image succeeded; broker tests succeeded. Security scanner, Android SDK image and worker image build still running. Earlier run 47034809290 passed all eight jobs, including security scanner and broker/worker tests, but preceded final Gitleaks annotations.
 - Current head 49b911d86e76bd37ce5640fcba252979aada643b. PR #1 Draft/Open/Unmerged, base main; main untouched. Repository visibility remains Public. No APK verified/uploaded yet, no provider credentials or backend deployment, and no Redmi physical-device test.
+
+
+## Latest CI poll — 2026-12-03
+- Tool Worker run 47034974607 on feature commit 49b911d completed SUCCESS across all 8 jobs: security-scanner-image, reverse-engineering-image, android-sdk-image, broker-tests, worker-tests, mobsf-compose, private-worker-compose, private-gateway-compose.
+- Gitleaks current-tree and one-commit Git-history scans both explicitly reported 0 findings after test-only fixture annotations. No real credential finding remains from the two prior generic-api-key false positives.
+- Agent Core run 47034974564: gateway-tests SUCCESS, unit-tests SUCCESS. Mobile TypeScript, Expo export, native prebuild and autolinking setup all passed; Gradle ARM64 assembleDebug remains IN PROGRESS. APK verification/upload are pending. Do not say APK is ready until steps 14, 15 and 16 complete successfully.
+- Root-only checkpoint commit 21a89ee1d3072e01ea2bf83cf5d158f32a5b3815 updates status; it does not change app code. PR #1 remains Draft/Open/Unmerged; main untouched; repository visibility Public.
