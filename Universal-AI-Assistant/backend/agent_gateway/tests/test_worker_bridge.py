@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import asyncio
+import hashlib
+import io
 import os
 import sys
 import tempfile
@@ -14,6 +16,13 @@ import httpx
 from fastapi import HTTPException
 
 import worker_bridge
+
+# Exercise the durable broker consumer against the same real Worker ASGI app.
+_BROKER_ROOT = Path(__file__).resolve().parents[2] / "broker"
+sys.path.insert(0, str(_BROKER_ROOT))
+import worker_consumer
+from artifact_store import ArtifactStore
+from job_store import JobStore
 
 
 # Load the actual isolated worker application for an in-process gateway → worker contract test.
@@ -226,6 +235,105 @@ class WorkerBridgeTests(unittest.TestCase):
         self.assertTrue(result["apk"]["has_android_manifest"])
         self.assertEqual(result["artifact"]["sha256"], expected_sha256)
 
+
+
+    def test_durable_broker_consumer_to_real_worker_and_persisted_job_end_to_end(self):
+        token = "broker-worker-e2e-private-token-123456789"
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            workspace_root = root / "worker-workspaces"
+            artifact_store = ArtifactStore(
+                root / "artifact-objects", root / "artifacts.sqlite3",
+                max_apk_bytes=1024 * 1024,
+            )
+            job_store = JobStore(root / "jobs.sqlite3")
+
+            apk_buffer = io.BytesIO()
+            with zipfile.ZipFile(apk_buffer, "w") as archive:
+                archive.writestr("AndroidManifest.xml", b"minimal-manifest")
+                archive.writestr("classes.dex", b"dex\\n035\\0")
+            apk_bytes = apk_buffer.getvalue()
+            artifact = artifact_store.ingest(
+                actor_id="owner-1", workspace_id="personal",
+                kind="apk", original_name="sample.apk", stream=io.BytesIO(apk_bytes),
+            )
+            scan = artifact_store.begin_scan(
+                artifact_id=artifact.artifact_id, scan_job_id="trusted-approval-scan",
+            )
+            artifact_store.finish_scan(
+                artifact_id=artifact.artifact_id, scan_job_id=scan.scan_job_id,
+                token=scan.token, scanned_sha256=artifact.sha256, result="approved",
+            )
+            job = job_store.create_job(
+                actor_id="owner-1", workspace_id="personal", operation="apk.inspect",
+                artifact_id=artifact.artifact_id, input_sha256=artifact.sha256,
+                idempotency_key="broker-worker-e2e-001",
+            )
+
+            original_root, original_token = worker_app.WORKSPACE_ROOT, worker_app.WORKER_TOKEN
+            worker_app.WORKSPACE_ROOT = workspace_root
+            worker_app.WORKER_TOKEN = token
+
+            class ASGISyncResponse:
+                def __init__(self, response):
+                    self.response = response
+                    self.status_code = response.status_code
+
+                def __enter__(self):
+                    return self
+
+                def __exit__(self, *args):
+                    return False
+
+                def iter_bytes(self):
+                    yield from self.response.iter_bytes()
+
+                def raise_for_status(self):
+                    self.response.raise_for_status()
+
+            class ASGISyncClient:
+                def __init__(self, **kwargs):
+                    self.closed = False
+
+                def __enter__(self):
+                    return self
+
+                def __exit__(self, *args):
+                    self.closed = True
+                    return False
+
+                def stream(self, method, url, *, headers, json):
+                    async def dispatch():
+                        async with httpx.AsyncClient(
+                            transport=httpx.ASGITransport(app=worker_app.app),
+                            base_url="http://worker.local",
+                        ) as client:
+                            return await client.request(
+                                method, "/v1/jobs", headers=headers, json=json,
+                            )
+                    return ASGISyncResponse(asyncio.run(dispatch()))
+
+            try:
+                consumer = worker_consumer.DurableWorkerConsumer(
+                    jobs=job_store, artifacts=artifact_store,
+                    worker_url="http://127.0.0.1:8080", worker_token=token,
+                    workspace_root=workspace_root, worker_id="integration-consumer",
+                    heartbeat_interval=1,
+                )
+                with patch.object(worker_consumer.httpx, "Client", ASGISyncClient):
+                    self.assertTrue(consumer.run_once())
+                saved = job_store.get_job(job_id=job.job_id, actor_id="owner-1")
+                self.assertEqual(saved.status, "succeeded")
+                self.assertEqual(saved.operation, "apk.inspect")
+                self.assertEqual(saved.result["operation"], "apk.inspect")
+                self.assertTrue(saved.result["apk"]["has_android_manifest"])
+                self.assertEqual(saved.result["artifact"]["sha256"], artifact.sha256)
+                self.assertNotIn("stdout", saved.result)
+                self.assertNotIn("stderr", saved.result)
+                self.assertFalse((workspace_root / job.job_id).exists())
+            finally:
+                worker_app.WORKSPACE_ROOT = original_root
+                worker_app.WORKER_TOKEN = original_token
 
 
 if __name__ == "__main__":
