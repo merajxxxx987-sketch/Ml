@@ -33,7 +33,7 @@ Passwordless device unlock:
 - `POST /v1/admin/device-lock/authentication/challenge`
 - `POST /v1/admin/device-lock/authentication/verify`
 
-The Android native Keystore + BiometricPrompt module and mobile integration are not implemented yet. Until they are built and tested on the Redmi 13C, keep the existing owner recovery command. Legacy WebAuthn endpoints/dependency remain temporarily but must not be activated; do not configure RP IDs, Digital Asset Links or APK signing fingerprints. See `docs/ANDROID_DEVICE_LOCK_AUTH.md`.
+The Android native Keystore + BiometricPrompt Expo module and mobile registration/unlock integration are implemented in source. The ARM64 debug APK has been generated successfully by GitHub Actions, but physical BiometricPrompt and device-credential fallback testing on the Redmi 13C / Android 15 is still pending. Keep the owner recovery command available until that end-to-end test passes. Legacy WebAuthn endpoints/dependency remain temporarily for rollback but must not be activated; do not configure RP IDs, Digital Asset Links or APK signing fingerprints. See `docs/ANDROID_DEVICE_LOCK_AUTH.md`.
 
 ## Private tool worker bridge
 
@@ -116,7 +116,7 @@ The mobile Team tab now offers a bounded Research workflow (Scout → Verity →
 - The result is stored as a pending proposal (20 KB generated replacement limit). This endpoint never commits. The owner must inspect the full proposal and explicitly approve it in the Tools tab; approval is still restricted to the configured feature branch and uses the captured base SHA to reject stale edits.
 - Other agents cannot create repository proposals. No arbitrary paths, URLs, shell commands, provider keys or client-supplied file content are accepted.
 - The mobile Tools tab now includes an agent selector, target path, goal and proposal-generation action. It refreshes the approval queue and opens the full preview. Approve/reject remain separate explicit owner actions.
-- Automated route/client tests were added. Their execution is pending the next GitHub Actions run; no test success is claimed.
+- Automated route/client tests are included in the Agent Core gateway test suite; the latest verified run on commit `9674031aef0eded383230893b0c4cfea3a53a61f` passed. Subsequent gateway-client timeout/cancellation changes are awaiting their own CI verification.
 
 
 ## Persistent coordinated team runs
@@ -127,7 +127,7 @@ The mobile Team tab now offers a bounded Research workflow (Scout → Verity →
 - Run metadata and final team reports are stored in a private SQLite database at `UAA_TEAM_RUN_DB_PATH` (default `/data/uaa-team-runs.sqlite3`); the path must be mounted on a private persistent volume. Prompts and provider credentials are not stored in this database. The report contains agent output, so treat the database as private owner data.
 - Current executor is intentionally single-process and single-replica. On gateway startup, unfinished runs are marked `interrupted`; they are not silently replayed. This is persisted run history and cooperative cancellation, not yet a distributed Postgres-backed worker/lease queue. Do not scale the gateway horizontally until that executor is replaced.
 - If a cancellation occurs during an active provider/tool call, cancellation is best-effort at the async task boundary; any already-started external worker operation must still be monitored/cancelled through the existing broker. A cancelled HTTP client alone is not proof that remote work stopped.
-- CI tests cover status persistence, owner scoping, progress events, restart interruption and cancellation. They remain unverified until Actions runs on a working runner.
+- CI tests cover status persistence, owner scoping, progress events, restart interruption and cancellation. The Agent Core gateway test job passed on commit `9674031aef0eded383230893b0c4cfea3a53a61f`; later source changes require a fresh run.
 
 
 ## Private gateway deployment template
