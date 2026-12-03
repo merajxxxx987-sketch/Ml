@@ -22,6 +22,9 @@ class AgentTeamRouteTests(unittest.TestCase):
             "UAA_SESSION_DB_PATH": self.temp.name + "/sessions.sqlite3",
             "UAA_TOOL_AUDIT_DB_PATH": self.temp.name + "/audit.sqlite3",
             "UAA_TEAM_RUN_DB_PATH": self.temp.name + "/team-runs.sqlite3",
+            "UAA_PROJECT_DB_PATH": self.temp.name + "/projects.sqlite3",
+            "UAA_PROJECT_PROPOSAL_DB_PATH": self.temp.name + "/project-proposals.sqlite3",
+            "UAA_PROJECT_ROOT": self.temp.name + "/projects",
             "UAA_SESSION_SIGNING_SECRET": "team-route-test-secret-at-least-32-bytes",
         }, clear=False)
         self.env.start()
@@ -151,7 +154,7 @@ class AgentTeamRouteTests(unittest.TestCase):
         created=self.client.post("/v1/projects",headers=headers,json={"name":"Agent Draft","templateId":"python-cli"})
         self.assertEqual(created.status_code,201,created.text); project_id=created.json()["projectId"]
         original=self.client.get(f"/v1/projects/{project_id}/files/main.py",headers=headers).json()["content"]
-        generated={"content":"def main():\\n    print('Agent draft')\\n\\nif __name__ == '__main__':\\n    main()\\n","summary":"Improve greeting."}
+        generated={"content":"def main():\n    print('Agent draft')\n\nif __name__ == '__main__':\n    main()\n","summary":"Improve greeting."}
         with patch.object(app,"_run_agent",new=AsyncMock(return_value={"text":json.dumps(generated),"finishReason":"stop","provider":"gemini","toolCalls":[]})) as runner:
             response=self.client.post(f"/v1/projects/{project_id}/proposals/agent",headers=headers,json={"agentId":"forge","path":"main.py","goal":"Improve greeting"})
         self.assertEqual(response.status_code,201,response.text); self.assertTrue(response.json()["requiresOwnerApproval"])
@@ -283,7 +286,7 @@ class AgentTeamRouteTests(unittest.TestCase):
         token = self.owner_token()
         generated = {
             "path": "Universal-AI-Assistant/README.md",
-            "content": "# AI drafted change\\n",
+            "content": "# AI drafted change\n",
             "message": "Draft README improvement"
         }
         stored = {
@@ -297,7 +300,7 @@ class AgentTeamRouteTests(unittest.TestCase):
             "preview": generated["content"],
         }
         with patch.object(app.github_bridge, "read_file", new=AsyncMock(return_value={
-            "content": "# Existing README\\n", "sha": "c" * 40
+            "content": "# Existing README\n", "sha": "c" * 40
         })), patch.object(app.github_proposals, "create", new=AsyncMock(return_value=stored)) as create, \
              patch.object(app, "_run_agent", new=AsyncMock(return_value={
                  "text": json.dumps(generated), "finishReason": "stop"
