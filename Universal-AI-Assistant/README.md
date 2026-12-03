@@ -92,3 +92,9 @@ GitHub Actions has successfully generated and verified an ARM64 debug APK for co
 - Every read, update and delete is scoped to the signed owner subject and workspace; the mobile UI hides history on lock.
 - Messages are bounded to 24 entries / 60,000 characters per conversation, each message is capped at 12,000 characters, and inactive history expires after 90 days. A maximum of 100 conversations is retained per owner workspace.
 - Conversation content is private user data: deploy only on a private persistent volume with access controls and backups. Do not place this database in public artifacts or logs.
+
+
+## Owner-managed agent controls
+- The signed owner can enable/disable non-core specialists and save per-agent instructions (up to 2,000 characters) plus a bounded provider preference order.
+- Atlas and Skeptic remain always enabled because the coordinator and independent-review guarantees depend on them.
+- Configuration is stored in a dedicated owner/workspace-scoped SQLite database under the private gateway `/data` volume and is applied to the next agent run. Custom instructions are treated as user-level preferences below safety and privacy rules.
