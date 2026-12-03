@@ -706,6 +706,7 @@ export interface AgentTeamRunRequest {
   tasks: readonly AgentTeamTaskInput[];
   requireIndependentReview?: boolean;
   artifactId?: string;
+  projectId?: string;
   maxOutputTokens?: number;
 }
 export interface AgentTeamExecution {
@@ -869,6 +870,7 @@ export async function runRemoteTeam(
       body:JSON.stringify({
         goal:request.goal, tasks:request.tasks, requireIndependentReview:requireReview,
         ...(request.artifactId?{artifactId:request.artifactId}:{}),
+        ...(request.projectId?{projectId:request.projectId}:{}),
         maxOutputTokens:request.maxOutputTokens??1024
       })
     }
@@ -1186,6 +1188,17 @@ export interface UaaProjectEditProposal {
   createdAt?: string;
   expiresAt: string;
 }
+export async function createUaaAgentProjectEditProposal(
+  session: AgentGatewaySession, projectId: string,
+  input: {agentId:"atlas"|"forge"|"sentinel";path:string;goal:string}
+): Promise<{proposal:UaaProjectEditProposal;summary:string;requiresOwnerApproval:true}> {
+  if (!/^[0-9a-f]{32}$/.test(projectId) || !input || !["atlas","forge","sentinel"].includes(input.agentId) ||
+      typeof input.path!=="string" || !input.path || input.path.length>240 || input.path.startsWith("/") ||
+      input.path.split("/").some(part=>!part||part==="."||part===".."||!/^[A-Za-z0-9_.-]{1,100}$/.test(part)) ||
+      typeof input.goal!=="string" || !input.goal.trim() || input.goal.length>2000) throw new Error("Agent project proposal request is invalid.");
+  return requestJson(session,"/v1/projects/"+projectId+"/proposals/agent",{method:"POST",body:JSON.stringify(input)},180000);
+}
+
 export async function createUaaProjectEditProposal(
   session: AgentGatewaySession, projectId: string, path: string, content: string
 ): Promise<UaaProjectEditProposal> {
