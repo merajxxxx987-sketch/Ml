@@ -55,7 +55,6 @@ jobs:
           echo '--- app/build.gradle ---'
           sed -n '1,200p' app/build.gradle
       - uses: gradle/actions/setup-gradle@v4
-        with:
       - name: Free unused Android emulator images
         run: |
           df -h /
