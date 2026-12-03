@@ -429,3 +429,12 @@ These are CI checks only. They do not prove a live provider, deployed gateway, p
 - Updated mobile `refreshArtifactJob`: after a successful JADX/APKTool broker job, it reads the bounded `output_artifact.artifact_id` metadata from the job result, refreshes the owner's artifact list, and selects the matching quarantined ZIP in the security workspace.
 - The existing SCAN QUARANTINED ARTIFACT action can then run the trusted source scanner; the existing status gate permits download only after approval through the owner-only download API added earlier.
 - No automatic scan is launched without the owner pressing the scan action; this keeps expensive multi-tool scanning explicit. No APK build or test execution has been performed.
+
+
+## Android approved-artifact download/share — 2026-12-03
+- Added `getOwnedArtifactDownloadRequest` in the agent-core gateway client. It validates artifact UUIDs, validates the private gateway URL through the existing HTTPS-only endpoint guard, and returns only the authenticated download URL plus Bearer header.
+- Added Expo Sharing (`expo-sharing ~14.0.7`) to the Android app dependencies.
+- Added a mobile `DOWNLOAD / SHARE APPROVED FILE` action visible only when the selected artifact status is `approved`.
+- The action downloads from the owner-only API to app cache using the authenticated header, caps mobile downloads at 256 MiB, verifies HTTP 200 and exact byte size against the owner artifact metadata, then opens Android's native share sheet with APK/ZIP MIME type so the owner can save to Files/Drive or pass to a trusted app.
+- On owner-session change during download, the partial local result is deleted. No unauthenticated URL, public object URL, or token-in-query path is used.
+- Added gateway-client unit coverage for URL construction, auth header, malformed IDs, and HTTPS enforcement. Test code has been added but NOT executed. Android package resolution, TypeScript typecheck, Android export, APK build, and physical Redmi 13C share-sheet testing are still pending.
