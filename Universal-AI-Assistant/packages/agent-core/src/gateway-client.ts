@@ -248,6 +248,17 @@ export function fetchProviderRateLimits(session: AgentGatewaySession): Promise<P
   return requestJson<ProviderRateLimitsResponse>(session, "/v1/providers/limits", { method: "GET" });
 }
 
+export interface ProviderConfigurationStatus {
+  providers: Record<ProviderId, { configured: boolean; eligible: boolean }>;
+  freeOnly: boolean;
+  freeTierDataSharingAllowed: boolean;
+  privacyNotice: string;
+  credentialStorage: "server-environment-only";
+}
+export function fetchProviderConfigurationStatus(session: AgentGatewaySession): Promise<ProviderConfigurationStatus> {
+  return requestJson<ProviderConfigurationStatus>(session, "/v1/providers/status", { method: "GET" });
+}
+
 export interface OwnerPasskeyStatus {
   configured: boolean;
   registeredPasskeys: number;
