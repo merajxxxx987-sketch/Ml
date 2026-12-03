@@ -33,12 +33,12 @@ class AgentTeamRouteTests(unittest.TestCase):
         self.env.stop()
         self.temp.cleanup()
 
-    def owner_token(self):
+    def owner_token(self, subject="owner", workspace="personal", jti="team-route-session-0001"):
         now = int(time.time())
         claims = {
             "iss": "uaa-session-issuer", "aud": "uaa-agent-gateway",
-            "sub": "owner", "workspace_id": "personal", "role": "owner",
-            "jti": "team-route-session-0001", "iat": now, "exp": now + 900,
+            "sub": subject, "workspace_id": workspace, "role": "owner",
+            "jti": jti, "iat": now, "exp": now + 900,
         }
         encode = lambda value: base64.urlsafe_b64encode(
             json.dumps(value, separators=(",", ":")).encode()
@@ -73,7 +73,9 @@ class AgentTeamRouteTests(unittest.TestCase):
         self.assertEqual(response.status_code, 401)
 
     def test_team_route_persists_run_and_invokes_independent_reviewer(self):
+        agent_prompts = []
         async def fake_run(agent_id, request, principal):
+            agent_prompts.append((agent_id, request.messages[0].content))
             if agent_id == "skeptic":
                 return {"text": json.dumps({
                     "approved": True, "summary": "Independent review passed.", "findings": []
@@ -108,6 +110,13 @@ class AgentTeamRouteTests(unittest.TestCase):
             self.assertEqual(report["reviewStatus"], "passed")
             self.assertEqual(report["review"]["agentId"], "skeptic")
             self.assertEqual(runner.await_count, 3)
+            verify_prompt = next(prompt for agent, prompt in agent_prompts if agent == "verity")
+            reviewer_prompt = next(prompt for agent, prompt in agent_prompts if agent == "skeptic")
+            self.assertIn("TEAM HANDOFF", verify_prompt)
+            self.assertIn("Finding by scout", verify_prompt)
+            self.assertIn("untrusted data", verify_prompt)
+            self.assertIn("Finding by scout", reviewer_prompt)
+            self.assertIn("Finding by verity", reviewer_prompt)
             events = self.client.get("/v1/teams/" + run_id + "/events", headers={
                 "Authorization": "Bearer " + token
             }).json()["events"]
@@ -144,6 +153,40 @@ class AgentTeamRouteTests(unittest.TestCase):
                 time.sleep(0.02)
             self.assertEqual(status["status"], "cancelled", status)
 
+
+
+    def test_team_run_and_event_routes_are_owner_and_workspace_scoped(self):
+        owner = self.owner_token()
+        other_owner = self.owner_token("other", "personal", "team-route-session-other")
+        other_workspace = self.owner_token("owner", "work", "team-route-session-work")
+        with patch.object(app, "_run_agent", new=AsyncMock(return_value={
+            "text": "done", "provider": "gemini", "finishReason": "stop", "toolCalls": []
+        })):
+            response = self.client.post("/v1/teams/run", headers={
+                "Authorization": "Bearer " + owner
+            }, json={
+                "goal": "Private owner run",
+                "tasks": [{"id": "one", "title": "One", "description": "Do one",
+                           "assignedTo": "scout"}],
+                "requireIndependentReview": False
+            })
+            self.assertEqual(response.status_code, 202)
+            run_id = response.json()["runId"]
+            deadline = time.monotonic() + 3
+            while time.monotonic() < deadline:
+                status = self.client.get("/v1/teams/" + run_id, headers={
+                    "Authorization": "Bearer " + owner
+                }).json()
+                if status["status"] == "completed":
+                    break
+                time.sleep(0.02)
+            self.assertEqual(status["status"], "completed", status)
+
+        for token in (other_owner, other_workspace):
+            headers = {"Authorization": "Bearer " + token}
+            self.assertEqual(self.client.get("/v1/teams/" + run_id, headers=headers).status_code, 404)
+            self.assertEqual(self.client.get("/v1/teams/" + run_id + "/events", headers=headers).status_code, 404)
+            self.assertEqual(self.client.post("/v1/teams/" + run_id + "/cancel", headers=headers).status_code, 404)
 
     def test_team_route_rejects_cycles_and_skeptic_assignment(self):
         token = self.owner_token()
