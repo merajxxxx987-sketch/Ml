@@ -1229,6 +1229,33 @@ class AgentGatewayTests(unittest.TestCase):
             missing = self.client.get("/v1/conversations/" + conversation_id, headers=headers)
             self.assertEqual(missing.status_code, 404)
 
+    def test_owner_managed_agent_configuration_controls_execution_preferences(self):
+        secret = "session-signing-secret-that-is-at-least-32-bytes"
+        token = self.make_session(secret)
+        headers = {"Authorization": "Bearer " + token}
+        with patch.dict(os.environ, {
+            "UAA_SESSION_SIGNING_SECRET": secret,
+            "UAA_SESSION_DB_PATH": self.temp.name + "/sessions.sqlite3",
+            "UAA_AGENT_CONFIG_DB_PATH": self.temp.name + "/agent-config.sqlite3",
+        }, clear=True):
+            initial = self.client.get("/v1/admin/agents/config", headers=headers)
+            self.assertEqual(initial.status_code, 200, initial.text)
+            self.assertEqual(len(initial.json()["agents"]), 9)
+            updated = self.client.put("/v1/admin/agents/mira/config", headers=headers, json={
+                "enabled": False, "customInstructions": "Use concise Bangla.",
+                "providerPreference": ["gemini"],
+            })
+            self.assertEqual(updated.status_code, 200, updated.text)
+            self.assertFalse(updated.json()["enabled"])
+            forbidden = self.client.put("/v1/admin/agents/atlas/config", headers=headers, json={
+                "enabled": False, "customInstructions": "", "providerPreference": ["gemini"],
+            })
+            self.assertEqual(forbidden.status_code, 422)
+            other = self.make_session(secret, sub="another-owner", jti="session-test-id-other-001")
+            isolated = self.client.get("/v1/admin/agents/config", headers={"Authorization":"Bearer "+other})
+            mira = next(item for item in isolated.json()["agents"] if item["agentId"] == "mira")
+            self.assertTrue(mira["enabled"])
+
     def make_session(self, secret, **overrides):
         now = int(time.time())
         claims = {
