@@ -181,7 +181,7 @@ class ProjectWorkspaceRouteTests(unittest.TestCase):
             f"/v1/projects/{project_id}/proposals/{proposal['proposalId']}/approve",
             headers=other,
         )
-        self.assertEqual(denied.status_code, 404)
+        self.assertEqual(denied.status_code, 401)
 
 
 if __name__ == "__main__":
