@@ -23,7 +23,8 @@
     "uaa-device-lock": "file:modules/uaa-device-lock",
     "expo-document-picker": "~14.0.7",
     "llama.rn": "0.13.0-rc.12",
-    "expo-file-system": "~19.0.24"
+    "expo-file-system": "~19.0.24",
+    "expo-sharing": "~14.0.7"
   },
   "devDependencies": {
     "@types/react": "~19.1.0",
