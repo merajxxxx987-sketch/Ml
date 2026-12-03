@@ -124,6 +124,41 @@ class RetentionSchedulerTests(unittest.TestCase):
         self.assertEqual(metadata.status, "deleted")
         self.assertFalse((self.store.root / (item.artifact_id + ".zip")).exists())
 
+    def test_one_shot_cli_uses_bounded_environment_and_emits_summary(self):
+        import json
+        import retention_scheduler
+        from types import SimpleNamespace
+
+        expected = SimpleNamespace(
+            acquired=True, batches=2, deleted_count=3,
+            artifact_ids=("a" * 36, "b" * 36, "c" * 36),
+        )
+        with patch.dict("os.environ", {
+            "UAA_ARTIFACT_ROOT": self.temp.name + "/cli-objects",
+            "UAA_ARTIFACT_DB_PATH": self.temp.name + "/cli.sqlite3",
+            "UAA_ARTIFACT_RETENTION_DAYS": "45",
+            "UAA_RETENTION_BATCH_SIZE": "7",
+            "UAA_RETENTION_LEASE_SECONDS": "60",
+            "UAA_RETENTION_MAX_BATCHES": "4",
+        }, clear=False), \\
+             patch.object(retention_scheduler, "ArtifactStore") as store_factory, \\
+             patch.object(retention_scheduler, "RetentionScheduler") as scheduler_factory, \\
+             patch("builtins.print") as output:
+            scheduler_factory.return_value.run.return_value = expected
+            retention_scheduler.main()
+
+        store_factory.assert_called_once_with(
+            self.temp.name + "/cli-objects", self.temp.name + "/cli.sqlite3",
+            retention_days=45,
+        )
+        scheduler_factory.assert_called_once_with(
+            store_factory.return_value, batch_size=7, lease_seconds=60,
+        )
+        scheduler_factory.return_value.run.assert_called_once_with(max_batches=4)
+        payload = json.loads(output.call_args.args[0])
+        self.assertEqual(payload["deleted_count"], 3)
+        self.assertEqual(payload["artifact_ids"], list(expected.artifact_ids))
+
     def test_rejects_invalid_scheduler_limits_and_naive_time(self):
         with self.assertRaises(ValueError):
             RetentionScheduler(self.store, batch_size=0)
