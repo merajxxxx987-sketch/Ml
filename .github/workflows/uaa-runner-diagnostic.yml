@@ -11,6 +11,10 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
+
+concurrency:
+  group: uaa-runner-diagnostic-${{ github.event.pull_request.number || github.ref_name }}
+  cancel-in-progress: false
 jobs:
   runner-diagnostic:
     runs-on: ubuntu-latest
