@@ -59,7 +59,6 @@ const BN: Record<string, string> = {
   "SAVE PRIVATE MEMORY":"ব্যক্তিগত স্মৃতি সংরক্ষণ",
   "EXPORT MEMORY BACKUP":"স্মৃতির ব্যাকআপ রপ্তানি",
   "CLEAR ALL PERSONAL MEMORIES":"সব ব্যক্তিগত স্মৃতি মুছে ফেলো",
-  "SAVE LAST AGENT REPLY TO MY AI MEMORY":"শেষ Agent-এর উত্তর আমার AI স্মৃতিতে রাখো",
   "CHECK AI QUOTA RESET TIMES":"AI কোটা রিসেটের সময় দেখো",
   "CHECK GITHUB CONNECTION":"GitHub সংযোগ পরীক্ষা",
   "BUILD ANDROID DEBUG APK →":"Android Debug APK তৈরি →",
@@ -84,7 +83,6 @@ const BN: Record<string, string> = {
   "REFRESH":"রিফ্রেশ",
   "CANCEL":"বাতিল",
 
-  "AGENT IS WORKING…":"Agent কাজ করছে…",
   "No saved conversations yet. Start a chat to create one.":"এখনো কোনো সংরক্ষিত চ্যাট নেই। নতুন চ্যাট শুরু করো।",
   "Conversation saved securely in your private owner workspace.":"চ্যাটটি ব্যক্তিগত কর্মক্ষেত্রে নিরাপদে সংরক্ষিত হয়েছে।",
   "The coordinated team API and mobile client are implemented in source. Live provider calls still require the private gateway and a configured free-tier provider.":"সমন্বিত দলের API ও মোবাইল অ্যাপের কোড তৈরি আছে। বাস্তবে AI চালাতে ব্যক্তিগত Gateway ও একটি ফ্রি Provider কনফিগার করতে হবে।",
