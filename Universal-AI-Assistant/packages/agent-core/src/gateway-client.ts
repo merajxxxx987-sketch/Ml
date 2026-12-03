@@ -1115,3 +1115,46 @@ export function runRemoteAgent(
     120000
   );
 }
+
+
+export interface UaaProjectTemplate {
+  id: "python-cli" | "web-static" | "android-kotlin";
+  name: string;
+  description: string;
+  fileCount: number;
+}
+export interface UaaProject {
+  projectId: string;
+  name: string;
+  templateId: UaaProjectTemplate["id"];
+  templateName?: string;
+  fileCount?: number;
+  createdAt: string;
+  updatedAt: string;
+}
+export async function listUaaProjectTemplates(session: AgentGatewaySession): Promise<{templates:UaaProjectTemplate[]}> {
+  return requestJson<{templates:UaaProjectTemplate[]}>(session, "/v1/projects/templates", {method:"GET"});
+}
+export async function listUaaProjects(session: AgentGatewaySession, limit=50): Promise<{projects:UaaProject[]}> {
+  if (!Number.isInteger(limit) || limit<1 || limit>100) throw new Error("Project list limit is invalid.");
+  return requestJson<{projects:UaaProject[]}>(session, "/v1/projects?limit="+String(limit), {method:"GET"});
+}
+export async function createUaaProject(
+  session: AgentGatewaySession, name: string, templateId: UaaProjectTemplate["id"]
+): Promise<UaaProject> {
+  if (typeof name!=="string" || !/^[A-Za-z0-9][A-Za-z0-9 _.-]{0,59}$/.test(name.trim()) ||
+      !["python-cli","web-static","android-kotlin"].includes(templateId)) {
+    throw new Error("Project name or starter template is invalid.");
+  }
+  return requestJson<UaaProject>(session, "/v1/projects", {
+    method:"POST", body:JSON.stringify({name:name.trim(),templateId})
+  });
+}
+export async function getUaaProject(session: AgentGatewaySession, projectId: string): Promise<UaaProject> {
+  if (!/^[0-9a-f]{32}$/.test(projectId)) throw new Error("Project identifier is invalid.");
+  return requestJson<UaaProject>(session, "/v1/projects/"+projectId, {method:"GET"});
+}
+export async function deleteUaaProject(session: AgentGatewaySession, projectId: string): Promise<{deleted:boolean}> {
+  if (!/^[0-9a-f]{32}$/.test(projectId)) throw new Error("Project identifier is invalid.");
+  return requestJson<{deleted:boolean}>(session, "/v1/projects/"+projectId, {method:"DELETE"});
+}
