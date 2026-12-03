@@ -1714,7 +1714,7 @@ export default function App() {
               <Text style={s.label}>READ-ONLY SOURCE PREVIEW</Text>
               <Text style={s.commandText}>{projectFilePreview.path} · {projectFilePreview.sizeBytes} bytes</Text>
               <Text selectable style={s.copy}>{projectFilePreview.content}</Text>
-              <TouchableOpacity onPress={()=>setProjectFilePreview(null)} style={s.button}><Text style={s.buttonText}>ASK FORGE TO DRAFT THIS FILE →</Text></TouchableOpacity>
+
                <TouchableOpacity disabled={!ownerToken||projectBusy} onPress={()=>{void askAgentForProjectProposal();}} style={[s.button,(!ownerToken||projectBusy)&&s.disabled]}><Text style={s.buttonText}>{projectBusy?"PLEASE WAIT…":"ASK FORGE TO DRAFT THIS FILE →"}</Text></TouchableOpacity>
                <TouchableOpacity onPress={()=>setProjectFilePreview(null)} style={s.button}><Text style={s.buttonText}>CLOSE PREVIEW</Text></TouchableOpacity>
             </View>:null}
