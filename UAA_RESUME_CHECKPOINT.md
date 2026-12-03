@@ -570,3 +570,13 @@ These are CI checks only. They do not prove a live provider, deployed gateway, p
 - Corrected the patch script's newline escaping and verified the committed workflow source on the feature branch.
 - Latest feature-branch commit: `75128b07be368f397e83ab377f9355a5be7139d6`. PR #1 remains open/draft; base `main` untouched.
 - New Agent Core run: `47035666614`. Latest observed: unit-tests success; gateway-tests and mobile-typecheck running. Mobile job ID `144011116248`; mirror injection is step 11. Re-check jobs and logs before concluding. Do not share APK link until the project completion criteria are met.
+
+
+## 2026-12-03 continuation — approved artifact download authorization
+- Resumed from the current PR head and verified PR #1 remains Open, Draft, base `main`; all writes remain on `work/universal-ai-assistant-foundation`.
+- At prior head `2a1b6003ab23e6301c8f79ee982ba0868b0dd9f2`, Agent Core unit tests and gateway tests passed; Tool Worker workflow passed all 8 jobs (broker tests, worker tests, security scanner image, reverse-engineering image, Android SDK image, MobSF Compose, private worker Compose, private gateway Compose).
+- On that same prior head, mobile typecheck, Expo Android export, native prebuild, Maven mirror injection, autolinking inspection and Gradle setup passed. ARM64 Gradle APK assemble was still running at last poll; APK verification/upload were pending. Do not claim APK built or artifact uploaded based on this run.
+- Added regression assertions in `backend/agent_gateway/tests/test_gateway.py`: even when an artifact is already scanner-approved, a different valid owner or a different workspace principal receives 404 for its download URL. This supplements existing unauthenticated and quarantine-denial coverage. The test source was committed, but has not yet been executed by CI.
+- Test commit: `6d44ab13a129da525de1ae64899d2bc5c15f3934`. At the immediate post-commit poll, GitHub had not yet returned a PR workflow run for this new head; PR mergeability was temporarily reported false while GitHub recalculates. Recheck PR and workflow status before further edits.
+- Current artifact download/share implementation reviewed: owner-only approved artifact action, HTTPS endpoint builder, bearer auth, 256 MiB cap, app-cache download, HTTP status and exact-size validation, token-change cleanup, Android share sheet. Expo SDK 54 package declarations include `expo-file-system ~19.0.24` and `expo-sharing ~14.0.7`; mobile typecheck on the prior head passed.
+- No local execution of tests, no production deployment, no provider activation, no physical Redmi 13C test, and no final APK verification for the new test commit. Do not send an APK link until the requested app and agent integration criteria are met.
