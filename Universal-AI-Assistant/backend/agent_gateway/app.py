@@ -52,6 +52,7 @@ import team_run_store
 import chat_store
 import agent_config_store
 import project_store
+import project_proposals
 
 PLAYBOOK_FILE = Path(__file__).resolve().parent.parent.parent / "packages" / "agent-core" / "agent-playbooks.json"
 if not PLAYBOOK_FILE.is_file():
@@ -1797,3 +1798,76 @@ async def delete_owner_project(
         return {"deleted": deleted}
     except KeyError as error:
         raise HTTPException(status_code=404, detail="Project not found.") from error
+
+class ProjectEditProposalRequest(BaseModel):
+    model_config = ConfigDict(populate_by_name=True, extra="forbid")
+    path: str = Field(min_length=1, max_length=240)
+    content: str = Field(max_length=64000)
+
+
+@app.post("/v1/projects/{project_id}/proposals", status_code=201,
+          dependencies=[Depends(require_owner_session)])
+async def create_project_edit_proposal(
+    project_id: str, payload: ProjectEditProposalRequest,
+    principal: SessionPrincipal = Depends(require_owner_session),
+) -> dict:
+    try:
+        return await asyncio.to_thread(
+            project_proposals.create_proposal, project_id, principal.subject,
+            principal.workspace_id, payload.path, payload.content
+        )
+    except KeyError as error:
+        raise HTTPException(status_code=404, detail="Project or file not found.") from error
+    except ValueError as error:
+        raise HTTPException(status_code=422, detail=str(error)) from error
+    except (OSError, RuntimeError) as error:
+        raise HTTPException(status_code=409, detail="Project file failed a safety check.") from error
+
+
+@app.get("/v1/projects/{project_id}/proposals",
+         dependencies=[Depends(require_owner_session)])
+async def list_project_edit_proposals(
+    project_id: str, principal: SessionPrincipal = Depends(require_owner_session),
+) -> dict:
+    try:
+        proposals = await asyncio.to_thread(
+            project_proposals.list_proposals, project_id, principal.subject, principal.workspace_id
+        )
+        return {"proposals": proposals}
+    except KeyError as error:
+        raise HTTPException(status_code=404, detail="Project not found.") from error
+
+
+@app.post("/v1/projects/{project_id}/proposals/{proposal_id}/approve",
+          dependencies=[Depends(require_owner_session)])
+async def approve_project_edit_proposal(
+    project_id: str, proposal_id: str,
+    principal: SessionPrincipal = Depends(require_owner_session),
+) -> dict:
+    try:
+        return await asyncio.to_thread(
+            project_proposals.approve_proposal, project_id, proposal_id,
+            principal.subject, principal.workspace_id
+        )
+    except KeyError as error:
+        raise HTTPException(status_code=404, detail="Proposal not found.") from error
+    except ValueError as error:
+        raise HTTPException(status_code=409, detail=str(error)) from error
+    except (OSError, RuntimeError) as error:
+        raise HTTPException(status_code=409, detail="Project file failed a safety check.") from error
+
+
+@app.post("/v1/projects/{project_id}/proposals/{proposal_id}/reject",
+          dependencies=[Depends(require_owner_session)])
+async def reject_project_edit_proposal(
+    project_id: str, proposal_id: str,
+    principal: SessionPrincipal = Depends(require_owner_session),
+) -> dict:
+    try:
+        return await asyncio.to_thread(
+            project_proposals.reject_proposal, project_id, proposal_id,
+            principal.subject, principal.workspace_id
+        )
+    except KeyError as error:
+        raise HTTPException(status_code=404, detail="Proposal not found.") from error
+
