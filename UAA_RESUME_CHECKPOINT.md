@@ -562,3 +562,11 @@ These are CI checks only. They do not prove a live provider, deployed gateway, p
 - Gitleaks current-tree and one-commit Git-history scans both explicitly reported 0 findings after test-only fixture annotations. No real credential finding remains from the two prior generic-api-key false positives.
 - Agent Core run 47034974564: gateway-tests SUCCESS, unit-tests SUCCESS. Mobile TypeScript, Expo export, native prebuild and autolinking setup all passed; Gradle ARM64 assembleDebug remains IN PROGRESS. APK verification/upload are pending. Do not say APK is ready until steps 14, 15 and 16 complete successfully.
 - Root-only checkpoint commit 21a89ee1d3072e01ea2bf83cf5d158f32a5b3815 updates status; it does not change app code. PR #1 remains Draft/Open/Unmerged; main untouched; repository visibility Public.
+
+
+## 2026-12-03 follow-up: Maven Central rate-limit mitigation
+- Previous Agent Core run `47034974564` completed with unit-tests and gateway-tests successful; mobile typecheck/export/prebuild succeeded, but ARM64 APK build failed because Maven Central returned HTTP 429 for `com.google.code.gson:gson:2.9.1` on all three bounded attempts (30s and 60s waits). APK verification/upload were skipped; no APK artifact exists from that run.
+- Added a CI-only repository-resolution patch after Expo prebuild: generated `android/settings.gradle` now places Google's Maven Central mirror (`https://maven-central.storage-download.googleapis.com/maven2/`) before `gradlePluginPortal()` in `pluginManagement.repositories`. The generated settings file is checked in logs before Gradle starts.
+- Corrected the patch script's newline escaping and verified the committed workflow source on the feature branch.
+- Latest feature-branch commit: `75128b07be368f397e83ab377f9355a5be7139d6`. PR #1 remains open/draft; base `main` untouched.
+- New Agent Core run: `47035666614`. Latest observed: unit-tests success; gateway-tests and mobile-typecheck running. Mobile job ID `144011116248`; mirror injection is step 11. Re-check jobs and logs before concluding. Do not share APK link until the project completion criteria are met.
