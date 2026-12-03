@@ -32,12 +32,15 @@ export async function unlockOwner(baseUrl: string, command: string): Promise<Own
   if (parsed.username || parsed.password || parsed.search || parsed.hash) {
     throw new Error("The agent gateway URL contains unsupported components.");
   }
-  const response = await fetch(baseUrl.replace(/\/+$/, "") + "/v1/admin/unlock", {
-    method: "POST",
-    headers: { Accept: "application/json", "Content-Type": "application/json" },
-    body: JSON.stringify({ command })
+  const { response, raw } = await withRequestTimeout(20000, undefined, async signal => {
+    const response = await fetch(baseUrl.replace(/\/+$/, "") + "/v1/admin/unlock", {
+      method: "POST",
+      headers: { Accept: "application/json", "Content-Type": "application/json" },
+      body: JSON.stringify({ command }),
+      signal
+    });
+    return { response, raw: await response.text() };
   });
-  const raw = await response.text();
   let payload: unknown = {};
   try { payload = raw ? JSON.parse(raw) : {}; } catch { /* sanitized below */ }
   if (!response.ok) {
@@ -919,26 +922,64 @@ function endpoint(session: AgentGatewaySession, path: string): string {
   return session.baseUrl.replace(/\/+$/, "") + path;
 }
 
-async function requestJson<T>(session: AgentGatewaySession, path: string, init?: RequestInit): Promise<T> {
-  const response = await fetch(endpoint(session, path), {
-    ...init,
-    headers: {
-      Accept: "application/json",
-      "Content-Type": "application/json",
-      Authorization: "Bearer " + session.accessToken,
-      ...init?.headers
-    }
-  });
-  const raw = await response.text();
-  let payload: unknown = {};
-  try { payload = raw ? JSON.parse(raw) : {}; } catch { /* sanitized below */ }
-  if (!response.ok) {
-    const detail = payload && typeof payload === "object" &&
-      "detail" in payload && typeof (payload as {detail?:unknown}).detail === "string"
-      ? (payload as {detail:string}).detail : "Agent gateway request failed.";
-    throw new Error(detail);
+async function withRequestTimeout<T>(
+  timeoutMs: number,
+  externalSignal: AbortSignal | null | undefined,
+  operation: (signal: AbortSignal) => Promise<T>
+): Promise<T> {
+  if (!Number.isInteger(timeoutMs) || timeoutMs < 1000 || timeoutMs > 180000) {
+    throw new Error("Gateway request timeout is invalid.");
   }
-  return payload as T;
+  if (externalSignal?.aborted) throw new Error("Agent gateway request was cancelled.");
+  const controller = new AbortController();
+  let timedOut = false;
+  const onAbort = () => controller.abort();
+  externalSignal?.addEventListener("abort", onAbort, { once: true });
+  const timer = setTimeout(() => {
+    timedOut = true;
+    controller.abort();
+  }, timeoutMs);
+  try {
+    return await operation(controller.signal);
+  } catch (error) {
+    if (timedOut) throw new Error("Agent gateway request timed out.");
+    if (externalSignal?.aborted) throw new Error("Agent gateway request was cancelled.");
+    throw error;
+  } finally {
+    clearTimeout(timer);
+    externalSignal?.removeEventListener("abort", onAbort);
+  }
+}
+
+async function requestJson<T>(
+  session: AgentGatewaySession,
+  path: string,
+  init?: RequestInit,
+  timeoutMs = 30000
+): Promise<T> {
+  const { signal: externalSignal, ...requestInit } = init ?? {};
+  return withRequestTimeout(timeoutMs, externalSignal, async signal => {
+    const response = await fetch(endpoint(session, path), {
+      ...requestInit,
+      signal,
+      headers: {
+        Accept: "application/json",
+        "Content-Type": "application/json",
+        Authorization: "Bearer " + session.accessToken,
+        ...init?.headers
+      }
+    });
+    const raw = await response.text();
+    let payload: unknown = {};
+    try { payload = raw ? JSON.parse(raw) : {}; } catch { /* sanitized below */ }
+    if (!response.ok) {
+      const detail = payload && typeof payload === "object" &&
+        "detail" in payload && typeof (payload as {detail?:unknown}).detail === "string"
+        ? (payload as {detail:string}).detail : "Agent gateway request failed.";
+      throw new Error(detail);
+    }
+    return payload as T;
+  });
 }
 
 export function fetchAgentDirectory(
