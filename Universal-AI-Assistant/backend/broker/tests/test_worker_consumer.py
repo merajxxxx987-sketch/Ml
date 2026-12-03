@@ -147,7 +147,46 @@ class WorkerConsumerTests(unittest.TestCase):
                     FakeJobs(job).lease,
                     {"output_directory": "jadx-output", "output_file_count": 1})
 
+    def test_reverse_output_enforces_archive_entry_and_expanded_byte_limits(self):
+        cases = (
+            ("entry_count", [("A.java", b"a"), ("B.java", b"b")],
+             "reverse_output_file_count_limit"),
+            ("expanded_bytes", [("Large.java", b"12345")],
+             "reverse_output_expanded_size_limit"),
+        )
+        for case_name, files, expected_error in cases:
+            with self.subTest(case=case_name), tempfile.TemporaryDirectory() as temp:
+                root = Path(temp)
+                job = self.make_job(b"apk-input")
+                job = Job(**{**job.__dict__, "operation": "apk.decompile"})
+                store = ArtifactStore(
+                    root / "objects", root / "artifacts.sqlite3",
+                    max_archive_bytes=1024 * 1024,
+                    max_expanded_bytes=4,
+                    max_archive_entries=1,
+                )
+                consumer = DurableWorkerConsumer(
+                    jobs=FakeJobs(job), artifacts=store,
+                    worker_url="https://worker.internal", worker_token="x" * 32,
+                    reverse_worker_url="https://reverse.internal",
+                    reverse_worker_token="r" * 32,
+                    workspace_root=root / "workspaces",
+                    worker_id="consumer-test", heartbeat_interval=1,
+                )
+                job_dir = _prepare_workspace(root / "workspaces", job.job_id)
+                output = job_dir / "jadx-output"
+                output.mkdir()
+                for name, content in files:
+                    (output / name).write_bytes(content)
+                with self.assertRaisesRegex(ConsumerError, expected_error):
+                    consumer._ingest_reverse_output(
+                        FakeJobs(job).lease,
+                        {"output_directory": "jadx-output",
+                         "output_file_count": len(files)},
+                    )
+
     def test_persisted_worker_result_never_contains_raw_stdout_or_stderr(self):
+
         payload = {
             "status": "completed", "job_id": "job",
             "operation": "apk.decompile", "tool": "jadx",
