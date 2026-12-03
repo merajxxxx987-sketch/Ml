@@ -19,9 +19,11 @@ const FEATURES: Feature[] = [
 
 const FILTERS = ["ALL", "AI", "WORK", "TOOLS"] as const;
 
-export default function FeatureDirectory({ onNavigate }: { onNavigate: (tab: Tab) => void }) {
+export default function FeatureDirectory({ onNavigate, language }: { onNavigate: (tab: Tab) => void; language: "bn" | "en" }) {
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<(typeof FILTERS)[number]>("ALL");
+  const bn: Record<string,string> = { "Find a feature":"ফিচার খুঁজে নাও","Search what you want to do. Each card explains its purpose and opens the right section.":"তুমি কী করতে চাও লিখে খুঁজো। প্রতিটি কার্ডে কাজের বিবরণ আছে; চাপলে সরাসরি সেই বিভাগ খুলবে।","Search: GitHub, APK, agents, memory…":"খুঁজো: GitHub, APK, Agent, Memory…","No matching feature. Try another word.":"মিল পাওয়া যায়নি। অন্য শব্দ দিয়ে খুঁজে দেখো।","OPEN SECTION":"বিভাগ খুলুন","ALL":"সব","AI":"এআই","WORK":"কাজ","TOOLS":"টুলস" };
+  const label = (value: string) => language === "bn" ? (bn[value] ?? value) : value;
   const visible = useMemo(() => {
     const q = query.trim().toLowerCase();
     return FEATURES.filter(item =>
@@ -31,14 +33,14 @@ export default function FeatureDirectory({ onNavigate }: { onNavigate: (tab: Tab
   }, [query, filter]);
 
   return <View style={{ marginTop:22 }}>
-    <Text style={{ color:"#f3f6ff", fontSize:20, fontWeight:"900" }}>Find a feature</Text>
+    <Text style={{ color:"#f3f6ff", fontSize:20, fontWeight:"900" }}>{label("Find a feature")}</Text>
     <Text style={{ color:"#91a0bd", fontSize:11, lineHeight:17, marginTop:5, marginBottom:12 }}>
-      Search what you want to do. Each card explains its purpose and opens the right section.
+      {label("Search what you want to do. Each card explains its purpose and opens the right section.")}
     </Text>
     <TextInput
       value={query}
       onChangeText={setQuery}
-      placeholder="Search: GitHub, APK, agents, memory…"
+      placeholder={label("Search: GitHub, APK, agents, memory…")}
       placeholderTextColor="#71809d"
       returnKeyType="search"
       style={{ minHeight:48, backgroundColor:"#111a2d", borderWidth:1, borderColor:"#344766", borderRadius:13, paddingHorizontal:14, color:"#fff", fontSize:13 }}
@@ -47,7 +49,7 @@ export default function FeatureDirectory({ onNavigate }: { onNavigate: (tab: Tab
     <View style={{ flexDirection:"row", flexWrap:"wrap", gap:7, marginTop:10, marginBottom:5 }}>
       {FILTERS.map(item => <TouchableOpacity key={item} onPress={() => setFilter(item)} accessibilityRole="button" accessibilityState={{ selected:filter===item }}
         style={{ paddingHorizontal:13, paddingVertical:8, borderRadius:18, backgroundColor:filter===item?"#8ba6ed":"#1a2942", borderWidth:1, borderColor:filter===item?"#a9bfff":"#2c3c58" }}>
-        <Text style={{ color:filter===item?"#10182b":"#b8c6df", fontSize:10, fontWeight:"900" }}>{item}</Text>
+        <Text style={{ color:filter===item?"#10182b":"#b8c6df", fontSize:10, fontWeight:"900" }}>{label(item)}</Text>
       </TouchableOpacity>)}
     </View>
     <View style={{ flexDirection:"row", flexWrap:"wrap", justifyContent:"space-between" }}>
@@ -57,13 +59,13 @@ export default function FeatureDirectory({ onNavigate }: { onNavigate: (tab: Tab
           <View style={{ width:31, height:31, borderRadius:10, alignItems:"center", justifyContent:"center", backgroundColor:"#263b61" }}>
             <Text style={{ color:"#b9d0ff", fontSize:18, fontWeight:"900" }}>{item.icon}</Text>
           </View>
-          <Text style={{ color:"#8296bd", fontSize:8, fontWeight:"900" }}>{item.category}</Text>
+          <Text style={{ color:"#8296bd", fontSize:8, fontWeight:"900" }}>{label(item.category)}</Text>
         </View>
         <Text style={{ color:"#f0f4ff", fontSize:12, fontWeight:"900", marginTop:10 }}>{item.title}</Text>
         <Text style={{ color:"#9cabc7", fontSize:10, lineHeight:15, marginTop:5, flex:1 }}>{item.description}</Text>
-        <Text style={{ color:"#a9c0ff", fontSize:9, fontWeight:"900", marginTop:8 }}>OPEN SECTION  ›</Text>
+        <Text style={{ color:"#a9c0ff", fontSize:9, fontWeight:"900", marginTop:8 }}>{label("OPEN SECTION")}  ›</Text>
       </TouchableOpacity>)}
     </View>
-    {visible.length===0 ? <Text style={{ color:"#aab7d1", fontSize:12, paddingVertical:20 }}>No matching feature. Try another word.</Text> : null}
+    {visible.length===0 ? <Text style={{ color:"#aab7d1", fontSize:12, paddingVertical:20 }}>{label("No matching feature. Try another word.")}</Text> : null}
   </View>;
 }
