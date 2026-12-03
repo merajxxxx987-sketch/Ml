@@ -1838,6 +1838,21 @@ async def list_project_edit_proposals(
         raise HTTPException(status_code=404, detail="Project not found.") from error
 
 
+@app.get("/v1/projects/{project_id}/proposals/{proposal_id}",
+         dependencies=[Depends(require_owner_session)])
+async def get_project_edit_proposal(
+    project_id: str, proposal_id: str,
+    principal: SessionPrincipal = Depends(require_owner_session),
+) -> dict:
+    try:
+        return await asyncio.to_thread(
+            project_proposals.get_proposal, project_id, proposal_id,
+            principal.subject, principal.workspace_id
+        )
+    except KeyError as error:
+        raise HTTPException(status_code=404, detail="Proposal not found.") from error
+
+
 @app.post("/v1/projects/{project_id}/proposals/{proposal_id}/approve",
           dependencies=[Depends(require_owner_session)])
 async def approve_project_edit_proposal(
