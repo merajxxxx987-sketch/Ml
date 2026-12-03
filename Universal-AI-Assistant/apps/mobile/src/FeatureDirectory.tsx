@@ -58,9 +58,9 @@ export default function FeatureDirectory({ onNavigate, language }: { onNavigate:
     );
   }, [query, filter, language]);
 
-  return <View style={{ marginTop:22 }}>
+  return <View style={{ marginTop:18 }}>
     <Text style={{ color:"#f3f6ff", fontSize:20, fontWeight:"900" }}>{label("Find a feature")}</Text>
-    <Text style={{ color:"#91a0bd", fontSize:11, lineHeight:17, marginTop:5, marginBottom:12 }}>
+    <Text style={{ color:"#91a0bd", fontSize:11, lineHeight:18, marginTop:5, marginBottom:10 }}>
       {label("Search what you want to do. Each card explains its purpose and opens the right section.")}
     </Text>
     <TextInput
@@ -78,18 +78,20 @@ export default function FeatureDirectory({ onNavigate, language }: { onNavigate:
         <Text style={{ color:filter===item?"#10182b":"#b8c6df", fontSize:10, fontWeight:"900" }}>{label(item)}</Text>
       </TouchableOpacity>)}
     </View>
-    <View style={{ flexDirection:"row", flexWrap:"wrap", justifyContent:"space-between" }}>
+    <View style={{ gap:8, marginTop:4 }}>
       {visible.map(item => { const localized = language === "bn" ? bnFeatures[item.id] : undefined; return <TouchableOpacity key={item.id} onPress={() => onNavigate(item.tab)} accessibilityRole="button"
-        style={{ width:"48.5%", minHeight:142, marginTop:10, padding:13, borderRadius:15, borderWidth:1, borderColor:"#2a3b5b", backgroundColor:"#141f35" }}>
-        <View style={{ flexDirection:"row", alignItems:"center", justifyContent:"space-between" }}>
-          <View style={{ width:31, height:31, borderRadius:10, alignItems:"center", justifyContent:"center", backgroundColor:"#263b61" }}>
-            <Text style={{ color:"#b9d0ff", fontSize:18, fontWeight:"900" }}>{item.icon}</Text>
-          </View>
-          <Text style={{ color:"#8296bd", fontSize:8, fontWeight:"900" }}>{label(item.category)}</Text>
+        style={{ width:"100%", minHeight:82, paddingHorizontal:12, paddingVertical:11, borderRadius:14, borderWidth:1, borderColor:"#2a3b5b", backgroundColor:"#141f35", flexDirection:"row", alignItems:"center", gap:11 }}>
+        <View style={{ width:38, height:38, flexShrink:0, borderRadius:12, alignItems:"center", justifyContent:"center", backgroundColor:"#263b61" }}>
+          <Text style={{ color:"#b9d0ff", fontSize:19, fontWeight:"900" }}>{item.icon}</Text>
         </View>
-        <Text style={{ color:"#f0f4ff", fontSize:12, fontWeight:"900", marginTop:10 }}>{localized?.title ?? item.title}</Text>
-        <Text style={{ color:"#9cabc7", fontSize:10, lineHeight:15, marginTop:5, flex:1 }}>{localized?.description ?? item.description}</Text>
-        <Text style={{ color:"#a9c0ff", fontSize:9, fontWeight:"900", marginTop:8 }}>{label("OPEN SECTION")}  ›</Text>
+        <View style={{ flex:1, minWidth:0 }}>
+          <View style={{ flexDirection:"row", alignItems:"center", flexWrap:"wrap", gap:6 }}>
+            <Text style={{ color:"#f0f4ff", fontSize:13, fontWeight:"900", flexShrink:1 }}>{localized?.title ?? item.title}</Text>
+            <Text style={{ color:"#8296bd", fontSize:8, fontWeight:"900" }}>{label(item.category)}</Text>
+          </View>
+          <Text numberOfLines={2} style={{ color:"#9cabc7", fontSize:10, lineHeight:15, marginTop:4 }}>{localized?.description ?? item.description}</Text>
+        </View>
+        <Text style={{ color:"#a9c0ff", fontSize:17, fontWeight:"900" }}>›</Text>
       </TouchableOpacity>; })}
     </View>
     {visible.length===0 ? <Text style={{ color:"#aab7d1", fontSize:12, paddingVertical:20 }}>{label("No matching feature. Try another word.")}</Text> : null}
