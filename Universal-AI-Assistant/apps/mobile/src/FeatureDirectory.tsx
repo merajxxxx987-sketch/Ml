@@ -26,7 +26,7 @@ const FEATURES: Feature[] = [
 
 const FILTERS = ["ALL", "AI", "WORK", "TOOLS"] as const;
 
-export default function FeatureDirectory({ onNavigate, language }: { onNavigate: (tab: Tab) => void; language: "bn" | "en" }) {
+function FeatureDirectory({ onNavigate, language }: { onNavigate: (tab: Tab) => void; language: "bn" | "en" }) {
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<(typeof FILTERS)[number]>("ALL");
   const bn: Record<string,string> = { "Find a feature":"ফিচার খুঁজে নাও","Search what you want to do. Each card explains its purpose and opens the right section.":"তুমি কী করতে চাও লিখে খুঁজো। প্রতিটি কার্ডে কাজের বিবরণ আছে; চাপলে সরাসরি সেই বিভাগ খুলবে।","Search: GitHub, APK, agents, memory…":"খুঁজো: GitHub, APK, Agent, Memory…","No matching feature. Try another word.":"মিল পাওয়া যায়নি। অন্য শব্দ দিয়ে খুঁজে দেখো।","OPEN SECTION":"বিভাগ খুলুন","ALL":"সব","AI":"এআই","WORK":"কাজ","TOOLS":"টুলস" };
@@ -97,3 +97,5 @@ export default function FeatureDirectory({ onNavigate, language }: { onNavigate:
     {visible.length===0 ? <Text style={{ color:"#aab7d1", fontSize:12, paddingVertical:20 }}>{label("No matching feature. Try another word.")}</Text> : null}
   </View>;
 }
+
+export default React.memo(FeatureDirectory);
