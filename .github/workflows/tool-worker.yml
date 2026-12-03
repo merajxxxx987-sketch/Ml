@@ -151,7 +151,6 @@ jobs:
           assert set(maintenance.get("networks", [])) == {"broker-egress"}
           assert not maintenance.get("depends_on")
           assert "UAA_WORKER_TOKEN" not in maintenance.get("environment", {})
-          assert has_mount(maintenance, "broker-scratch", "/data")
           assert config["networks"]["worker-private"]["internal"] is True
           assert not config["networks"]["broker-egress"].get("internal", False)
           assert "10001" in services["broker-consumer"].get("group_add", [])
@@ -172,6 +171,7 @@ jobs:
                           if read_only is None or (len(parts) > 2 and parts[2] == "ro") is read_only:
                               return True
               return False
+          assert has_mount(maintenance, "broker-scratch", "/data")
           assert has_mount(services["broker-consumer"], "worker-workspaces", "/workspaces")
           assert has_mount(services["general-worker"], "worker-workspaces", "/workspaces")
           assert has_mount(services["source-worker"], "trivy-cache", "/opt/trivy-cache", True)
