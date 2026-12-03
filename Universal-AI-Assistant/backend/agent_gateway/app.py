@@ -1745,6 +1745,35 @@ async def create_owner_project(
         raise HTTPException(status_code=422, detail=str(error)) from error
 
 
+@app.get("/v1/projects/{project_id}/files", dependencies=[Depends(require_owner_session)])
+async def list_owner_project_files(
+    project_id: str, principal: SessionPrincipal = Depends(require_owner_session)
+) -> dict:
+    try:
+        files = await asyncio.to_thread(
+            project_store.list_project_files, project_id, principal.subject, principal.workspace_id
+        )
+        return {"projectId": project_id, "files": files}
+    except KeyError as error:
+        raise HTTPException(status_code=404, detail="Project not found.") from error
+    except RuntimeError as error:
+        raise HTTPException(status_code=409, detail="Project files failed a safety check.") from error
+
+
+@app.get("/v1/projects/{project_id}/files/{file_path:path}", dependencies=[Depends(require_owner_session)])
+async def read_owner_project_file(
+    project_id: str, file_path: str, principal: SessionPrincipal = Depends(require_owner_session)
+) -> dict:
+    try:
+        return await asyncio.to_thread(
+            project_store.read_project_file, project_id, principal.subject, principal.workspace_id, file_path
+        )
+    except KeyError as error:
+        raise HTTPException(status_code=404, detail="Project file not found.") from error
+    except (UnicodeError, RuntimeError, OSError) as error:
+        raise HTTPException(status_code=409, detail="Project file failed a safety check.") from error
+
+
 @app.get("/v1/projects/{project_id}", dependencies=[Depends(require_owner_session)])
 async def get_owner_project(
     project_id: str, principal: SessionPrincipal = Depends(require_owner_session)
