@@ -6,6 +6,13 @@ const BN: Record<string, string> = {
   "HOME":"হোম",
   "TEAM":"এজেন্ট দল",
   "TASKS":"কাজ",
+  "PROJECTS":"প্রজেক্ট",
+  "Private Project Workspace":"ব্যক্তিগত প্রজেক্ট কর্মক্ষেত্র",
+  "CREATE PROJECT":"প্রজেক্ট তৈরি",
+  "STARTER TEMPLATE":"শুরুর টেমপ্লেট",
+  "YOUR PROJECTS":"তোমার প্রজেক্টগুলো",
+  "CREATE PRIVATE PROJECT →":"ব্যক্তিগত প্রজেক্ট তৈরি করো →",
+
   "MY AI":"আমার AI",
   "ADMIN":"অ্যাডমিন",
   "TOOLS":"টুলস",
