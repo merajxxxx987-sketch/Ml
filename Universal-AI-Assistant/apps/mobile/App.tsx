@@ -8,7 +8,7 @@ import * as Sharing from "expo-sharing";
 import { StatusBar as ExpoStatusBar } from "expo-status-bar";
 import { AGENTS, type AgentId } from "@uaa/agent-core/team";
 import { getAgentPlaybook } from "@uaa/agent-core/agent-playbooks";
-import { ADMIN_COMMANDS, parseAdminCommand } from "@uaa/agent-core/commands";
+import { ADMIN_COMMANDS, buildAdminPriorityPlan, parseAdminCommand } from "@uaa/agent-core/commands";
 import type { TaskStatus } from "@uaa/agent-core/orchestrator";
 import { TOOL_CATALOG, TOOL_CATEGORIES } from "@uaa/agent-core/toolkit";
 import { TOOL_CAPABILITIES } from "@uaa/agent-core/tool-execution";
@@ -535,11 +535,13 @@ export default function App() {
     const executionAgent: AgentId | null = queueTask
       ? (queueTask.assignedTo === "atlas" ? "forge" : queueTask.assignedTo)
       : null;
-    const tasks = queueTask ? [
-      {id:"atlas-coordinate",title:"Atlas coordinates the queued task",description:"Act as lead coordinator. Clarify the goal, split responsibilities and define safe completion criteria. Do not claim any code or external action has occurred.",assignedTo:"atlas" as const},
-      {id:"execute-queued-task",title:queueTask.title,description:"Carry out the assigned task within the available approved capabilities. Report concrete evidence, blockers and any owner approval required. Never claim an unavailable tool ran.",assignedTo:executionAgent!,dependsOn:["atlas-coordinate"]},
-      {id:"quality-gate",title:"Check the queued task result",description:"Check completeness, correctness, security, privacy and whether the result is supported by evidence. Identify any required follow-up or owner approval.",assignedTo:"sentinel" as const,dependsOn:["execute-queued-task"]}
-    ] : teamMode === "research" ? [
+    const tasks = queueTask ? (queueTask.priority === "urgent"
+      ? buildAdminPriorityPlan(queueTask.id, queueTask.title, queueTask.requiresApproval)
+      : [
+          {id:"atlas-coordinate",title:"Atlas coordinates the queued task",description:"Act as lead coordinator. Clarify the goal, split responsibilities and define safe completion criteria. Do not claim any code or external action has occurred.",assignedTo:"atlas" as const},
+          {id:"execute-queued-task",title:queueTask.title,description:"Carry out the assigned task within the available approved capabilities. Report concrete evidence, blockers and any owner approval required. Never claim an unavailable tool ran.",assignedTo:executionAgent!,dependsOn:["atlas-coordinate"]},
+          {id:"quality-gate",title:"Check the queued task result",description:"Check completeness, correctness, security, privacy and whether the result is supported by evidence. Identify any required follow-up or owner approval.",assignedTo:"sentinel" as const,dependsOn:["execute-queued-task"]}
+        ]) : teamMode === "research" ? [
       {id:"research",title:"Research the goal",description:"Research the user's goal. Gather verifiable facts, evidence references and uncertainties.",assignedTo:"scout" as const},
       {id:"verify",title:"Verify the findings",description:"Independently check the research, identify conflicts, unsupported claims and evidence gaps.",assignedTo:"verity" as const,dependsOn:["research"]},
       {id:"synthesize",title:"Prepare the answer",description:"Synthesize the verified findings into a clear, concise response. State uncertainty and cite only evidence actually supplied.",assignedTo:"echo" as const,dependsOn:["verify"]}
