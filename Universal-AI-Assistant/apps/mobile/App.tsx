@@ -790,7 +790,6 @@ export default function App() {
     }
     setArtifactBusy(true);
     setArtifactMessage("Downloading the approved artifact securely…");
-    let downloadedUri: string | null = null;
     try {
       const request = getOwnedArtifactDownloadRequest(
         {baseUrl,accessToken:token}, selected.artifactId
@@ -803,7 +802,6 @@ export default function App() {
       const response = await FileSystem.downloadAsync(request.url, destination, {
         headers: request.headers
       });
-      downloadedUri = response.uri;
       if (ownerTokenRef.current !== token) {
         await FileSystem.deleteAsync(response.uri, {idempotent:true});
         return;
