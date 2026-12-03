@@ -438,3 +438,10 @@ These are CI checks only. They do not prove a live provider, deployed gateway, p
 - The action downloads from the owner-only API to app cache using the authenticated header, caps mobile downloads at 256 MiB, verifies HTTP 200 and exact byte size against the owner artifact metadata, then opens Android's native share sheet with APK/ZIP MIME type so the owner can save to Files/Drive or pass to a trusted app.
 - On owner-session change during download, the partial local result is deleted. No unauthenticated URL, public object URL, or token-in-query path is used.
 - Added gateway-client unit coverage for URL construction, auth header, malformed IDs, and HTTPS enforcement. Test code has been added but NOT executed. Android package resolution, TypeScript typecheck, Android export, APK build, and physical Redmi 13C share-sheet testing are still pending.
+
+
+## CI observation after Android download/share integration — 2026-12-03
+- PR head `0f42760236198b0e3654ce593deba1e0f64c961e` remains on `work/universal-ai-assistant-foundation`, PR #1 open/draft, base `main`; GitHub reports mergeable at this point, but it is not approved or merged.
+- GitHub Actions returned Agent Core checks run 1765 and Tool Worker checks run 1246 as failed. All listed jobs showed failure; job-log retrieval returned BlobNotFound, so the exact cause could not be diagnosed from logs. A rerun of failed jobs was requested for both runs, but the runs still reported failure in the latest status query.
+- Do NOT interpret these failures as proven code-test failures: job logs were unavailable and the job conclusions may include cancellation/infrastructure issues. Equally, do NOT claim tests passed. Mobile typecheck, Android export, broker tests and worker tests remain unverified.
+- No APK artifact was produced or shared, no gateway/worker deployed, and no Redmi 13C device verification performed.
