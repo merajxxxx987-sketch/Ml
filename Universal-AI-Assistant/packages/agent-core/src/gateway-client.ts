@@ -585,6 +585,19 @@ export async function fetchBrokerArtifactJob(
   return result;
 }
 
+export function getOwnedArtifactDownloadRequest(
+  session: AgentGatewaySession, artifactId: string
+): {url: string; headers: Record<string,string>} {
+  if (!/^[0-9a-f-]{36}$/i.test(artifactId)) throw new Error("Artifact identifier is invalid.");
+  return {
+    url: endpoint(session, "/v1/admin/artifacts/" + encodeURIComponent(artifactId) + "/download"),
+    headers: {
+      Accept: "application/octet-stream, application/zip",
+      Authorization: "Bearer " + session.accessToken
+    }
+  };
+}
+
 export async function fetchOwnedArtifacts(
   session: AgentGatewaySession, limit = 50
 ): Promise<{artifacts: OwnedArtifact[]}> {
