@@ -556,6 +556,16 @@ class AgentGatewayTests(unittest.TestCase):
                              ["source.semgrep", "secrets.gitleaks", "filesystem.trivy"])
             self.assertEqual(len({item[0] for item in calls}), 1)
             self.assertTrue(all(item[2] == "source" for item in calls))
+            # Exercise the real scan-to-owner-download path: only a clean, explicitly
+            # approved archive may leave quarantine, and the downloaded bytes must match.
+            downloaded = self.client.get(
+                f"/v1/admin/artifacts/{uploaded.json()['artifactId']}/download",
+                headers={"Authorization": "Bearer " + token},
+            )
+            self.assertEqual(downloaded.status_code, 200, downloaded.text)
+            self.assertEqual(downloaded.content, archive.getvalue())
+            self.assertEqual(downloaded.headers.get("cache-control"), "no-store")
+            self.assertIn("attachment;", downloaded.headers.get("content-disposition", ""))
 
     def test_source_archive_scanner_rejected_policy_does_not_approve(self):
         import zipfile
