@@ -24,7 +24,7 @@ class AgentProposalRouteTests(unittest.TestCase):
         self.env = patch.dict(os.environ, {
             "UAA_SESSION_DB_PATH": self.temp.name + "/sessions.sqlite3",
             "UAA_TOOL_AUDIT_DB_PATH": self.temp.name + "/audit.sqlite3",
-            "UAA_SESSION_SIGNING_SECRET": "proposal-route-test-secret-at-least-32-bytes",
+            "UAA_SESSION_SIGNING_SECRET": "proposal-route-test-secret-at-least-32-bytes",  # gitleaks:allow -- deterministic test-only signing secret
         }, clear=False)
         self.env.start()
         self.client = TestClient(app.app)
