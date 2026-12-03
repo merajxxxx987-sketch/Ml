@@ -8,6 +8,7 @@ import { LOCAL_MODEL_SHA256, type LocalModelId, matchesPinnedLocalModelSha256 } 
 import { formatLocalKnowledgeContext } from "./local-knowledge-context";
 import { AGENTS, type AgentId } from "@uaa/agent-core/team";
 import { buildLocalAgentSystemPrompt } from "@uaa/agent-core/local-agent-prompts";
+import { buildLocalTeamPlan, buildLocalStageInput } from "@uaa/agent-core/local-team-coordinator";
 
 type ModelId = LocalModelId;
 type ChatMessage = { role: "user" | "assistant"; content: string };
@@ -250,6 +251,19 @@ export default function LocalAI({ knowledge = [] }: LocalAIProps) {
     }
   }
 
+  async function completeForAgent(agentId: AgentId, content: string): Promise<string> {
+    const context = contextRef.current;
+    if (!context) throw new Error("Local model unloaded during team run.");
+    const result = await context.completion({
+      messages: [
+        { role: "system", content: buildLocalAgentSystemPrompt(agentId, formatLocalKnowledgeContext(knowledge)) },
+        { role: "user", content: content + " /no_think" }
+      ],
+      n_predict: 112, temperature: 0.55, top_p: 0.8, top_k: 20, stop: STOP_WORDS
+    });
+    return (result.text || "").trim().slice(0, 1600);
+  }
+
   async function sendMessage() {
     const prompt = input.trim();
     const context = contextRef.current;
@@ -266,41 +280,58 @@ export default function LocalAI({ knowledge = [] }: LocalAIProps) {
             { role: "system", content: buildLocalAgentSystemPrompt(selectedAgent, formatLocalKnowledgeContext(knowledge)) },
             ...next.slice(-8).map((message, index, list) => message.role === "user" && index === list.length - 1 ? { ...message, content: message.content + " /no_think" } : message),
           ],
-          n_predict: 160,
-          temperature: 0.7,
-          top_p: 0.8,
-          top_k: 20,
-          stop: STOP_WORDS,
+          n_predict: 160, temperature: 0.7, top_p: 0.8, top_k: 20, stop: STOP_WORDS,
         },
         data => {
-          if (data.token) {
-            setMessages(current => {
-              const copy = [...current];
-              const last = copy[copy.length - 1];
-              if (last?.role === "assistant") copy[copy.length - 1] = { ...last, content: last.content + data.token };
-              return copy;
-            });
-          }
+          if (data.token) setMessages(current => {
+            const copy = [...current]; const last = copy[copy.length - 1];
+            if (last?.role === "assistant") copy[copy.length - 1] = { ...last, content: last.content + data.token };
+            return copy;
+          });
         },
       );
       setMessages(current => {
-        const copy = [...current];
-        const last = copy[copy.length - 1];
+        const copy = [...current]; const last = copy[copy.length - 1];
         if (last?.role === "assistant" && !last.content) copy[copy.length - 1] = { ...last, content: result.text || "উত্তর তৈরি হয়নি।" };
         return copy;
       });
       setStatus("সম্পূর্ণ offline inference · " + model.name);
     } catch (error) {
       setMessages(current => {
-        const copy = [...current];
-        const last = copy[copy.length - 1];
+        const copy = [...current]; const last = copy[copy.length - 1];
         if (last?.role === "assistant") copy[copy.length - 1] = { ...last, content: "ত্রুটি: " + (error instanceof Error ? error.message : "Local inference ব্যর্থ হয়েছে।") };
         return copy;
       });
       setStatus("Local AI উত্তর তৈরি করতে পারেনি।");
-    } finally {
-      setBusy(null);
-    }
+    } finally { setBusy(null); }
+  }
+
+  async function runLocalTeam() {
+    const task = input.trim();
+    if (!task || !contextRef.current || busy) return;
+    const plan = buildLocalTeamPlan(selectedAgent);
+    setInput("");
+    setBusy("chat");
+    setStatus("Atlas ও Specialist team ধাপে ধাপে কাজ করছে…");
+    setMessages(current => [...current, { role: "user", content: "TEAM TASK: " + task }, { role: "assistant", content: "টিম কাজ শুরু করেছে…\n" }]);
+    const outputs: string[] = [];
+    try {
+      for (let index = 0; index < plan.length; index += 1) {
+        if (!mountedRef.current || !contextRef.current) throw new Error("Team run stopped because the screen or model was closed.");
+        const stage = plan[index];
+        setStatus((index + 1) + "/4 · " + (AGENTS.find(agent => agent.id === stage.agentId)?.name ?? stage.agentId) + " কাজ করছে…");
+        const answer = await completeForAgent(stage.agentId, buildLocalStageInput(task, stage.purpose, outputs.join("\n\n")));
+        outputs.push((AGENTS.find(agent => agent.id === stage.agentId)?.name ?? stage.agentId) + ": " + (answer || "কোনো উত্তর তৈরি হয়নি।"));
+        setMessages(current => {
+          const copy = [...current]; const last = copy[copy.length - 1];
+          if (last?.role === "assistant") copy[copy.length - 1] = { ...last, content: outputs.join("\n\n") };
+          return copy;
+        });
+      }
+      setStatus("৪ ধাপের local team run সম্পূর্ণ · একই on-device model");
+    } catch (error) {
+      setStatus("Team run থেমেছে: " + (error instanceof Error ? error.message : "অজানা ত্রুটি"));
+    } finally { setBusy(null); }
   }
 
   function clearConversation() {
@@ -369,6 +400,9 @@ export default function LocalAI({ knowledge = [] }: LocalAIProps) {
         {messages.map((message, index) => <View key={index} style={{ alignSelf: message.role === "user" ? "flex-end" : "flex-start", maxWidth: "92%", backgroundColor: message.role === "user" ? "#263d65" : "#1a2942", borderRadius: 11, padding: 10, marginVertical: 4 }}><Text style={{ color: "#edf2ff", fontSize: 12, lineHeight: 18 }}>{message.content || (busy === "chat" ? "…" : "")}</Text></View>)}
       </ScrollView>
       <TextInput value={input} onChangeText={setInput} editable={chatReady && loadedModel === selected && busy !== "chat"} multiline placeholder={loadedModel === selected ? "এখানে Local AI-কে লিখো…" : "আগে মডেল ডাউনলোড ও Load করো"} placeholderTextColor="#71809d" style={{ minHeight: 54, maxHeight: 110, backgroundColor: "#0b1424", borderColor: "#30415f", borderWidth: 1, borderRadius: 10, padding: 11, color: "#fff", textAlignVertical: "top", marginTop: 8 }} />
+      <TouchableOpacity disabled={!chatReady || loadedModel !== selected || !!busy || !input.trim()} onPress={runLocalTeam} style={{ backgroundColor: "#3a527c", opacity: !chatReady || loadedModel !== selected || !!busy || !input.trim() ? 0.45 : 1, borderRadius: 10, padding: 12, alignItems: "center", marginTop: 7 }}>
+        <Text style={{ color: "#f3f5ff", fontWeight: "900", fontSize: 10 }}>RUN LOCAL TEAM · ATLAS → SPECIALIST → QA → ATLAS</Text>
+      </TouchableOpacity>
       <TouchableOpacity disabled={!chatReady || loadedModel !== selected || !!busy || !input.trim()} onPress={sendMessage} style={{ backgroundColor: "#8ba6ed", opacity: !chatReady || loadedModel !== selected || !!busy || !input.trim() ? 0.45 : 1, borderRadius: 10, padding: 13, alignItems: "center", marginTop: 8 }}>
         <Text style={{ color: "#10182b", fontWeight: "900", fontSize: 10 }}>{busy === "chat" ? "THINKING ON DEVICE…" : "SEND TO LOCAL AI →"}</Text>
       </TouchableOpacity>
