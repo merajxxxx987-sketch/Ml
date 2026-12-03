@@ -1220,6 +1220,27 @@ async def github_build_status(run_id: int) -> dict:
     return await github_bridge.build_status(run_id)
 
 
+@app.get("/v1/providers/status", dependencies=[Depends(require_owner_session)])
+async def provider_configuration_status() -> dict:
+    """Expose safe provider readiness and privacy gates; never return credentials or custom URLs."""
+    free_only = _free_only()
+    return {
+        "providers": {
+            provider: {
+                "configured": _provider_config(provider) is not None,
+                "eligible": (
+                    provider == "gemini" and os.getenv("GEMINI_MODEL", "") == FREE_TIER_GEMINI_MODEL
+                ) if free_only else _provider_config(provider) is not None,
+            }
+            for provider in PROVIDER_IDS
+        },
+        "freeOnly": free_only,
+        "freeTierDataSharingAllowed": _free_tier_data_sharing_allowed(),
+        "privacyNotice": "Free-tier provider prompts may be used to improve provider products; enable only after owner consent.",
+        "credentialStorage": "server-environment-only",
+    }
+
+
 @app.get("/v1/providers/limits", dependencies=[Depends(require_gateway_auth)])
 async def provider_rate_limits() -> dict:
     now = datetime.now(timezone.utc).timestamp()
