@@ -13,7 +13,7 @@ import { ADMIN_COMMANDS, buildAdminPriorityPlan, parseAdminCommand } from "@uaa/
 import type { TaskStatus } from "@uaa/agent-core/orchestrator";
 import { TOOL_CATALOG, TOOL_CATEGORIES } from "@uaa/agent-core/toolkit";
 import { TOOL_CAPABILITIES } from "@uaa/agent-core/tool-execution";
-import { unlockOwner, fetchGitHubBridgeStatus, dispatchGitHubBuild, fetchLatestGitHubBuild, fetchProviderRateLimits, fetchWorkerToolProbe, fetchToolAudit, cancelAgentToolJob, revokeOwnerSession, createDeviceLockRegistrationChallenge, verifyDeviceLockRegistration, createDeviceLockAuthenticationChallenge, authenticateOwnerWithDeviceLock, listGitHubChangeProposals, getGitHubChangeProposal, createAgentGitHubProposal, approveGitHubChangeProposal, rejectGitHubChangeProposal, type GitHubChangeProposal, type GitHubChangeProposalDetail, type ProviderRateLimit, type WorkerToolAvailability, type ToolAuditEvent, uploadQuarantinedArtifact, scanQuarantinedArtifact, createArtifactJob, fetchBrokerArtifactJob, cancelBrokerArtifactJob, fetchOwnedArtifacts, fetchBrokerJobs, getOwnedArtifactDownloadRequest, deleteOwnedArtifact, runRemoteAgent, runRemoteTeam, cancelRemoteTeamRun, listRemoteTeamRuns, fetchRemoteTeamRun, type AgentTeamRunResult, type AgentTeamRunSummary, type AgentTeamRunEvent, type ArtifactKind, type OwnedArtifact, type BrokerArtifactJob, type ArtifactJobOperation, type ChatConversationMessage, type RemoteConversationSummary, listRemoteConversations, fetchRemoteConversation, createRemoteConversation, updateRemoteConversation } from "@uaa/agent-core/gateway-client";
+import { unlockOwner, fetchGitHubBridgeStatus, dispatchGitHubBuild, fetchLatestGitHubBuild, fetchProviderRateLimits, fetchWorkerToolProbe, fetchToolAudit, cancelAgentToolJob, revokeOwnerSession, createDeviceLockRegistrationChallenge, verifyDeviceLockRegistration, createDeviceLockAuthenticationChallenge, authenticateOwnerWithDeviceLock, listGitHubChangeProposals, getGitHubChangeProposal, createAgentGitHubProposal, approveGitHubChangeProposal, rejectGitHubChangeProposal, type GitHubChangeProposal, type GitHubChangeProposalDetail, type ProviderRateLimit, type WorkerToolAvailability, type ToolAuditEvent, uploadQuarantinedArtifact, scanQuarantinedArtifact, createArtifactJob, fetchBrokerArtifactJob, cancelBrokerArtifactJob, fetchOwnedArtifacts, fetchBrokerJobs, getOwnedArtifactDownloadRequest, deleteOwnedArtifact, runRemoteAgent, runRemoteTeam, cancelRemoteTeamRun, listRemoteTeamRuns, fetchRemoteTeamRun, type AgentTeamRunResult, type AgentTeamRunSummary, type AgentTeamRunEvent, type ArtifactKind, type OwnedArtifact, type BrokerArtifactJob, type ArtifactJobOperation, type ChatConversationMessage, type RemoteConversationSummary, type RemoteAgentConfig, listRemoteConversations, fetchRemoteConversation, createRemoteConversation, updateRemoteConversation, listRemoteAgentConfigs, updateRemoteAgentConfig } from "@uaa/agent-core/gateway-client";
 import { getDeviceId, createDevicePublicKey, signWithDeviceLock, isDeviceKeyAvailable } from "uaa-device-lock";
 import { findRemoteRunForTask, resolveRecoveredTaskStatus } from "./src/task-recovery";
 
@@ -97,6 +97,9 @@ export default function App() {
   const [chatConversations,setChatConversations] = useState<RemoteConversationSummary[]>([]);
   const [chatConversationId,setChatConversationId] = useState<string|null>(null);
   const [chatHistoryMessage,setChatHistoryMessage] = useState("Saved conversations are available after owner unlock.");
+  const [agentConfigs,setAgentConfigs] = useState<Partial<Record<AgentId,RemoteAgentConfig>>>({});
+  const [agentConfigMessage,setAgentConfigMessage] = useState("Unlock owner controls to manage specialist agents.");
+  const [agentConfigBusy,setAgentConfigBusy] = useState<string|null>(null);
   const [chatBusy,setChatBusy] = useState(false);
   const [chatMessage,setChatMessage] = useState("Unlock the owner session and configure the private gateway to chat with an agent.");
   const [teamGoalInput,setTeamGoalInput] = useState("");
@@ -160,12 +163,15 @@ export default function App() {
     if (ownerToken && gatewayBaseUrl) {
       void refreshArtifactHistory();
       void refreshChatHistory();
+      void refreshAgentConfigs();
       void refreshBrokerJobHistory();
       void refreshTeamHistory();
     } else {
       setOwnedArtifacts([]);
       setChatConversations([]);
       setChatConversationId(null);
+      setAgentConfigs({});
+      setAgentConfigMessage("Owner session is locked. Agent controls are hidden.");
       setBrokerJobs([]);
       setOwnedArtifact(null);
       setArtifactJob(null);
@@ -416,6 +422,42 @@ export default function App() {
       setUnlockStatus("Owner controls unlocked using fingerprint or screen lock.");
     } catch (error) {
       setDeviceLockMessage(error instanceof Error ? error.message : "Device-lock unlock failed.");
+    }
+  }
+
+  async function refreshAgentConfigs() {
+    const token = ownerToken;
+    if (!token || !gatewayBaseUrl) return;
+    setAgentConfigMessage("Loading private specialist settings…");
+    try {
+      const result = await listRemoteAgentConfigs({baseUrl:gatewayBaseUrl,accessToken:token});
+      if (ownerTokenRef.current !== token) return;
+      const mapped = Object.fromEntries(result.agents.map(item=>[item.agentId,item])) as Record<AgentId,RemoteAgentConfig>;
+      setAgentConfigs(mapped);
+      setAgentConfigMessage("Loaded owner-managed settings for " + result.agents.length + " specialist agents.");
+    } catch (error) {
+      if (ownerTokenRef.current === token) setAgentConfigMessage(error instanceof Error ? error.message : "Agent settings could not be loaded.");
+    }
+  }
+
+  async function saveAgentConfig(agentId: AgentId) {
+    const token = ownerToken;
+    const config = agentConfigs[agentId];
+    if (!token || !gatewayBaseUrl || !config || agentConfigBusy) return;
+    setAgentConfigBusy(agentId);
+    setAgentConfigMessage("Saving " + byId[agentId].name + " settings…");
+    try {
+      const saved = await updateRemoteAgentConfig({baseUrl:gatewayBaseUrl,accessToken:token},agentId,{
+        enabled:config.enabled,customInstructions:config.customInstructions,
+        providerPreference:config.providerPreference
+      });
+      if (ownerTokenRef.current !== token) return;
+      setAgentConfigs(current=>({...current,[agentId]:saved}));
+      setAgentConfigMessage(byId[agentId].name + " settings saved. Changes apply to the next request.");
+    } catch (error) {
+      if (ownerTokenRef.current === token) setAgentConfigMessage(error instanceof Error ? error.message : "Agent settings could not be saved.");
+    } finally {
+      if (ownerTokenRef.current === token) setAgentConfigBusy(null);
     }
   }
 
@@ -1360,6 +1402,28 @@ export default function App() {
           </TouchableOpacity>
           <Text style={s.small}>{chatMessage}</Text>
           {chatMessages.some(message=>message.role==="assistant"&&message.content.trim()) ? <TouchableOpacity onPress={saveLastAgentLesson} disabled={personalMemories.length>=100} style={[s.button,personalMemories.length>=100&&s.disabled,{backgroundColor:"#314a70"}]}><Text style={[s.buttonText,{color:"#edf2ff"}]}>SAVE LAST AGENT REPLY TO MY AI MEMORY</Text></TouchableOpacity> : null}
+        </View>
+        <Text style={s.section}>Agent management</Text>
+        <View style={s.card}>
+          <Text style={s.copy}>Owner settings control whether each specialist can accept new work and allow a private custom instruction. Atlas and Skeptic remain enabled because coordination and independent review depend on them. Settings are stored on the private gateway, not in the APK.</Text>
+          <Text style={s.small}>{agentConfigMessage}</Text>
+          <TouchableOpacity disabled={!ownerToken} onPress={()=>{void refreshAgentConfigs();}} style={[s.button,!ownerToken&&s.disabled]}><Text style={s.buttonText}>REFRESH AGENT SETTINGS</Text></TouchableOpacity>
+          {AGENTS.map(agent=>{
+            const config=agentConfigs[agent.id];
+            const playbook=getAgentPlaybook(agent.id);
+            const current=config ?? {agentId:agent.id,enabled:true,customInstructions:"",providerPreference:(playbook?.providerPreference ?? []) as RemoteAgentConfig["providerPreference"],updatedAt:null};
+            const core=agent.id==="atlas"||agent.id==="skeptic";
+            return <View key={agent.id} style={s.agentCard}>
+              <View style={s.taskTop}>
+                <Text style={s.agentName}>{agent.name} · {agent.title}</Text>
+                <TouchableOpacity disabled={!ownerToken||core||agentConfigBusy===agent.id} onPress={()=>setAgentConfigs(old=>({...old,[agent.id]:{...current,enabled:!current.enabled}}))}>
+                  <Text style={current.enabled?s.accent:s.warning}>{core?"CORE · ALWAYS ON":current.enabled?"ENABLED · TAP TO DISABLE":"DISABLED · TAP TO ENABLE"}</Text>
+                </TouchableOpacity>
+              </View>
+              <TextInput value={current.customInstructions} onChangeText={value=>setAgentConfigs(old=>({...old,[agent.id]:{...current,customInstructions:value}}))} editable={!!ownerToken&&agentConfigBusy!==agent.id} multiline maxLength={2000} placeholder={"Optional instructions for "+agent.name+" (max 2,000 characters)"} placeholderTextColor="#71809d" style={[s.input,{minHeight:64,marginTop:8}]}/>
+              <TouchableOpacity disabled={!ownerToken||!config||agentConfigBusy!==null} onPress={()=>{void saveAgentConfig(agent.id);}} style={[s.button,(!ownerToken||!config||agentConfigBusy!==null)&&s.disabled]}><Text style={s.buttonText}>{agentConfigBusy===agent.id?"SAVING…":"SAVE "+agent.name.toUpperCase()+" SETTINGS"}</Text></TouchableOpacity>
+            </View>;
+          })}
         </View>
         <Text style={s.section}>{t("Nine specialist agents")}</Text><Text style={s.hint}>Every agent uses the shared canonical playbook. The server API adapters are implemented, but real keys and a private gateway deployment are still pending. The app uses one owner unlock, not multi-user login.</Text>{(["personal-assistant","coding"] as const).map(team=><View key={team} style={s.card}><Text style={s.label}>{team==="coding"?"AI CODING TEAM":"PERSONAL ASSISTANT TEAM"}</Text>{AGENTS.filter(a=>a.team===team).map(a=>{const playbook=getAgentPlaybook(a.id);return <View key={a.id} style={s.agentCard}><View style={s.agent}><View style={s.avatar}><Text style={s.avatarText}>{a.name[0]}</Text></View><View style={s.agentCopy}><Text style={s.agentName}>{a.name}{a.isAdmin?" · ADMIN / LEAD":""} · {a.id}</Text><Text style={s.agentRole}>{a.title}</Text></View><View style={s.offline}/></View><Text style={s.copy}>{playbook?.objective ?? a.mission}</Text><Text style={s.label}>RESPONSIBILITIES</Text>{playbook?.responsibilities.map((item,index)=><Text key={index} style={s.small}>• {item}</Text>)}<Text style={s.label}>TOOL ACCESS (CATALOG / NOT LIVE)</Text><Text style={s.small}>{playbook?.recommendedTools.length?playbook.recommendedTools.join(" · "):"No direct external tool assigned"}</Text><Text style={s.label}>ALLOWED WORKER OPERATIONS</Text><Text style={s.small}>{playbook?.allowedOperations.length?playbook.allowedOperations.join(" · "):"None — connector/runner not configured"}</Text><Text style={s.label}>PROVIDER PREFERENCE (NOT CONNECTED)</Text><Text style={s.small}>{playbook?.providerPreference.join(" → ")}</Text><Text style={s.queued}>API ROUTER SOURCE READY · SIGNED SESSION + DEPLOYMENT REQUIRED</Text></View>})}</View>)}</> : null}
       {tab==="tasks" ? <><Text style={s.section}>{t("Task activity")}</Text><Text style={s.hint}>Tasks are stored locally. Run a queued task through Atlas to create a private server-side team run; local queue status and server execution status remain distinct.</Text>{tasks.length===0?<View style={s.card}><Text style={s.cardTitle}>{t("No tasks yet")}</Text><Text style={s.copy}>{t("Create a task from Home.")}</Text></View>:tasks.slice().sort((a,b)=>(a.priority===b.priority?b.createdAt.localeCompare(a.createdAt):a.priority==="urgent"?-1:1)).map(t=><View key={t.id} style={s.card}><View style={s.taskTop}><Text style={s.label}>{t.mode.toUpperCase()}</Text><Text style={t.priority==="urgent"?s.urgent:s.small}>{t.priority==="urgent"?"HIGHEST PRIORITY":"NORMAL"}</Text></View><Text style={s.cardTitle}>{t.title}</Text><Text style={s.small}>First coordinator: {byId[t.assignedTo].name} · {new Date(t.createdAt).toLocaleString()}</Text><Text style={t.status==="completed"?s.accent:t.status==="failed"?s.warning:s.queued}>● {t.status.toUpperCase()}{t.status==="queued"?" LOCALLY":""}</Text>{t.requiresApproval?<Text style={s.small}>Implementation may require explicit owner approval; agent planning does not grant approval.</Text>:null}{t.status==="queued" ? <TouchableOpacity disabled={!ownerToken||!gatewayBaseUrl||teamBusy} onPress={()=>{void runCoordinatedTeam(t);}} style={[s.button,(!ownerToken||!gatewayBaseUrl||teamBusy)&&s.disabled]}><Text style={s.buttonText}>{t.priority==="urgent"?"RUN HIGHEST PRIORITY VIA ATLAS →":"RUN VIA ATLAS →"}</Text></TouchableOpacity> : null}{t.status==="running" ? <TouchableOpacity onPress={()=>teamAbortRef.current?.abort()} style={[s.button,{backgroundColor:"#53323a"}]}><Text style={[s.buttonText,{color:"#ffe2e7"}]}>CANCEL TEAM RUN</Text></TouchableOpacity> : null}</View>)}</> : null}
