@@ -6,10 +6,27 @@
     "orientation": "portrait",
     "userInterfaceStyle": "automatic",
     "android": {
-      "package": "com.rxmeraj.universalaiassistant"
+      "package": "com.rxmeraj.universalaiassistant",
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/uaa-icon.png",
+        "backgroundColor": "#081022"
+      }
     },
     "plugins": [
+      [
+        "expo-splash-screen",
+        {
+          "image": "./assets/uaa-icon.png",
+          "imageWidth": 112,
+          "resizeMode": "contain",
+          "backgroundColor": "#081022",
+          "dark": {
+            "backgroundColor": "#081022"
+          }
+        }
+      ],
       "llama.rn"
-    ]
+    ],
+    "icon": "./assets/uaa-icon.png"
   }
 }
