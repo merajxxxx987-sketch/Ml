@@ -1159,3 +1159,12 @@ This section is the authoritative handoff point. If the user opens a new chat/ta
 - Corrected README, gateway README, roadmap and device-lock documentation to distinguish source implementation, CI debug APK success, and remaining physical-device/deployment/release gates.
 - New feature-branch head: `80452118eb6a908d0b70ea5d71981c1b989d59a4`. Fresh Agent Core run `47043153950`, Tool Worker run `47043154135` and diagnostic run `47043153981` were triggered for the timeout/cancellation changes. At checkpoint time diagnostic passed; Agent Core and Tool Worker were still queued/running. The APK artifact above belongs to the earlier `9674031a` commit, so do not represent it as a build of the new head.
 - PR #1 remains Draft/Open/Unmerged against `main`; no merge or change to `main`. No production gateway/provider/worker deployment, signing, live agent-to-worker execution or physical Redmi 13C test has been performed. Keep the repository visibility decision with the owner.
+
+
+## Final integration pass — 2026-12-03
+- Rechecked latest pre-integration CI head `0c6dea082ecc35709d04c3763fd12858f826267a`: Agent Core unit tests and gateway tests passed; Tool Worker all eight jobs passed; runner diagnostic passed. ARM64 Gradle debug APK build was still in progress at the last poll and no artifact had been uploaded for this head.
+- Inspected the live team orchestration path: owner-authenticated team API, persistent run/event store, dependency-first handoffs, independent Skeptic review, cancellation relay to audited broker jobs, mobile polling/history and startup recovery for interrupted runs are present in source.
+- Added a full-chain regression test that exercises all eight non-review agents (Mira, Scout, Echo, Verity, Atlas, Pixel, Forge and Sentinel) in dependency order and verifies the independent Skeptic receives all eight outputs before approving.
+- Test commit: `12828de0adcfc66e0335ab9c14348c967d7c57c7`. Fresh CI is required for this commit; do not claim the new full-chain test has passed until the new run reports success.
+- Remaining release blockers are external: configure and deploy the private HTTPS gateway, provider consent/credentials and private worker/broker infrastructure; validate live tool jobs and agent collaboration against that deployment; install and test on the Redmi 13C; then sign and prepare a release build. CI debug APK is not a production release.
+- PR #1 remains Draft/Open/Unmerged against `main`; do not merge or modify `main` without explicit owner approval.
