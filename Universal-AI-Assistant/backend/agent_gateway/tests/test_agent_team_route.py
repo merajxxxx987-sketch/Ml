@@ -122,6 +122,43 @@ class AgentTeamRouteTests(unittest.TestCase):
             }).json()["events"]
             self.assertTrue(any(event["eventType"] == "team.completed" for event in events))
 
+    def test_project_context_is_injected_as_untrusted_source_and_owner_scoped(self):
+        token=self.owner_token()
+        created=self.client.post("/v1/projects",headers={"Authorization":"Bearer "+token},json={"name":"Team Context","templateId":"python-cli"})
+        self.assertEqual(created.status_code,201,created.text)
+        project_id=created.json()["projectId"]; prompts=[]
+        async def fake_run(agent_id,request,principal):
+            prompts.append((agent_id,request.messages[0].content))
+            if agent_id=="skeptic": return {"text":json.dumps({"approved":True,"summary":"Reviewed","findings":[]}),"finishReason":"stop"}
+            return {"text":"Source-aware result","finishReason":"stop","provider":"gemini","toolCalls":[]}
+        with patch.object(app,"_run_agent",new=AsyncMock(side_effect=fake_run)):
+            response=self.client.post("/v1/teams/run",headers={"Authorization":"Bearer "+token},json={"goal":"Improve selected project","projectId":project_id,"tasks":[{"id":"inspect","title":"Inspect","description":"Review source","assignedTo":"forge"}]})
+            self.assertEqual(response.status_code,202,response.text); run_id=response.json()["runId"]
+            deadline=time.monotonic()+3
+            while time.monotonic()<deadline:
+                status=self.client.get("/v1/teams/"+run_id,headers={"Authorization":"Bearer "+token}).json()
+                if status["status"] in {"completed","failed","cancelled"}: break
+                time.sleep(0.02)
+        self.assertEqual(status["status"],"completed",status)
+        forge_prompt=next(prompt for agent,prompt in prompts if agent=="forge")
+        self.assertIn("FILE: main.py",forge_prompt); self.assertIn("untrusted data",forge_prompt.lower())
+        other=self.owner_token("other","personal","team-route-session-other-project")
+        denied=self.client.post("/v1/teams/run",headers={"Authorization":"Bearer "+other},json={"goal":"No cross-owner read","projectId":project_id,"tasks":[{"id":"inspect","title":"Inspect","description":"Read source","assignedTo":"forge"}]})
+        self.assertEqual(denied.status_code,401)
+
+    def test_agent_can_create_pending_project_proposal_without_applying_it(self):
+        token=self.owner_token(); headers={"Authorization":"Bearer "+token}
+        created=self.client.post("/v1/projects",headers=headers,json={"name":"Agent Draft","templateId":"python-cli"})
+        self.assertEqual(created.status_code,201,created.text); project_id=created.json()["projectId"]
+        original=self.client.get(f"/v1/projects/{project_id}/files/main.py",headers=headers).json()["content"]
+        generated={"content":"def main():\\n    print('Agent draft')\\n\\nif __name__ == '__main__':\\n    main()\\n","summary":"Improve greeting."}
+        with patch.object(app,"_run_agent",new=AsyncMock(return_value={"text":json.dumps(generated),"finishReason":"stop","provider":"gemini","toolCalls":[]})) as runner:
+            response=self.client.post(f"/v1/projects/{project_id}/proposals/agent",headers=headers,json={"agentId":"forge","path":"main.py","goal":"Improve greeting"})
+        self.assertEqual(response.status_code,201,response.text); self.assertTrue(response.json()["requiresOwnerApproval"])
+        self.assertEqual(response.json()["proposal"]["status"],"pending")
+        unchanged=self.client.get(f"/v1/projects/{project_id}/files/main.py",headers=headers).json()["content"]
+        self.assertEqual(unchanged,original); self.assertEqual(runner.await_count,1)
+
     def test_team_route_supports_owner_cancellation(self):
         async def slow_run(*_args):
             await asyncio.sleep(5)
