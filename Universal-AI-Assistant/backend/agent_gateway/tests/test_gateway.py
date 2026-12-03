@@ -1278,7 +1278,12 @@ class AgentGatewayTests(unittest.TestCase):
         signature = base64.urlsafe_b64encode(
             hmac.new(secret.encode(), signing.encode(), hashlib.sha256).digest()
         ).decode().rstrip("=")
-        if claims.get("iss") == "uaa-session-issuer" and claims.get("aud") == "uaa-agent-gateway" and claims.get("exp", 0) > now and claims.get("sub") == "owner" and claims.get("workspace_id") == "personal" and claims.get("role") == "owner":
+        if (claims.get("iss") == "uaa-session-issuer" and
+                claims.get("aud") == "uaa-agent-gateway" and
+                claims.get("exp", 0) > now and
+                isinstance(claims.get("sub"), str) and claims.get("sub") and
+                isinstance(claims.get("workspace_id"), str) and claims.get("workspace_id") and
+                claims.get("role") == "owner"):
             session_store.register_session(claims["jti"], claims["iat"], claims["exp"])
         return f"{signing}.{signature}"
 
