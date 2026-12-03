@@ -303,6 +303,50 @@ class SourceArchiveScannerTests(unittest.TestCase):
                 self.assertEqual(policy_called, [])
                 self.assertEqual(list(Path(temp).iterdir()), [])
 
+    def test_scanner_rejects_unbounded_worker_metadata_before_policy(self):
+        payload = make_zip()
+        invalid_values = (
+            {"scanned_file_count": True},
+            {"scanned_bytes": -1},
+            {"tool_version": "v" * 101},
+            {"summary": {"finding_count": 100001, "error_count": 0, "findings": []}},
+            {"summary": {"finding_count": 1, "error_count": 0,
+                         "findings": [{"path": "x" * 2048}]}},
+        )
+        for index, override in enumerate(invalid_values):
+            with self.subTest(case=index), tempfile.TemporaryDirectory() as temp:
+                backend, _ = self.make_backend(Path(temp))
+                policy_calls = []
+                backend.verdict_policy = lambda report: policy_calls.append(report) or "approved"
+
+                def worker(job_id, operation, input_path):
+                    expected = {
+                        "tool": {"source.semgrep": "semgrep", "secrets.gitleaks": "gitleaks",
+                                 "filesystem.trivy": "trivy"}[operation],
+                        "tool_version": "1.0.0", "scanned_file_count": 1, "scanned_bytes": 12,
+                        "summary": ({"finding_count": 0, "error_count": 0, "findings": []}
+                                    if operation == "source.semgrep" else
+                                    {"finding_count": 0, "findings": [], "secret_values_returned": False}
+                                    if operation == "secrets.gitleaks" else
+                                    {"finding_count": 0, "findings": [],
+                                     "counts": {"vulnerabilities": 0, "misconfigurations": 0,
+                                                "secrets": 0, "licenses": 0}}),
+                        **({"secret_values_returned": False}
+                           if operation in {"secrets.gitleaks", "filesystem.trivy"} else {}),
+                    }
+                    if operation == "source.semgrep":
+                        expected.update(override)
+                    return {"job_id": job_id, "operation": operation,
+                            "status": "completed", **expected}
+
+                backend._call_worker = worker
+                with self.assertRaises(SourceArchiveScanError):
+                    backend.scan(io.BytesIO(payload),
+                                 expected_sha256=hashlib.sha256(payload).hexdigest(),
+                                 scan_job_id=f"owner-scan-invalid-metadata-{index}")
+                self.assertEqual(policy_calls, [])
+                self.assertEqual(list(Path(temp).iterdir()), [])
+
     def test_scanner_rejects_archive_limits_before_calling_workers(self):
         payloads = (
             (make_zip([("one.py", b"1"), ("two.py", b"2")]), {"max_entries": 1}),
