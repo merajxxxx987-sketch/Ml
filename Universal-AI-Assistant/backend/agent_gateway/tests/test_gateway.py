@@ -197,9 +197,18 @@ class AgentGatewayTests(unittest.TestCase):
             fetched = self.client.get("/v1/admin/jobs/" + job_id, headers=json_headers)
             self.assertEqual(fetched.status_code, 200)
             self.assertEqual(fetched.json()["inputSha256"], item.sha256)
+            blocked_delete = self.client.delete(
+                "/v1/admin/artifacts/" + artifact_id, headers=json_headers
+            )
+            self.assertEqual(blocked_delete.status_code, 409, blocked_delete.text)
             cancelled = self.client.post("/v1/admin/jobs/" + job_id + "/cancel", headers=json_headers)
             self.assertEqual(cancelled.status_code, 200)
             self.assertEqual(cancelled.json()["status"], "cancelled")
+            deleted = self.client.delete(
+                "/v1/admin/artifacts/" + artifact_id, headers=json_headers
+            )
+            self.assertEqual(deleted.status_code, 200, deleted.text)
+            self.assertTrue(deleted.json()["deleted"])
 
     def test_legacy_direct_worker_dispatch_is_retired(self):
         secret = "owner-session-signing-secret-at-least-32-bytes"
