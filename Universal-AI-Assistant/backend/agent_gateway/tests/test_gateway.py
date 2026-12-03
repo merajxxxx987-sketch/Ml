@@ -1256,10 +1256,12 @@ class AgentGatewayTests(unittest.TestCase):
                 "enabled": False, "customInstructions": "", "providerPreference": ["gemini"],
             })
             self.assertEqual(forbidden.status_code, 422)
+            # This product intentionally supports one owner identity only.
+            # A token claiming another subject must be rejected before config access.
             other = self.make_session(secret, sub="another-owner", jti="session-test-id-other-001")
             isolated = self.client.get("/v1/admin/agents/config", headers={"Authorization":"Bearer "+other})
-            mira = next(item for item in isolated.json()["agents"] if item["agentId"] == "mira")
-            self.assertTrue(mira["enabled"])
+            self.assertEqual(isolated.status_code, 401, isolated.text)
+            self.assertNotIn("agents", isolated.json())
 
     def make_session(self, secret, **overrides):
         now = int(time.time())
