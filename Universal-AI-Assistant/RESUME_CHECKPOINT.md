@@ -1186,3 +1186,14 @@ This section is the authoritative handoff point. If the user opens a new chat/ta
 - Agent identity metadata is kept in local UI state only; only the supported role/content chat contract is sent to the gateway.
 - Commit: `7d22e5579892c915dc2a4b3309cc2ecce178643c`.
 - CI for the later code-only batch is queued/running; the immediately preceding head `4b8bc9f2edc5d5e949c35ed9211016dae9640893` passed Agent Core unit tests and gateway tests, but its ARM64 APK job was still building. It does not include the final durable-state type hardening or this chat identity fix.
+
+
+## Feature completion work — 2026-12-03 (not yet CI-verified)
+- Added a dedicated owner/workspace-scoped SQLite conversation store and authenticated gateway routes for create/list/read/update/delete. Messages are capped at 24 per conversation, 12,000 characters per message, 60,000 characters total; history expires after 90 days and caps at 100 conversations per owner workspace.
+- Connected mobile specialist chat to load/save/delete private conversations. Chat history is hidden when owner session locks; failed provider requests still attempt to preserve the submitted user message.
+- Added owner-managed specialist configuration: enable/disable non-core agents, custom instructions up to 2,000 characters and provider preference ordering. Atlas and Skeptic cannot be disabled. Gateway execution enforces the saved config on subsequent requests.
+- Added a persisted EN/বাংলা language switch and an initial translation dictionary for navigation and primary workflow labels. This is a first localization pass, not yet full translation of every screen, status, error or provider message.
+- Added gateway compose database paths under the persistent /data volume and new store/API tests. These commits are source changes only until the current-head CI passes and the private gateway is deployed.
+- Current latest code commit at time of checkpoint: 47bed2c31e1d01f1209f1fa02a4f02a4f8981b9b. No current-head CI result or new APK artifact is confirmed yet. Do not use historical APK artifacts as this build.
+- Remaining code work: finish localization coverage, add provider setup/consent UX, complete remote worker lifecycle and live deployment integration, and review agent configuration UX. External requirements remain private gateway/provider/worker deployment, real device checks, signing and release.
+- PR #1 remains Draft/Open/Unmerged against main; no merge or main changes.
