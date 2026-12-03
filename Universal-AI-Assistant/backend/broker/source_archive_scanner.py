@@ -257,7 +257,7 @@ class SourceArchiveScannerBackend:
             if not isinstance(errors, int) or isinstance(errors, bool) or not 0 <= errors <= 100_000:
                 raise SourceArchiveScanError("Semgrep error count is invalid")
         elif operation == "secrets.gitleaks":
-            if report.get("secret_values_returned") is not False:
+            if summary.get("secret_values_returned") is not False:
                 raise SourceArchiveScanError("secret scanner did not attest redaction")
         else:
             counts = summary.get("counts")
