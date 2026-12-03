@@ -260,12 +260,12 @@ class SourceArchiveScannerTests(unittest.TestCase):
         payload = make_zip()
         bad_reports = (
             {"tool": "apktool"},
-            {"tool": "gitleaks", "secret_values_returned": True,
-             "summary": {"finding_count": 1, "findings": [
+            {"tool": "gitleaks", "secret_values_returned": False,
+             "summary": {"finding_count": 1, "secret_values_returned": True, "findings": [
                  {"rule_id": "key", "path": "src/config.py", "line": 2, "redacted": False}
              ]}},
-            {"tool": "trivy", "secret_values_returned": True,
-             "summary": {"finding_count": 0, "findings": [],
+            {"tool": "trivy", "secret_values_returned": False,
+             "summary": {"finding_count": 0, "secret_values_returned": True, "findings": [],
                          "counts": {"vulnerabilities": 0, "misconfigurations": 0,
                                     "secrets": 0, "licenses": 0}}},
         )
