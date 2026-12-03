@@ -1175,6 +1175,50 @@ export async function readUaaProjectFile(
   const encoded=filePath.split("/").map(encodeURIComponent).join("/");
   return requestJson<UaaProjectFileContent>(session, "/v1/projects/"+projectId+"/files/"+encoded, {method:"GET"});
 }
+export interface UaaProjectEditProposal {
+  proposalId: string;
+  projectId?: string;
+  path: string;
+  baseSha256: string;
+  proposedSha256: string;
+  preview?: string;
+  status: "pending"|"approved"|"rejected"|"stale"|"expired";
+  createdAt?: string;
+  expiresAt: string;
+}
+export async function createUaaProjectEditProposal(
+  session: AgentGatewaySession, projectId: string, path: string, content: string
+): Promise<UaaProjectEditProposal> {
+  if (!/^[0-9a-f]{32}$/.test(projectId) || typeof path!=="string" || !path ||
+      path.length>240 || path.startsWith("/") ||
+      path.split("/").some(part=>!part||part==="."||part===".."||!/^[A-Za-z0-9_.-]{1,100}$/.test(part)) ||
+      typeof content!=="string" || new TextEncoder().encode(content).byteLength>64000) {
+    throw new Error("Project edit proposal is invalid or too large.");
+  }
+  return requestJson<UaaProjectEditProposal>(session,"/v1/projects/"+projectId+"/proposals",{
+    method:"POST",body:JSON.stringify({path,content})
+  });
+}
+export async function listUaaProjectEditProposals(
+  session: AgentGatewaySession, projectId: string
+): Promise<{proposals:UaaProjectEditProposal[]}> {
+  if (!/^[0-9a-f]{32}$/.test(projectId)) throw new Error("Project identifier is invalid.");
+  return requestJson<{proposals:UaaProjectEditProposal[]}>(session,"/v1/projects/"+projectId+"/proposals",{method:"GET"});
+}
+export async function getUaaProjectEditProposal(
+  session: AgentGatewaySession, projectId: string, proposalId: string
+): Promise<UaaProjectEditProposal> {
+  if (!/^[0-9a-f]{32}$/.test(projectId)||!/^[0-9a-f]{32}$/.test(proposalId)) throw new Error("Proposal identifier is invalid.");
+  return requestJson<UaaProjectEditProposal>(session,"/v1/projects/"+projectId+"/proposals/"+proposalId,{method:"GET"});
+}
+export async function decideUaaProjectEditProposal(
+  session: AgentGatewaySession, projectId: string, proposalId: string, approve: boolean
+): Promise<{proposalId:string;status:"approved"|"rejected";sha256?:string}> {
+  if (!/^[0-9a-f]{32}$/.test(projectId)||!/^[0-9a-f]{32}$/.test(proposalId)) throw new Error("Proposal identifier is invalid.");
+  return requestJson<{proposalId:string;status:"approved"|"rejected";sha256?:string}>(
+    session,"/v1/projects/"+projectId+"/proposals/"+proposalId+(approve?"/approve":"/reject"),{method:"POST"}
+  );
+}
 export async function getUaaProject(session: AgentGatewaySession, projectId: string): Promise<UaaProject> {
   if (!/^[0-9a-f]{32}$/.test(projectId)) throw new Error("Project identifier is invalid.");
   return requestJson<UaaProject>(session, "/v1/projects/"+projectId, {method:"GET"});
