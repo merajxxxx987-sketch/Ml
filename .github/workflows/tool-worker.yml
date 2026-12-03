@@ -137,7 +137,7 @@ jobs:
       - name: Validate private worker stack and security invariants
         run: |
           touch /tmp/worker-ca.crt /tmp/worker.crt /tmp/worker.key
-          docker compose -f compose.workers.yml config --format json > /tmp/uaa-workers-compose.json
+          docker compose --profile maintenance -f compose.workers.yml config --format json > /tmp/uaa-workers-compose.json
           python - <<'PY'
           import json
           from pathlib import Path
