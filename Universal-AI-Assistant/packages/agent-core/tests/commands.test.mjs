@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { ADMIN_COMMANDS, parseAdminCommand } from "../src/commands.ts";
+import { ADMIN_COMMANDS, buildAdminPriorityPlan, parseAdminCommand } from "../src/commands.ts";
 
 test("normal requests stay normal and route to Mira", () => {
   const parsed = parseAdminCommand("Explain Python");
@@ -44,4 +44,26 @@ test("the full legacy command registry remains available", () => {
 test("recovery and release retain their distinct approval behavior", () => {
   assert.equal(parseAdminCommand("Admin/recover restore project files").requiresApproval, true);
   assert.equal(parseAdminCommand("Admin/release review readiness").requiresApproval, false);
+});
+
+
+test("Admin priority plan coordinates all eight specialists in dependency order", () => {
+  const plan = buildAdminPriorityPlan("task-123", "Finish the UAA integration", true);
+  assert.deepEqual(plan.map(item => item.assignedTo),
+    ["atlas", "mira", "scout", "echo", "verity", "pixel", "forge", "sentinel"]);
+  assert.equal(plan.length, 8);
+  assert.deepEqual(plan[0].dependsOn, undefined);
+  for (let index = 1; index < plan.length; index++) {
+    assert.deepEqual(plan[index].dependsOn, [plan[index - 1].id]);
+  }
+  assert.ok(plan.every(item => item.description.includes("Finish the UAA integration")));
+  assert.match(plan[6].description, /explicit owner approval/);
+  assert.ok(!plan.some(item => item.assignedTo === "skeptic"));
+});
+
+test("Admin priority plan keeps read-only work read-only and rejects unsafe task IDs", () => {
+  const plan = buildAdminPriorityPlan("read-only", "Audit source", false);
+  assert.match(plan[6].description, /read-only task/);
+  assert.throws(() => buildAdminPriorityPlan("../bad", "Audit source", false), /invalid/i);
+  assert.throws(() => buildAdminPriorityPlan("ok", " ", false), /invalid/i);
 });
