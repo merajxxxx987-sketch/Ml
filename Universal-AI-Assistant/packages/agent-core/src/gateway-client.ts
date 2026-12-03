@@ -1212,6 +1212,17 @@ export async function createUaaProjectEditProposal(
     method:"POST",body:JSON.stringify({path,content})
   });
 }
+export interface UaaProjectProposalEvent {
+  proposalId:string; event:"created"|"approved"|"rejected"|"stale"|"expired"; path:string;
+  baseSha256:string; proposedSha256:string; createdAt:string;
+}
+export async function listUaaProjectProposalEvents(
+  session:AgentGatewaySession, projectId:string
+):Promise<{events:UaaProjectProposalEvent[]}> {
+  if(!/^[0-9a-f]{32}$/.test(projectId)) throw new Error("Project identifier is invalid.");
+  return requestJson<{events:UaaProjectProposalEvent[]}>(session,"/v1/projects/"+projectId+"/proposal-events?limit=50",{method:"GET"});
+}
+
 export async function listUaaProjectEditProposals(
   session: AgentGatewaySession, projectId: string
 ): Promise<{proposals:UaaProjectEditProposal[]}> {
