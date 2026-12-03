@@ -454,7 +454,16 @@ class WorkerConsumerTests(unittest.TestCase):
             consumer._stage_approved_artifact = slow_stage
             consumer._invoke_worker = lambda job_id, operation, _path: {
                 "status": "completed", "job_id": job_id, "operation": operation,
-                "artifact": {}, "apk": {},
+                "artifact": {
+                    "name": "input.apk",
+                    "sha256": hashlib.sha256(data).hexdigest(),
+                    "size_bytes": len(data),
+                },
+                "apk": {
+                    "entry_count": 1,
+                    "has_android_manifest": True,
+                    "sample_entries": ["AndroidManifest.xml"],
+                },
             }
             self.assertTrue(consumer.run_once())
             self.assertGreaterEqual(jobs.renewals, 1)
