@@ -145,14 +145,24 @@ class ToolLoopTests(unittest.TestCase):
         self.assertEqual(seen[0][2]["message"], "docs: update")
 
     def test_rejects_oversized_or_non_object_tool_arguments(self):
-        for raw in (
-            '{"type":"tool_call","operation":"github.propose","arguments":[]}',
-            '{"type":"tool_call","operation":"github.propose","arguments":{"x":"' + ("a" * 65000) + '"}}',
-            r'{"type":"tool_call","operation":"github.propose","arguments":{"message":"\ud800"}}',
-            '{"type":"tool_call","operation":"github.propose","arguments":{"x":' + "[" * 1100 + "0" + "]" * 1100 + "}}",
-        ):
-            with self.subTest(raw=raw[:40]), self.assertRaises(ToolLoopProtocolError):
+        cases = (
+            ("non-object arguments", '{"type":"tool_call","operation":"github.propose","arguments":[]}'),
+            ("oversized arguments", '{"type":"tool_call","operation":"github.propose","arguments":{"x":"' + ("a" * 65000) + '"}}'),
+            ("unpaired surrogate", '{"type":"tool_call","operation":"github.propose","arguments":{"message":"\\ud800"}}'),
+            ("excessive nesting", '{"type":"tool_call","operation":"github.propose","arguments":{"x":' + "[" * 1100 + "0" + "]" * 1100 + "}}"),
+        )
+        for label, raw in cases:
+            with self.subTest(case=label), self.assertRaises(ToolLoopProtocolError):
                 parse_agent_envelope(raw)
+
+    def test_zero_tool_budget_rejects_a_tool_call_without_claiming_limit_success(self):
+        async def model(messages):
+            return {"text": json.dumps({"type":"tool_call","operation":"github.propose"})}
+        async def execute(operation, call_index, arguments=None):
+            raise AssertionError("zero-budget tools must not execute")
+        result = asyncio.run(run_tool_loop([], model, execute, max_tool_calls=0))
+        self.assertEqual(result["finishReason"], "tool_failed")
+        self.assertEqual(result["toolCalls"], [])
 
 if __name__ == "__main__":
     unittest.main()
