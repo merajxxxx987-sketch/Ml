@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { fetchAgentDirectory, fetchProviderRateLimits, runRemoteAgent, unlockOwner, createGitHubChangeProposal, listGitHubChangeProposals, approveGitHubChangeProposal, createDeviceLockRegistrationChallenge, verifyDeviceLockRegistration, createDeviceLockAuthenticationChallenge, authenticateOwnerWithDeviceLock, revokeOwnerSession, fetchWorkerToolProbe, uploadQuarantinedArtifact, scanQuarantinedArtifact, createArtifactJob, fetchBrokerArtifactJob, cancelBrokerArtifactJob, fetchOwnedArtifacts, fetchBrokerJobs, cancelAgentToolJob, runRemoteTeam, listRemoteTeamRuns, fetchRemoteTeamRun, createAgentGitHubProposal } from "../src/gateway-client.ts";
+import { fetchAgentDirectory, fetchProviderRateLimits, runRemoteAgent, unlockOwner, createGitHubChangeProposal, listGitHubChangeProposals, approveGitHubChangeProposal, createDeviceLockRegistrationChallenge, verifyDeviceLockRegistration, createDeviceLockAuthenticationChallenge, authenticateOwnerWithDeviceLock, revokeOwnerSession, fetchWorkerToolProbe, uploadQuarantinedArtifact, scanQuarantinedArtifact, createArtifactJob, fetchBrokerArtifactJob, cancelBrokerArtifactJob, fetchOwnedArtifacts, fetchBrokerJobs, getOwnedArtifactDownloadRequest, cancelAgentToolJob, runRemoteTeam, listRemoteTeamRuns, fetchRemoteTeamRun, createAgentGitHubProposal } from "../src/gateway-client.ts";
 
 const session = { baseUrl: "https://gateway.example.test", accessToken: "signed-user-session-token-123456" };
 
@@ -240,6 +240,29 @@ test("worker availability probe is owner-authenticated and does not send worker 
   } finally {
     globalThis.fetch=originalFetch;
   }
+});
+
+test("approved artifact download request is owner-authenticated and rejects malformed IDs", () => {
+  const request = getOwnedArtifactDownloadRequest(
+    session, "12345678-1234-4234-8234-123456789012"
+  );
+  assert.equal(
+    request.url,
+    "https://gateway.example.test/v1/admin/artifacts/12345678-1234-4234-8234-123456789012/download"
+  );
+  assert.equal(request.headers.Authorization, "Bearer " + session.accessToken);
+  assert.equal(request.headers.Accept, "application/octet-stream, application/zip");
+  assert.throws(
+    () => getOwnedArtifactDownloadRequest(session, "../private-file"),
+    /Artifact identifier is invalid/
+  );
+  assert.throws(
+    () => getOwnedArtifactDownloadRequest(
+      {baseUrl:"http://gateway.example.test",accessToken:session.accessToken},
+      "12345678-1234-4234-8234-123456789012"
+    ),
+    /HTTPS/
+  );
 });
 
 test("artifact upload, scanner verdict and broker job controls use owner session only", async () => {
