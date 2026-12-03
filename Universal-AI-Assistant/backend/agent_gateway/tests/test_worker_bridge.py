@@ -2,13 +2,27 @@ from __future__ import annotations
 
 import asyncio
 import os
+import sys
+import tempfile
 import unittest
+import zipfile
+from pathlib import Path
+import importlib.util
 from unittest.mock import patch
 
 import httpx
 from fastapi import HTTPException
 
 import worker_bridge
+
+
+# Load the actual isolated worker application for an in-process gateway → worker contract test.
+_WORKER_APP_PATH = Path(__file__).resolve().parents[2] / "worker" / "app.py"
+_WORKER_SPEC = importlib.util.spec_from_file_location("uaa_worker_e2e_app", _WORKER_APP_PATH)
+worker_app = importlib.util.module_from_spec(_WORKER_SPEC)
+assert _WORKER_SPEC and _WORKER_SPEC.loader
+sys.modules[_WORKER_SPEC.name] = worker_app
+_WORKER_SPEC.loader.exec_module(worker_app)
 
 
 class WorkerBridgeTests(unittest.TestCase):
@@ -169,6 +183,48 @@ class WorkerBridgeTests(unittest.TestCase):
                     asyncio.run(worker_bridge.probe_tools())
         self.assertEqual(raised.exception.status_code,502)
         self.assertNotIn("private details",raised.exception.detail)
+
+
+    def test_gateway_to_real_worker_typed_apk_inspection_end_to_end(self):
+        job_id = "2f2c5d6a-1f87-4bd8-ae9e-8a11c7c9ab31"
+        token = "end-to-end-private-worker-token-123456789"
+        real_async_client = httpx.AsyncClient
+
+        with tempfile.TemporaryDirectory() as workspace:
+            root = Path(workspace)
+            apk_dir = root / job_id / "uploads"
+            apk_dir.mkdir(parents=True)
+            apk_path = apk_dir / "sample.apk"
+            with zipfile.ZipFile(apk_path, "w") as archive:
+                archive.writestr("AndroidManifest.xml", b"minimal-manifest")
+                archive.writestr("classes.dex", b"dex\n035\0")
+
+            original_root, original_token = worker_app.WORKSPACE_ROOT, worker_app.WORKER_TOKEN
+            worker_app.WORKSPACE_ROOT = root
+            worker_app.WORKER_TOKEN = token
+            try:
+                def in_process_worker_client(**kwargs):
+                    return real_async_client(
+                        transport=httpx.ASGITransport(app=worker_app.app),
+                        base_url="http://worker.local",
+                        **{key: value for key, value in kwargs.items() if key != "trust_env"},
+                    )
+
+                with patch.dict(os.environ, {
+                    "UAA_WORKER_URL": "http://localhost:8080",
+                    "UAA_WORKER_TOKEN": token,
+                }, clear=True), patch.object(worker_bridge.httpx, "AsyncClient", in_process_worker_client):
+                    result = asyncio.run(worker_bridge.run_job(job_id, "apk.inspect", "uploads/sample.apk"))
+            finally:
+                worker_app.WORKSPACE_ROOT = original_root
+                worker_app.WORKER_TOKEN = original_token
+
+        self.assertEqual(result["status"], "completed")
+        self.assertEqual(result["operation"], "apk.inspect")
+        self.assertEqual(result["job_id"], job_id)
+        self.assertTrue(result["apk"]["has_android_manifest"])
+        self.assertEqual(result["artifact"]["sha256"], __import__("hashlib").sha256(apk_path.read_bytes()).hexdigest())
+
 
 
 if __name__ == "__main__":
