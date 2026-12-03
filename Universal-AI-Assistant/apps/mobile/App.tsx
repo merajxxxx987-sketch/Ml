@@ -815,6 +815,10 @@ export default function App() {
         await FileSystem.deleteAsync(response.uri, {idempotent:true});
         throw new Error("Downloaded file size did not match the approved artifact record.");
       }
+      if (ownerTokenRef.current !== token) {
+        await FileSystem.deleteAsync(response.uri, {idempotent:true});
+        return;
+      }
       if (!await Sharing.isAvailableAsync()) {
         throw new Error("Android sharing is unavailable. The verified file remains in app cache.");
       }
