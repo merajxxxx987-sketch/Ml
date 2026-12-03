@@ -143,7 +143,15 @@ jobs:
           from pathlib import Path
           config = json.loads(Path("/tmp/uaa-workers-compose.json").read_text())
           services = config["services"]
-          assert set(services) == {"broker-consumer", "general-worker", "reverse-worker", "source-worker"}
+          assert set(services) == {"broker-consumer", "general-worker", "reverse-worker", "source-worker", "retention-scheduler"}
+          maintenance = services["retention-scheduler"]
+          assert maintenance.get("profiles") == ["maintenance"]
+          assert maintenance.get("restart") == "no"
+          assert maintenance.get("command") == ["python", "retention_scheduler.py"]
+          assert set(maintenance.get("networks", [])) == {"broker-egress"}
+          assert not maintenance.get("depends_on")
+          assert "UAA_WORKER_TOKEN" not in maintenance.get("environment", {})
+          assert has_mount(maintenance, "broker-scratch", "/data")
           assert config["networks"]["worker-private"]["internal"] is True
           assert not config["networks"]["broker-egress"].get("internal", False)
           assert "10001" in services["broker-consumer"].get("group_add", [])
