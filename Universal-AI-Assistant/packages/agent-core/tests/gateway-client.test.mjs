@@ -609,3 +609,29 @@ test("artifact download and deletion clients enforce canonical UUIDs", async () 
     globalThis.fetch = originalFetch;
   }
 });
+
+
+test("gateway client propagates owner cancellation and clears the in-flight request", async () => {
+  const originalFetch = globalThis.fetch;
+  const controller = new AbortController();
+  let capturedSignal;
+  globalThis.fetch = async (_url, init) => {
+    capturedSignal = init.signal;
+    return new Promise((_resolve, reject) => {
+      if (init.signal.aborted) reject(new Error("aborted"));
+      else init.signal.addEventListener("abort", () => reject(new Error("aborted")), {once:true});
+    });
+  };
+  try {
+    const pending = runRemoteAgent(session, "mira", {
+      taskId: "cancel-test",
+      messages: [{role:"user",content:"Run a cancellable request"}]
+    }, controller.signal);
+    assert.ok(capturedSignal);
+    controller.abort();
+    await assert.rejects(pending, /cancelled/);
+    assert.equal(capturedSignal.aborted, true);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
