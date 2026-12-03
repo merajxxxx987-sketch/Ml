@@ -257,6 +257,10 @@ test("approved artifact download request is owner-authenticated and rejects malf
     /Artifact identifier is invalid/
   );
   assert.throws(
+    () => getOwnedArtifactDownloadRequest(session, "------------------------------------"),
+    /Artifact identifier is invalid/
+  );
+  assert.throws(
     () => getOwnedArtifactDownloadRequest(
       {baseUrl:"http://gateway.example.test",accessToken:session.accessToken},
       "12345678-1234-4234-8234-123456789012"
