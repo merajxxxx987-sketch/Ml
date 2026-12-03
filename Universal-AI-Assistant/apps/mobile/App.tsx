@@ -806,7 +806,26 @@ export default function App() {
       if (ownerTokenRef.current !== token || artifactJob?.jobId !== selectedJobId) return;
       setArtifactJob(result);
       setBrokerJobs(current => [result,...current.filter(item=>item.jobId!==result.jobId)].slice(0,50));
-      setArtifactMessage("Job status refreshed: " + result.status.toUpperCase());
+      const outputArtifact = result.result?.output_artifact;
+      const outputArtifactId = outputArtifact && typeof outputArtifact === "object" &&
+        typeof (outputArtifact as Record<string,unknown>).artifact_id === "string"
+        ? (outputArtifact as Record<string,string>).artifact_id : null;
+      if (result.status === "succeeded" && outputArtifactId) {
+        const history = await fetchOwnedArtifacts(
+          {baseUrl:gatewayBaseUrl,accessToken:token}, 50
+        );
+        if (ownerTokenRef.current !== token || artifactJob?.jobId !== selectedJobId) return;
+        setOwnedArtifacts(history.artifacts);
+        const savedOutput = history.artifacts.find(item => item.artifactId === outputArtifactId);
+        if (savedOutput) {
+          setOwnedArtifact(savedOutput);
+          setArtifactMessage("JADX/APKTool output saved in quarantine. Review it, then run the trusted source scan before download.");
+        } else {
+          setArtifactMessage("Job completed, but its output artifact is not in the owner artifact list. Refresh artifacts to check.");
+        }
+      } else {
+        setArtifactMessage("Job status refreshed: " + result.status.toUpperCase());
+      }
     } catch (error) {
       if (ownerTokenRef.current === token && artifactJob?.jobId === selectedJobId) {
         setArtifactMessage(error instanceof Error ? error.message : "Could not refresh broker job.");
