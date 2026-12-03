@@ -88,7 +88,7 @@ export default function App() {
   const [artifactMessage,setArtifactMessage] = useState("No APK or source archive has been uploaded in this session.");
   const [chatAgent,setChatAgent] = useState<AgentId>("mira");
   const [chatInput,setChatInput] = useState("");
-  const [chatMessages,setChatMessages] = useState<{role:"user"|"assistant";content:string}[]>([]);
+  const [chatMessages,setChatMessages] = useState<{role:"user"|"assistant";content:string;agentId?:AgentId}[]>([]);
   const [chatBusy,setChatBusy] = useState(false);
   const [chatMessage,setChatMessage] = useState("Unlock the owner session and configure the private gateway to chat with an agent.");
   const [teamGoalInput,setTeamGoalInput] = useState("");
@@ -406,7 +406,7 @@ export default function App() {
       setChatMessage("Unlock the owner session and configure the private HTTPS gateway first.");
       return;
     }
-    const nextMessages = [...chatMessages, {role:"user" as const,content:message}].slice(-12);
+    const nextMessages = [...chatMessages, {role:"user" as const,content:message,agentId:chatAgent}].slice(-12);
     setChatMessages(nextMessages);
     setChatInput("");
     setChatBusy(true);
@@ -420,7 +420,7 @@ export default function App() {
         {
           taskId:"chat-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2,8),
           ...(ownedArtifact?.status === "approved" ? {artifactId:ownedArtifact.artifactId} : {}),
-          messages:nextMessages,
+          messages:nextMessages.map(item=>({role:item.role,content:item.content})),
         },
         controller.signal,
       );
@@ -429,7 +429,7 @@ export default function App() {
         ? "\n\nBroker tools: " + result.toolCalls.map(call=>call.operation+" · "+call.status+
             (call.jobId?" · "+call.jobId:"")).join("\n")
         : "";
-      setChatMessages(current=>[...current,{role:"assistant" as const,content:result.text+toolSummary}].slice(-24));
+      setChatMessages(current=>[...current,{role:"assistant" as const,content:result.text+toolSummary,agentId:chatAgent}].slice(-24));
       setChatMessage(result.provider + " · " + result.model + " · " + result.finishReason +
         (ownedArtifact?.status === "approved" ? " · approved artifact attached" : " · no artifact attached"));
       if (result.toolCalls?.some(call=>call.jobId)) {
@@ -1134,13 +1134,15 @@ export default function App() {
     setPersonalMemoryMessage("Saved privately on this phone. It is not training data and is not shared with agents automatically.");
   }
   function saveLastAgentLesson() {
-    const answer = [...chatMessages].reverse().find(message => message.role === "assistant")?.content.trim();
+    const lastReply = [...chatMessages].reverse().find(message => message.role === "assistant" && message.content.trim());
+    const answer = lastReply?.content.trim();
     if (!answer) { setPersonalMemoryMessage("There is no specialist reply to learn from yet."); return; }
     if (personalMemories.length >= 100) { setPersonalMemoryMessage("Personal memory limit reached; delete an old note first."); return; }
-    const source = byId[chatAgent].name + " (" + chatAgent + ")";
+    const sourceAgent = lastReply?.agentId ?? chatAgent;
+    const source = byId[sourceAgent].name + " (" + sourceAgent + ")";
     const text = "Agent lesson from " + source + ": " + answer.slice(0, 900);
     const approvedAt = new Date().toISOString();
-    setPersonalMemories(current => [{ id:Date.now().toString(36)+"-"+Math.random().toString(36).slice(2,7), text, createdAt:approvedAt, source, sourceType:"agent" as const, sourceAgent:chatAgent, approvedAt }, ...current].slice(0,100));
+    setPersonalMemories(current => [{ id:Date.now().toString(36)+"-"+Math.random().toString(36).slice(2,7), text, createdAt:approvedAt, source, sourceType:"agent" as const, sourceAgent, approvedAt }, ...current].slice(0,100));
     setPersonalMemoryMessage("Agent lesson saved locally. It will be retrieved as context by your Personal AI; model weights were not retrained.");
     setTab("personal");
   }
@@ -1244,7 +1246,7 @@ export default function App() {
             ? ownedArtifact.kind.toUpperCase()+" · "+ownedArtifact.originalName+" · attached to this agent request"
             : "No approved artifact selected. Normal conversation is available; worker tools will be rejected until an approved artifact is attached in Admin."}</Text>
           {chatMessages.map((message,index)=><View key={index} style={[s.card,{backgroundColor:message.role==="user"?"#1c2a43":"#111a2d",marginTop:9}]}>
-            <Text style={s.label}>{message.role==="user"?"YOU":byId[chatAgent].name.toUpperCase()}</Text>
+            <Text style={s.label}>{message.role==="user"?"YOU":byId[message.agentId ?? chatAgent].name.toUpperCase()}</Text>
             <Text selectable style={s.copy}>{message.content}</Text>
           </View>)}
           <TextInput value={chatInput} onChangeText={setChatInput} multiline placeholder="Ask your selected agent…" placeholderTextColor="#71809d" style={s.input}/>
