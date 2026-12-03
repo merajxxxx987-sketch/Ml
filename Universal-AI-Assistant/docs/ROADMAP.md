@@ -82,3 +82,10 @@ Only mark an item complete after implementation and verification. Mocks and plac
 - [x] Enforce disabled-agent settings and custom instructions in actual model execution; Atlas and Skeptic remain mandatory core agents.
 - [x] Add mobile owner controls to load, edit and save specialist settings.
 - [ ] Run the new agent configuration store and gateway route tests in CI; confirm the private gateway mounts the persistent `/data` volume.
+
+
+## Localization and conversation controls — 2026-12-03
+- [x] Add saved English/Bengali language preference and an initial primary-workflow translation dictionary.
+- [x] Add create/load/delete controls for saved specialist conversations.
+- [ ] Complete translation coverage across every screen, dynamic status, error and accessibility label.
+- [ ] Verify all new chat/agent settings APIs on current-head CI and private deployment.
