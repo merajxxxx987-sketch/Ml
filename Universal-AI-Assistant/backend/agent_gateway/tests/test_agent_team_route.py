@@ -155,7 +155,7 @@ class AgentTeamRouteTests(unittest.TestCase):
 
 
 
-    def test_team_run_and_event_routes_are_owner_and_workspace_scoped(self):
+    def test_team_routes_reject_non_owner_identity_and_workspace(self):
         owner = self.owner_token()
         other_owner = self.owner_token("other", "personal", "team-route-session-other")
         other_workspace = self.owner_token("owner", "work", "team-route-session-work")
@@ -184,9 +184,11 @@ class AgentTeamRouteTests(unittest.TestCase):
 
         for token in (other_owner, other_workspace):
             headers = {"Authorization": "Bearer " + token}
-            self.assertEqual(self.client.get("/v1/teams/" + run_id, headers=headers).status_code, 404)
-            self.assertEqual(self.client.get("/v1/teams/" + run_id + "/events", headers=headers).status_code, 404)
-            self.assertEqual(self.client.post("/v1/teams/" + run_id + "/cancel", headers=headers).status_code, 404)
+            # The gateway is intentionally single-owner: alternate subject/workspace
+            # identities are rejected by session verification before route lookup.
+            self.assertEqual(self.client.get("/v1/teams/" + run_id, headers=headers).status_code, 401)
+            self.assertEqual(self.client.get("/v1/teams/" + run_id + "/events", headers=headers).status_code, 401)
+            self.assertEqual(self.client.post("/v1/teams/" + run_id + "/cancel", headers=headers).status_code, 401)
 
     def test_team_route_rejects_cycles_and_skeptic_assignment(self):
         token = self.owner_token()
