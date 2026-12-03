@@ -75,3 +75,10 @@ Only mark an item complete after implementation and verification. Mocks and plac
 - [x] Add signed owner-session API routes to create, list, read, update and delete conversations.
 - [x] Connect the mobile specialist chat to save and reload conversations; hide the history list when the owner session locks.
 - [ ] Run the new store and gateway route tests in CI and verify migration/deployment on the private gateway.
+
+
+## Agent management integration — 2026-12-03
+- [x] Add owner/workspace-scoped specialist enablement, custom instructions and provider preference configuration.
+- [x] Enforce disabled-agent settings and custom instructions in actual model execution; Atlas and Skeptic remain mandatory core agents.
+- [x] Add mobile owner controls to load, edit and save specialist settings.
+- [ ] Run the new agent configuration store and gateway route tests in CI; confirm the private gateway mounts the persistent `/data` volume.
