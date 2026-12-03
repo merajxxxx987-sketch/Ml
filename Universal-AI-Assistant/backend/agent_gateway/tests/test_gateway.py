@@ -150,6 +150,22 @@ class AgentGatewayTests(unittest.TestCase):
             quarantined = self.client.get(url, headers={"Authorization": "Bearer " + token})
             self.assertEqual(quarantined.status_code, 409)
 
+            # If the trusted source scanner is unavailable, the scan endpoint
+            # must fail closed and leave the artifact in quarantine.
+            with patch("app.load_source_verdict_policy",
+                       side_effect=app.SourceScannerConfigurationError("scanner policy unavailable")):
+                scan_unavailable = self.client.post(
+                    "/v1/admin/artifacts/" + artifact_id + "/scan",
+                    headers={"Authorization": "Bearer " + token},
+                )
+            self.assertEqual(scan_unavailable.status_code, 503, scan_unavailable.text)
+            still_quarantined = self.client.get(
+                "/v1/admin/artifacts/" + artifact_id,
+                headers={"Authorization": "Bearer " + token},
+            )
+            self.assertEqual(still_quarantined.status_code, 200, still_quarantined.text)
+            self.assertEqual(still_quarantined.json()["status"], "quarantined")
+
             with sqlite3.connect(self.temp.name + "/download-artifacts.sqlite3") as db:
                 db.execute("UPDATE artifacts SET status='approved' WHERE artifact_id=?", (artifact_id,))
                 db.commit()
