@@ -8,6 +8,7 @@ from contextlib import contextmanager
 from pathlib import Path
 from types import SimpleNamespace
 
+from artifact_store import ArtifactAccessDenied, ArtifactStore
 from job_store import BrokerError, Job, Lease
 from worker_consumer import (
     ConsumerError,
@@ -78,6 +79,73 @@ class WorkerConsumerTests(unittest.TestCase):
             artifact_id="artifact", input_sha256=hashlib.sha256(data).hexdigest(),
             status="queued", attempt=0, created_at="now", updated_at="now",
         )
+
+    def test_reverse_output_is_packaged_as_quarantined_owner_artifact(self):
+        data = b"apk-input"
+        job = self.make_job(data)
+        job = Job(**{**job.__dict__, "operation": "apk.decompile"})
+        jobs = FakeJobs(job)
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            store = ArtifactStore(root / "objects", root / "artifacts.sqlite3",
+                                  max_archive_bytes=1024 * 1024,
+                                  max_expanded_bytes=2 * 1024 * 1024,
+                                  max_archive_entries=100)
+            consumer = DurableWorkerConsumer(
+                jobs=jobs, artifacts=store, worker_url="https://worker.internal",
+                worker_token="x" * 32, reverse_worker_url="https://reverse.internal",
+                reverse_worker_token="r" * 32, workspace_root=root / "workspaces",
+                worker_id="consumer-test", heartbeat_interval=1,
+            )
+            job_dir = _prepare_workspace(root / "workspaces", job.job_id)
+            output = job_dir / "jadx-output"
+            output.mkdir()
+            (output / "sources").mkdir()
+            (output / "sources" / "Main.java").write_text("class Main {}")
+            (output / "resources.arsc").write_bytes(b"resources")
+            result = {"output_directory": "jadx-output", "output_file_count": 2}
+            saved = consumer._ingest_reverse_output(jobs.lease, result)
+            self.assertEqual(saved["status"], "quarantined")
+            self.assertEqual(saved["kind"], "source_archive")
+            self.assertEqual(saved["name"], "jadx-output.zip")
+            metadata = store.get_metadata(
+                artifact_id=saved["artifact_id"], actor_id="owner", workspace_id="personal")
+            self.assertEqual(metadata.sha256, saved["sha256"])
+            with self.assertRaises(ArtifactAccessDenied):
+                store.open_for_worker(
+                    artifact_id=saved["artifact_id"], actor_id="owner", workspace_id="personal")
+            with store._open_object(metadata.artifact_id + ".zip") as archive_file:
+                with zipfile.ZipFile(archive_file) as archive:
+                    self.assertEqual(set(archive.namelist()),
+                                     {"sources/Main.java", "resources.arsc"})
+
+    def test_reverse_output_rejects_symlinks_and_worker_count_mismatch(self):
+        data = b"apk-input"
+        job = self.make_job(data)
+        job = Job(**{**job.__dict__, "operation": "apk.decompile"})
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            store = ArtifactStore(root / "objects", root / "artifacts.sqlite3",
+                                  max_archive_bytes=1024 * 1024)
+            consumer = DurableWorkerConsumer(
+                jobs=FakeJobs(job), artifacts=store, worker_url="https://worker.internal",
+                worker_token="x" * 32, reverse_worker_url="https://reverse.internal",
+                reverse_worker_token="r" * 32, workspace_root=root / "workspaces",
+                worker_id="consumer-test", heartbeat_interval=1,
+            )
+            job_dir = _prepare_workspace(root / "workspaces", job.job_id)
+            output = job_dir / "jadx-output"
+            output.mkdir()
+            (output / "Main.java").write_text("class Main {}")
+            with self.assertRaises(ConsumerError):
+                consumer._ingest_reverse_output(
+                    FakeJobs(job).lease,
+                    {"output_directory": "jadx-output", "output_file_count": 2})
+            (output / "escape").symlink_to(root / "outside")
+            with self.assertRaises(ConsumerError):
+                consumer._ingest_reverse_output(
+                    FakeJobs(job).lease,
+                    {"output_directory": "jadx-output", "output_file_count": 1})
 
     def test_persisted_worker_result_never_contains_raw_stdout_or_stderr(self):
         payload = {
