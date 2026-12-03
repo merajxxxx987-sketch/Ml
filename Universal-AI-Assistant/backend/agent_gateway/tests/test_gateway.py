@@ -778,6 +778,7 @@ class AgentGatewayTests(unittest.TestCase):
         self.assertEqual(denied.status_code, 401)
 
         provider_env = {
+            "UAA_SESSION_SIGNING_SECRET": secret,
             "UAA_FREE_ONLY": "true",
             "UAA_ALLOW_FREE_TIER_DATA_SHARING": "false",
             "GEMINI_API_KEY": "server-only-gemini-secret",
@@ -805,6 +806,7 @@ class AgentGatewayTests(unittest.TestCase):
         secret = "provider-status-session-secret-at-least-32-bytes"
         token = self.make_session(secret, jti="provider-status-session-0002")
         provider_env = {
+            "UAA_SESSION_SIGNING_SECRET": secret,
             "UAA_FREE_ONLY": "true",
             "UAA_ALLOW_FREE_TIER_DATA_SHARING": "true",
             "GEMINI_API_KEY": "server-only-gemini-secret",
