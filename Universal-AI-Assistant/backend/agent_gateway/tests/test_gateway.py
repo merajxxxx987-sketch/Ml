@@ -159,6 +159,19 @@ class AgentGatewayTests(unittest.TestCase):
             self.assertIn("attachment;", downloaded.headers.get("content-disposition", ""))
             self.assertEqual(downloaded.headers.get("cache-control"), "no-store")
 
+            # A different valid owner principal must not be able to retrieve
+            # an artifact even when it knows the UUID and the artifact is approved.
+            for foreign_principal in (
+                app.SessionPrincipal("another-owner", "personal", "owner", "foreign-session"),
+                app.SessionPrincipal("owner", "another-workspace", "owner", "foreign-workspace-session"),
+            ):
+                app.app.dependency_overrides[app.require_owner_session] = lambda p=foreign_principal: p
+                try:
+                    denied = self.client.get(url, headers={"Authorization": "Bearer " + token})
+                finally:
+                    app.app.dependency_overrides.pop(app.require_owner_session, None)
+                self.assertEqual(denied.status_code, 404, denied.text)
+
     def test_broker_job_requires_approved_owned_artifact_and_is_idempotent(self):
         import zipfile
         from io import BytesIO
