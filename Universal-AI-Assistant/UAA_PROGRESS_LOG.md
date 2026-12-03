@@ -393,3 +393,12 @@
 - Updated README, gateway deployment notes, roadmap and Android device-lock docs with the verified CI APK state and the remaining non-CI gates.
 - Latest code head `80452118eb6a908d0b70ea5d71981c1b989d59a4`; fresh Agent Core and Tool Worker runs triggered, diagnostic passed. Their final conclusions are pending at this log entry. Earlier APK artifact is not a build of this new head.
 - PR #1 remains Draft/Open/Unmerged against main. No deployment, signing or physical Redmi 13C test has been performed; main remains unchanged.
+
+
+## Final integration pass — 2026-12-03
+- Rechecked CI for head `0c6dea082ecc35709d04c3763fd12858f826267a`: Agent Core unit tests and gateway tests passed; Tool Worker all eight jobs passed; runner diagnostic passed. ARM64 Gradle debug APK build was still running at the last poll; no artifact existed for that head yet.
+- Confirmed source integration for owner-authenticated team runs, persistent run history/events, dependency-first handoffs, independent Skeptic review, cancellation relay to audited broker jobs, mobile status polling and startup recovery of interrupted runs.
+- Added an eight-agent end-to-end handoff regression test covering Mira, Scout, Echo, Verity, Atlas, Pixel, Forge and Sentinel, with Skeptic independently reviewing all eight findings.
+- Test commit: `12828de0adcfc66e0335ab9c14348c967d7c57c7`; fresh CI must pass before the test is marked verified.
+- Still not release-complete: private gateway/provider/worker deployment, real tool-job round trip, owner-approved provider configuration, Redmi 13C installation/biometric and fallback testing, and signed release build remain external gates. No claim of full production completion.
+- PR #1 remains Draft/Open/Unmerged; `main` unchanged.
