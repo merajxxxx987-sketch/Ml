@@ -587,3 +587,10 @@ These are CI checks only. They do not prove a live provider, deployed gateway, p
 - The same download test now also asserts approved-artifact downloads return 404 for a different owner and for the same owner in another workspace.
 - Latest test-source commit: `388ba1f6a134365f111025258c3d196d01e3798d`. The prior CI triggered on `6d44ab1` was still running; the newest regression additions have not yet been executed by CI at checkpoint time. Poll workflows on the current PR head after this checkpoint commit.
 - The scanner-unavailable regression uses a patched configuration loader, so it does not require or call any live scanner service and explicitly checks the artifact state remains quarantined.
+
+
+## CI poll after fail-closed test addition — 2026-12-03
+- Agent Core PR run `47036554101` was created for test commit `388ba1f6a134365f111025258c3d196d01e3798d`. At the latest poll, unit-tests had completed SUCCESS; gateway-tests was initializing containers; mobile-typecheck was installing dependencies. The new gateway regression assertions (scanner unavailable => HTTP 503 + quarantine retained, foreign owner/workspace => HTTP 404) are therefore not yet confirmed until gateway-tests finishes.
+- Tool Worker run `47036554102` for that test commit was pending at the latest poll. The previous Tool Worker run `47036465479` had broker-tests and the three Compose validation jobs successful; reverse-engineering image, worker image, Android SDK image and security scanner image were still running.
+- PR #1 remains Open/Draft/Unmerged, base `main`; latest branch head at this checkpoint is `541639dad4a27363c901a3846dc96b8f48d99c69`. GitHub reports mergeable=true. No writes to `main`.
+- Recheck Agent Core and Tool Worker runs before considering the artifact pipeline regression batch verified. The debug APK build from earlier head `2a1b600` was still in Gradle assemble at last poll; it does not verify the latest test additions and is not a final APK for release.
