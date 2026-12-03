@@ -140,9 +140,9 @@ class RetentionSchedulerTests(unittest.TestCase):
             "UAA_RETENTION_BATCH_SIZE": "7",
             "UAA_RETENTION_LEASE_SECONDS": "60",
             "UAA_RETENTION_MAX_BATCHES": "4",
-        }, clear=False), \\
-             patch.object(retention_scheduler, "ArtifactStore") as store_factory, \\
-             patch.object(retention_scheduler, "RetentionScheduler") as scheduler_factory, \\
+        }, clear=False), \
+             patch.object(retention_scheduler, "ArtifactStore") as store_factory, \
+             patch.object(retention_scheduler, "RetentionScheduler") as scheduler_factory, \
              patch("builtins.print") as output:
             scheduler_factory.return_value.run.return_value = expected
             retention_scheduler.main()
