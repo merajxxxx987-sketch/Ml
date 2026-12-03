@@ -1,0 +1,69 @@
+import React, { useMemo, useState } from "react";
+import { Text, TextInput, TouchableOpacity, View } from "react-native";
+
+type Tab = "home" | "team" | "tasks" | "projects" | "personal" | "admin" | "tools";
+type Feature = { id: string; title: string; description: string; tab: Tab; category: "AI" | "WORK" | "TOOLS"; icon: string; keywords: string };
+
+const FEATURES: Feature[] = [
+  { id:"team", title:"AI Team", description:"Run Atlas and the specialist agents together on a goal.", tab:"team", category:"AI", icon:"✦", keywords:"agents atlas team coordinator research engineering chat" },
+  { id:"personal", title:"My Offline AI", description:"Chat with a model running locally on this phone.", tab:"personal", category:"AI", icon:"◉", keywords:"local model offline personal ai llama memory" },
+  { id:"agents", title:"Agent Directory", description:"See each agent’s role, skills and responsibilities.", tab:"team", category:"AI", icon:"◎", keywords:"specialists roles responsibilities" },
+  { id:"tasks", title:"Task Manager", description:"Create tasks, check progress and run queued work.", tab:"tasks", category:"WORK", icon:"☷", keywords:"queue priority admin task progress" },
+  { id:"projects", title:"Project Workspace", description:"Create projects and inspect files or review proposed edits.", tab:"projects", category:"WORK", icon:"▣", keywords:"source files templates workspace code" },
+  { id:"admin", title:"Owner & Admin", description:"Manage the private session, security and worker activity.", tab:"admin", category:"WORK", icon:"⌑", keywords:"unlock fingerprint security owner audit" },
+  { id:"github", title:"GitHub & Builds", description:"Check repository connection, review changes and request APK builds.", tab:"tools", category:"TOOLS", icon:"⌘", keywords:"git github repository actions build apk commit proposal" },
+  { id:"developer", title:"Developer Tools", description:"Find APK, Android, reverse-engineering and security tools.", tab:"tools", category:"TOOLS", icon:"⌘", keywords:"jadx apktool adb gradle logcat mobsf semgrep gitleaks trivy" },
+  { id:"artifacts", title:"APK & File Scanner", description:"Upload an APK or source ZIP, scan it and inspect approved files.", tab:"admin", category:"TOOLS", icon:"▤", keywords:"artifact upload scan quarantine apk zip" },
+  { id:"memory", title:"Private Memory", description:"Save, search and export notes for your personal AI.", tab:"personal", category:"AI", icon:"♡", keywords:"memory notes knowledge save export" }
+];
+
+const FILTERS = ["ALL", "AI", "WORK", "TOOLS"] as const;
+
+export default function FeatureDirectory({ onNavigate }: { onNavigate: (tab: Tab) => void }) {
+  const [query, setQuery] = useState("");
+  const [filter, setFilter] = useState<(typeof FILTERS)[number]>("ALL");
+  const visible = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    return FEATURES.filter(item =>
+      (filter === "ALL" || item.category === filter) &&
+      (!q || (item.title + " " + item.description + " " + item.keywords).toLowerCase().includes(q))
+    );
+  }, [query, filter]);
+
+  return <View style={{ marginTop:22 }}>
+    <Text style={{ color:"#f3f6ff", fontSize:20, fontWeight:"900" }}>Find a feature</Text>
+    <Text style={{ color:"#91a0bd", fontSize:11, lineHeight:17, marginTop:5, marginBottom:12 }}>
+      Search what you want to do. Each card explains its purpose and opens the right section.
+    </Text>
+    <TextInput
+      value={query}
+      onChangeText={setQuery}
+      placeholder="Search: GitHub, APK, agents, memory…"
+      placeholderTextColor="#71809d"
+      returnKeyType="search"
+      style={{ minHeight:48, backgroundColor:"#111a2d", borderWidth:1, borderColor:"#344766", borderRadius:13, paddingHorizontal:14, color:"#fff", fontSize:13 }}
+      accessibilityLabel="Search app features"
+    />
+    <View style={{ flexDirection:"row", flexWrap:"wrap", gap:7, marginTop:10, marginBottom:5 }}>
+      {FILTERS.map(item => <TouchableOpacity key={item} onPress={() => setFilter(item)} accessibilityRole="button" accessibilityState={{ selected:filter===item }}
+        style={{ paddingHorizontal:13, paddingVertical:8, borderRadius:18, backgroundColor:filter===item?"#8ba6ed":"#1a2942", borderWidth:1, borderColor:filter===item?"#a9bfff":"#2c3c58" }}>
+        <Text style={{ color:filter===item?"#10182b":"#b8c6df", fontSize:10, fontWeight:"900" }}>{item}</Text>
+      </TouchableOpacity>)}
+    </View>
+    <View style={{ flexDirection:"row", flexWrap:"wrap", justifyContent:"space-between" }}>
+      {visible.map(item => <TouchableOpacity key={item.id} onPress={() => onNavigate(item.tab)} accessibilityRole="button"
+        style={{ width:"48.5%", minHeight:142, marginTop:10, padding:13, borderRadius:15, borderWidth:1, borderColor:"#2a3b5b", backgroundColor:"#141f35" }}>
+        <View style={{ flexDirection:"row", alignItems:"center", justifyContent:"space-between" }}>
+          <View style={{ width:31, height:31, borderRadius:10, alignItems:"center", justifyContent:"center", backgroundColor:"#263b61" }}>
+            <Text style={{ color:"#b9d0ff", fontSize:18, fontWeight:"900" }}>{item.icon}</Text>
+          </View>
+          <Text style={{ color:"#8296bd", fontSize:8, fontWeight:"900" }}>{item.category}</Text>
+        </View>
+        <Text style={{ color:"#f0f4ff", fontSize:12, fontWeight:"900", marginTop:10 }}>{item.title}</Text>
+        <Text style={{ color:"#9cabc7", fontSize:10, lineHeight:15, marginTop:5, flex:1 }}>{item.description}</Text>
+        <Text style={{ color:"#a9c0ff", fontSize:9, fontWeight:"900", marginTop:8 }}>OPEN SECTION  ›</Text>
+      </TouchableOpacity>)}
+    </View>
+    {visible.length===0 ? <Text style={{ color:"#aab7d1", fontSize:12, paddingVertical:20 }}>No matching feature. Try another word.</Text> : null}
+  </View>;
+}
