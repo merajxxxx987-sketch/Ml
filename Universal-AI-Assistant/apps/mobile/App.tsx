@@ -13,7 +13,7 @@ import { ADMIN_COMMANDS, buildAdminPriorityPlan, parseAdminCommand } from "@uaa/
 import type { TaskStatus } from "@uaa/agent-core/orchestrator";
 import { TOOL_CATALOG, TOOL_CATEGORIES } from "@uaa/agent-core/toolkit";
 import { TOOL_CAPABILITIES } from "@uaa/agent-core/tool-execution";
-import { unlockOwner, fetchGitHubBridgeStatus, dispatchGitHubBuild, fetchLatestGitHubBuild, fetchProviderRateLimits, fetchProviderConfigurationStatus, fetchWorkerToolProbe, fetchToolAudit, cancelAgentToolJob, revokeOwnerSession, createDeviceLockRegistrationChallenge, verifyDeviceLockRegistration, createDeviceLockAuthenticationChallenge, authenticateOwnerWithDeviceLock, listGitHubChangeProposals, getGitHubChangeProposal, createAgentGitHubProposal, approveGitHubChangeProposal, rejectGitHubChangeProposal, type GitHubChangeProposal, type GitHubChangeProposalDetail, type ProviderRateLimit, type ProviderConfigurationStatus, type WorkerToolAvailability, type ToolAuditEvent, uploadQuarantinedArtifact, scanQuarantinedArtifact, createArtifactJob, fetchBrokerArtifactJob, cancelBrokerArtifactJob, fetchOwnedArtifacts, fetchBrokerJobs, getOwnedArtifactDownloadRequest, deleteOwnedArtifact, runRemoteAgent, runRemoteTeam, cancelRemoteTeamRun, listRemoteTeamRuns, fetchRemoteTeamRun, type AgentTeamRunResult, type AgentTeamRunSummary, type AgentTeamRunEvent, type ArtifactKind, type OwnedArtifact, type BrokerArtifactJob, type ArtifactJobOperation, type ChatConversationMessage, type RemoteConversationSummary, type RemoteAgentConfig, listRemoteConversations, fetchRemoteConversation, createRemoteConversation, updateRemoteConversation, deleteRemoteConversation, listRemoteAgentConfigs, updateRemoteAgentConfig, listUaaProjectTemplates, listUaaProjects, createUaaProject, deleteUaaProject, listUaaProjectFiles, readUaaProjectFile, type UaaProject, type UaaProjectTemplate, type UaaProjectFile, type UaaProjectFileContent } from "@uaa/agent-core/gateway-client";
+import { unlockOwner, fetchGitHubBridgeStatus, dispatchGitHubBuild, fetchLatestGitHubBuild, fetchProviderRateLimits, fetchProviderConfigurationStatus, fetchWorkerToolProbe, fetchToolAudit, cancelAgentToolJob, revokeOwnerSession, createDeviceLockRegistrationChallenge, verifyDeviceLockRegistration, createDeviceLockAuthenticationChallenge, authenticateOwnerWithDeviceLock, listGitHubChangeProposals, getGitHubChangeProposal, createAgentGitHubProposal, approveGitHubChangeProposal, rejectGitHubChangeProposal, type GitHubChangeProposal, type GitHubChangeProposalDetail, type ProviderRateLimit, type ProviderConfigurationStatus, type WorkerToolAvailability, type ToolAuditEvent, uploadQuarantinedArtifact, scanQuarantinedArtifact, createArtifactJob, fetchBrokerArtifactJob, cancelBrokerArtifactJob, fetchOwnedArtifacts, fetchBrokerJobs, getOwnedArtifactDownloadRequest, deleteOwnedArtifact, runRemoteAgent, runRemoteTeam, cancelRemoteTeamRun, listRemoteTeamRuns, fetchRemoteTeamRun, type AgentTeamRunResult, type AgentTeamRunSummary, type AgentTeamRunEvent, type ArtifactKind, type OwnedArtifact, type BrokerArtifactJob, type ArtifactJobOperation, type ChatConversationMessage, type RemoteConversationSummary, type RemoteAgentConfig, listRemoteConversations, fetchRemoteConversation, createRemoteConversation, updateRemoteConversation, deleteRemoteConversation, listRemoteAgentConfigs, updateRemoteAgentConfig, listUaaProjectTemplates, listUaaProjects, createUaaProject, deleteUaaProject, listUaaProjectFiles, readUaaProjectFile, createUaaProjectEditProposal, listUaaProjectEditProposals, getUaaProjectEditProposal, decideUaaProjectEditProposal, type UaaProjectEditProposal, type UaaProject, type UaaProjectTemplate, type UaaProjectFile, type UaaProjectFileContent } from "@uaa/agent-core/gateway-client";
 import { getDeviceId, createDevicePublicKey, signWithDeviceLock, isDeviceKeyAvailable } from "uaa-device-lock";
 import { findRemoteRunForTask, resolveRecoveredTaskStatus } from "./src/task-recovery";
 
@@ -110,7 +110,7 @@ export default function App() {
   const [projectMessage,setProjectMessage] = useState("Unlock owner controls to load private projects.");
   const [projectBusy,setProjectBusy] = useState(false);
   const [projectFiles,setProjectFiles] = useState<UaaProjectFile[]>([]);
-  const [projectFilePreview,setProjectFilePreview] = useState<UaaProjectFileContent|null>(null);
+  const [projectFilePreview,setProjectFilePreview] = useState<UaaProjectFileContent|null>(null);\n  const [projectEditDraft,setProjectEditDraft] = useState(\"\");\n  const [projectProposals,setProjectProposals] = useState<UaaProjectEditProposal[]>([]);\n  const [projectProposalPreview,setProjectProposalPreview] = useState<UaaProjectEditProposal|null>(null);
 
   const [chatBusy,setChatBusy] = useState(false);
   const [chatMessage,setChatMessage] = useState("Unlock the owner session and configure the private gateway to chat with an agent.");
@@ -1402,12 +1402,80 @@ export default function App() {
     setProjectBusy(true);
     try {
       const result=await readUaaProjectFile({baseUrl:gatewayBaseUrl,accessToken:token},projectId,file.path);
-      if(ownerTokenRef.current===token&&selectedProjectId===projectId) setProjectFilePreview(result);
+      if(ownerTokenRef.current===token&&selectedProjectId===projectId) { setProjectFilePreview(result); setProjectEditDraft(result.content); }
     } catch(error) {
       if(ownerTokenRef.current===token) setProjectMessage(error instanceof Error?error.message:"Source preview could not be loaded.");
     } finally {
       if(ownerTokenRef.current===token) setProjectBusy(false);
     }
+  }
+
+  async function refreshProjectProposals(projectId: string) {
+    const token=ownerToken;
+    if(!token||!gatewayBaseUrl) return;
+    try {
+      const result=await listUaaProjectEditProposals({baseUrl:gatewayBaseUrl,accessToken:token},projectId);
+      if(ownerTokenRef.current===token&&selectedProjectId===projectId) setProjectProposals(result.proposals);
+    } catch(error) {
+      if(ownerTokenRef.current===token) setProjectMessage(error instanceof Error?error.message:"Project proposals could not be loaded.");
+    }
+  }
+
+  async function createProjectEditProposal() {
+    const token=ownerToken, projectId=selectedProjectId, file=projectFilePreview;
+    if(!token||!gatewayBaseUrl||!projectId||!file||projectBusy) return;
+    setProjectBusy(true);
+    try {
+      const result=await createUaaProjectEditProposal({baseUrl:gatewayBaseUrl,accessToken:token},projectId,file.path,projectEditDraft);
+      if(ownerTokenRef.current!==token||selectedProjectId!==projectId) return;
+      setProjectProposalPreview(result);
+      setProjectMessage("Proposal saved as pending. The project file is unchanged until you preview and approve it.");
+      await refreshProjectProposals(projectId);
+    } catch(error) {
+      if(ownerTokenRef.current===token) setProjectMessage(error instanceof Error?error.message:"Edit proposal could not be created.");
+    } finally {
+      if(ownerTokenRef.current===token) setProjectBusy(false);
+    }
+  }
+
+  async function previewProjectEditProposal(proposalId: string) {
+    const token=ownerToken, projectId=selectedProjectId;
+    if(!token||!gatewayBaseUrl||!projectId) return;
+    setProjectBusy(true);
+    try {
+      const result=await getUaaProjectEditProposal({baseUrl:gatewayBaseUrl,accessToken:token},projectId,proposalId);
+      if(ownerTokenRef.current===token&&selectedProjectId===projectId) setProjectProposalPreview(result);
+    } catch(error) {
+      if(ownerTokenRef.current===token) setProjectMessage(error instanceof Error?error.message:"Proposal preview could not be loaded.");
+    } finally {
+      if(ownerTokenRef.current===token) setProjectBusy(false);
+    }
+  }
+
+  async function decideProjectEditProposal(approve: boolean) {
+    const token=ownerToken, projectId=selectedProjectId, proposal=projectProposalPreview;
+    if(!token||!gatewayBaseUrl||!projectId||!proposal||proposal.status!=="pending"||projectBusy) return;
+    setProjectBusy(true);
+    try {
+      const result=await decideUaaProjectEditProposal({baseUrl:gatewayBaseUrl,accessToken:token},projectId,proposal.proposalId,approve);
+      if(ownerTokenRef.current!==token||selectedProjectId!==projectId) return;
+      setProjectMessage(approve?"Approved change written to the private project workspace.":"Proposal rejected; project files remain unchanged.");
+      setProjectProposalPreview({...proposal,status:result.status});
+      await loadProjectFiles(projectId);
+      await refreshProjectProposals(projectId);
+    } catch(error) {
+      if(ownerTokenRef.current===token) setProjectMessage(error instanceof Error?error.message:"Proposal decision failed.");
+    } finally {
+      if(ownerTokenRef.current===token) setProjectBusy(false);
+    }
+  }
+
+  function confirmProjectEditDecision(approve: boolean) {
+    const proposal=projectProposalPreview;
+    if(!proposal||proposal.status!=="pending") return;
+    Alert.alert(approve?"Approve project file change?":"Reject project file change?",
+      approve?"This replaces the current file with the exact preview shown above.":"The proposal will be rejected and no project file will change.",
+      [{text:"Cancel",style:"cancel"},{text:approve?"Approve":"Reject",style:approve?"destructive":"default",onPress:()=>{void decideProjectEditProposal(approve);}}]);
   }
 
   async function addProject() {
@@ -1593,7 +1661,7 @@ export default function App() {
       {tab==="tasks" ? <><Text style={s.section}>{t("Task activity")}</Text><Text style={s.hint}>{t("Tasks are stored locally. Run a queued task through Atlas to create a private server-side team run; local queue status and server execution status remain distinct.")}</Text>{tasks.length===0?<View style={s.card}><Text style={s.cardTitle}>{t("No tasks yet")}</Text><Text style={s.copy}>{t("Create a task from Home.")}</Text></View>:tasks.slice().sort((a,b)=>(a.priority===b.priority?b.createdAt.localeCompare(a.createdAt):a.priority==="urgent"?-1:1)).map(t=><View key={t.id} style={s.card}><View style={s.taskTop}><Text style={s.label}>{t.mode.toUpperCase()}</Text><Text style={t.priority==="urgent"?s.urgent:s.small}>{t.priority==="urgent"?"HIGHEST PRIORITY":"NORMAL"}</Text></View><Text style={s.cardTitle}>{t.title}</Text><Text style={s.small}>First coordinator: {byId[t.assignedTo].name} · {new Date(t.createdAt).toLocaleString()}</Text><Text style={t.status==="completed"?s.accent:t.status==="failed"?s.warning:s.queued}>● {t.status.toUpperCase()}{t.status==="queued"?" LOCALLY":""}</Text>{t.requiresApproval?<Text style={s.small}>Implementation may require explicit owner approval; agent planning does not grant approval.</Text>:null}{t.status==="queued" ? <TouchableOpacity disabled={!ownerToken||!gatewayBaseUrl||teamBusy} onPress={()=>{void runCoordinatedTeam(t);}} style={[s.button,(!ownerToken||!gatewayBaseUrl||teamBusy)&&s.disabled]}><Text style={s.buttonText}>{t.priority==="urgent"?"RUN HIGHEST PRIORITY VIA ATLAS →":"RUN VIA ATLAS →"}</Text></TouchableOpacity> : null}{t.status==="running" ? <TouchableOpacity onPress={()=>teamAbortRef.current?.abort()} style={[s.button,{backgroundColor:"#53323a"}]}><Text style={[s.buttonText,{color:"#ffe2e7"}]}>CANCEL TEAM RUN</Text></TouchableOpacity> : null}</View>)}</> : null}
       {tab==="projects" ? <>
         <Text style={s.section}>{t("Private Project Workspace")}</Text>
-        <Text style={s.hint}>Projects are isolated by your signed owner session. The current starter service creates and deletes reviewed templates; source browsing, file editing, agent file access and isolated build execution are not connected yet.</Text>
+        <Text style={s.hint}>Projects are isolated by your signed owner session. Agents can prepare bounded file-change proposals; nothing is written until you inspect the complete preview and explicitly approve it. Isolated builds are still pending.</Text>
         <View style={s.card}>
           <Text style={s.label}>CREATE PROJECT</Text>
           <TextInput value={projectName} onChangeText={setProjectName} maxLength={60} autoCapitalize="words" placeholder="Project name" placeholderTextColor="#71809d" style={[s.input,{minHeight:46,marginTop:10}]}/>
@@ -1606,7 +1674,7 @@ export default function App() {
           <Text style={s.small}>{projectMessage}</Text>
           <View style={s.taskTop}><Text style={s.label}>YOUR PROJECTS</Text><TouchableOpacity disabled={!ownerToken||projectBusy} onPress={()=>{void refreshProjects();}}><Text style={s.accent}>REFRESH</Text></TouchableOpacity></View>
           {projects.length===0?<Text style={s.copy}>No private projects loaded.</Text>:projects.map(project=><View key={project.projectId} style={[s.command,{alignItems:"center"}]}>
-            <TouchableOpacity onPress={()=>{setSelectedProjectId(project.projectId);setProjectFiles([]);setProjectFilePreview(null);void loadProjectFiles(project.projectId);}} style={{flex:1,marginRight:8}}>
+            <TouchableOpacity onPress={()=>{setSelectedProjectId(project.projectId);setProjectFiles([]);setProjectFilePreview(null);setProjectProposalPreview(null);void loadProjectFiles(project.projectId);void refreshProjectProposals(project.projectId);}} style={{flex:1,marginRight:8}}>
               <Text style={s.commandText}>{project.name}{selectedProjectId===project.projectId?" · ACTIVE":""}</Text>
               <Text style={s.small}>{project.templateId} · {new Date(project.updatedAt).toLocaleString()}</Text>
             </TouchableOpacity>
@@ -1624,7 +1692,24 @@ export default function App() {
               <Text selectable style={s.copy}>{projectFilePreview.content}</Text>
               <TouchableOpacity onPress={()=>setProjectFilePreview(null)} style={s.button}><Text style={s.buttonText}>CLOSE PREVIEW</Text></TouchableOpacity>
             </View>:null}
-            <Text style={s.small}>Project metadata can be attached to team requests. Agents still cannot read or modify these files directly; edits require a future owner-reviewed proposal workflow.</Text>
+            <Text style={s.label}>EDIT DRAFT · NOT SAVED YET</Text>
+              <TextInput value={projectEditDraft} onChangeText={setProjectEditDraft} multiline maxLength={64000} autoCapitalize="none" autoCorrect={false} style={[s.input,{minHeight:150,marginTop:8}]} />
+              <TouchableOpacity disabled={!ownerToken||projectBusy||!projectEditDraft.trim()} onPress={()=>{void createProjectEditProposal();}} style={[s.button,(!ownerToken||projectBusy||!projectEditDraft.trim())&&s.disabled]}><Text style={s.buttonText}>{projectBusy?"PLEASE WAIT…":"SAVE AS PENDING EDIT PROPOSAL →"}</Text></TouchableOpacity>
+              <Text style={s.label}>OWNER REVIEW QUEUE</Text>
+              {projectProposals.length===0?<Text style={s.small}>No edit proposals for this project.</Text>:projectProposals.map(item=><TouchableOpacity key={item.proposalId} onPress={()=>{void previewProjectEditProposal(item.proposalId);}} style={s.command}><View style={{flex:1,marginRight:8}}><Text style={s.commandText}>{item.path}</Text><Text style={s.small}>{item.status.toUpperCase()} · expires {new Date(item.expiresAt).toLocaleString()}</Text></View><Text style={s.accent}>PREVIEW</Text></TouchableOpacity>)}
+              {projectProposalPreview?<View style={s.card}>
+                <Text style={s.label}>PROPOSED CHANGE · {projectProposalPreview.status.toUpperCase()}</Text>
+                <Text style={s.commandText}>{projectProposalPreview.path}</Text>
+                <Text style={s.small}>Base SHA-256: {projectProposalPreview.baseSha256}</Text>
+                <Text style={s.small}>Proposed SHA-256: {projectProposalPreview.proposedSha256}</Text>
+                <Text selectable style={s.copy}>{projectProposalPreview.preview}</Text>
+                {projectProposalPreview.status==="pending"?<>
+                  <TouchableOpacity disabled={projectBusy} onPress={()=>confirmProjectEditDecision(true)} style={[s.button,projectBusy&&s.disabled]}><Text style={s.buttonText}>APPROVE EXACT PREVIEW</Text></TouchableOpacity>
+                  <TouchableOpacity disabled={projectBusy} onPress={()=>confirmProjectEditDecision(false)} style={[s.button,{backgroundColor:"#53323a"},projectBusy&&s.disabled]}><Text style={[s.buttonText,{color:"#ffe2e7"}]}>REJECT PROPOSAL</Text></TouchableOpacity>
+                </>:null}
+                <TouchableOpacity onPress={()=>setProjectProposalPreview(null)} style={s.button}><Text style={s.buttonText}>CLOSE PROPOSAL PREVIEW</Text></TouchableOpacity>
+              </View>:null}
+              <Text style={s.small}>Agent-generated proposals are not auto-applied. Approval checks the original file hash and refuses stale changes. Agents still cannot execute arbitrary shell commands or run builds.</Text>
           </>:null}
         </View>
       </> : null}
