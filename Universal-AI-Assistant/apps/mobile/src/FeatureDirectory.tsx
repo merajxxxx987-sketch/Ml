@@ -76,7 +76,7 @@ export default function FeatureDirectory({ onNavigate, language }: { onNavigate:
       {FILTERS.map(item => <TouchableOpacity key={item} onPress={() => setFilter(item)} accessibilityRole="button" accessibilityState={{ selected:filter===item }}
         style={{ paddingHorizontal:13, paddingVertical:8, borderRadius:18, backgroundColor:filter===item?"#8ba6ed":"#1a2942", borderWidth:1, borderColor:filter===item?"#a9bfff":"#2c3c58" }}>
         <Text style={{ color:filter===item?"#10182b":"#b8c6df", fontSize:10, fontWeight:"900" }}>{label(item)}</Text>
-      </TouchableOpacity>; })}
+      </TouchableOpacity>)}
     </View>
     <View style={{ flexDirection:"row", flexWrap:"wrap", justifyContent:"space-between" }}>
       {visible.map(item => { const localized = language === "bn" ? bnFeatures[item.id] : undefined; return <TouchableOpacity key={item.id} onPress={() => onNavigate(item.tab)} accessibilityRole="button"
@@ -90,7 +90,7 @@ export default function FeatureDirectory({ onNavigate, language }: { onNavigate:
         <Text style={{ color:"#f0f4ff", fontSize:12, fontWeight:"900", marginTop:10 }}>{localized?.title ?? item.title}</Text>
         <Text style={{ color:"#9cabc7", fontSize:10, lineHeight:15, marginTop:5, flex:1 }}>{localized?.description ?? item.description}</Text>
         <Text style={{ color:"#a9c0ff", fontSize:9, fontWeight:"900", marginTop:8 }}>{label("OPEN SECTION")}  ›</Text>
-      </TouchableOpacity>)}
+      </TouchableOpacity>; })}
     </View>
     {visible.length===0 ? <Text style={{ color:"#aab7d1", fontSize:12, paddingVertical:20 }}>{label("No matching feature. Try another word.")}</Text> : null}
   </View>;
