@@ -113,5 +113,14 @@ class TeamRunStoreTests(unittest.TestCase):
         self.assertEqual(rejected_loaded["status"], "failed")
         self.assertEqual(rejected_loaded["errorCode"], "review_not_approved")
 
+        malformed = team_run_store.create_run(actor_id="owner", workspace_id="personal", goal="Malformed review")
+        team_run_store.mark_running(malformed["runId"], "owner", "personal")
+        team_run_store.finish_run(malformed["runId"], "owner", "personal", {
+            "accepted": True, "completed": 1, "total": 1, "reviewStatus": ["passed"]
+        })
+        self.assertEqual(team_run_store.get_run(
+            malformed["runId"], "owner", "personal"
+        )["status"], "failed")
+
 if __name__ == "__main__":
     unittest.main()
