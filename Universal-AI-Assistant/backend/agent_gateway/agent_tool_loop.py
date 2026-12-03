@@ -38,8 +38,40 @@ def parse_agent_envelope(raw: str) -> dict:
         raise ToolLoopProtocolError("Invalid tool-call envelope.")
     if not isinstance(arguments, dict):
         raise ToolLoopProtocolError("Tool arguments must be a bounded JSON object.")
+    # json.loads accepts arbitrarily deep arrays and lone UTF-16 surrogate
+    # escapes. Walk iteratively before serialization so hostile inputs cannot
+    # consume unbounded recursion or reach downstream tools as invalid UTF-8.
+    stack = [(arguments, 0)]
+    node_count = 0
+    while stack:
+        item, depth = stack.pop()
+        node_count += 1
+        if depth > 32 or node_count > 10_000:
+            raise ToolLoopProtocolError("Tool arguments exceed structural limits.")
+        if isinstance(item, dict):
+            for key, child in item.items():
+                try:
+                    key.encode("utf-8")
+                except UnicodeEncodeError as error:
+                    raise ToolLoopProtocolError("Tool argument keys must be valid UTF-8.") from error
+                stack.append((child, depth + 1))
+        elif isinstance(item, list):
+            stack.extend((child, depth + 1) for child in item)
+        elif isinstance(item, str):
+            try:
+                item.encode("utf-8")
+            except UnicodeEncodeError as error:
+                raise ToolLoopProtocolError("Tool argument strings must be valid UTF-8.") from error
+        elif item is None or type(item) in (bool, int):
+            continue
+        elif type(item) is float:
+            import math
+            if not math.isfinite(item):
+                raise ToolLoopProtocolError("Tool arguments must contain finite JSON numbers.")
+        else:
+            raise ToolLoopProtocolError("Tool arguments contain an unsupported JSON value.")
     try:
-        argument_size = len(json.dumps(arguments, ensure_ascii=False).encode("utf-8"))
+        argument_size = len(json.dumps(arguments, ensure_ascii=False, allow_nan=False).encode("utf-8"))
     except (TypeError, ValueError, UnicodeEncodeError, RecursionError) as error:
         raise ToolLoopProtocolError("Tool arguments must contain valid UTF-8 JSON values.") from error
     if argument_size > 64_000:
@@ -65,6 +97,12 @@ async def run_tool_loop(
         envelope = parse_agent_envelope(response["text"])
         if envelope["type"] == "final":
             return {"text": envelope["text"], "toolCalls": executions, "finishReason": "stop"}
+        if max_tool_calls == 0:
+            return {
+                "text": "This agent is not permitted to execute tools. I stopped the request without running an operation.",
+                "toolCalls": executions,
+                "finishReason": "tool_failed",
+            }
         if len(executions) >= max_tool_calls:
             break
         result = await execute_tool(envelope["operation"], len(executions) + 1, envelope["arguments"])
