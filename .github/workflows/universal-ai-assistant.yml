@@ -88,7 +88,7 @@ jobs:
           for attempt in 1 2 3; do
             echo "Gradle build attempt $attempt/3"
             set +e
-            ./gradlew --no-daemon --max-workers=1 --no-build-cache -Dorg.gradle.parallel=false -PreactNativeArchitectures=arm64-v8a assembleDebug 2>&1 | tee "$RUNNER_TEMP/gradle-attempt-$attempt.log"
+            ./gradlew --no-daemon --max-workers=2 --build-cache -Dorg.gradle.parallel=true -Dorg.gradle.caching=true -PreactNativeArchitectures=arm64-v8a assembleDebug 2>&1 | tee "$RUNNER_TEMP/gradle-attempt-$attempt.log"
             status=${PIPESTATUS[0]}
             set -e
             if [ "$status" -eq 0 ]; then
