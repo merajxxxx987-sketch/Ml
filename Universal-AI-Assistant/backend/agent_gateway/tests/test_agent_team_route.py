@@ -177,7 +177,8 @@ class AgentTeamRouteTests(unittest.TestCase):
                 if status["status"] == "completed":
                     break
                 time.sleep(0.02)
-        self.assertEqual(status["status"], "completed", status)
+        self.assertEqual(status["status"], "failed", status)
+        self.assertEqual(status["errorCode"], "team_incomplete")
         self.assertEqual(status["report"]["executions"][0]["status"], "failed")
         self.assertEqual(status["report"]["reviewStatus"], "failed")
         events = self.client.get("/v1/teams/" + run_id + "/events", headers={
