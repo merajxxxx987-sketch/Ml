@@ -154,9 +154,11 @@ export default function App() {
       setWorkerTools({});
       setWorkerProbeMessage("Owner session locked. Private worker details are hidden.");
       setGithubBridgeMessage("Owner session locked. Build status is hidden.");
-    }
       setChatConversations([]);
       setChatConversationId(null);
+      setAgentConfigs({});
+      setAgentConfigMessage("Owner session is locked. Agent controls are hidden.");
+    }
   }, [ownerToken]);
 
   useEffect(() => {
