@@ -1196,6 +1196,39 @@ class AgentGatewayTests(unittest.TestCase):
             self.assertEqual(app._provider_config("openrouter")["url"], "https://openrouter.ai/api/v1")
 
 
+    def test_owner_scoped_persistent_conversation_routes(self):
+        secret = "session-signing-secret-that-is-at-least-32-bytes"
+        token = self.make_session(secret)
+        headers = {"Authorization": "Bearer " + token}
+        with patch.dict(os.environ, {
+            "UAA_SESSION_SIGNING_SECRET": secret,
+            "UAA_SESSION_DB_PATH": self.temp.name + "/sessions.sqlite3",
+            "UAA_CHAT_DB_PATH": self.temp.name + "/chat.sqlite3",
+        }, clear=True):
+            denied = self.client.get("/v1/conversations")
+            created = self.client.post("/v1/conversations", headers=headers, json={
+                "title": "My private chat", "agentId": "mira",
+                "messages": [{"role": "user", "content": "Hello"},
+                             {"role": "assistant", "content": "Hi", "agentId": "mira"}],
+            })
+            self.assertEqual(denied.status_code, 401)
+            self.assertEqual(created.status_code, 201, created.text)
+            conversation_id = created.json()["conversationId"]
+            listed = self.client.get("/v1/conversations", headers=headers)
+            loaded = self.client.get("/v1/conversations/" + conversation_id, headers=headers)
+            self.assertEqual(len(listed.json()["conversations"]), 1)
+            self.assertEqual(loaded.json()["messages"][0]["content"], "Hello")
+            updated = self.client.put("/v1/conversations/" + conversation_id, headers=headers, json={
+                "title": "Updated chat", "agentId": "echo",
+                "messages": [{"role": "user", "content": "Translate"}],
+            })
+            self.assertEqual(updated.status_code, 200)
+            self.assertEqual(updated.json()["agentId"], "echo")
+            removed = self.client.delete("/v1/conversations/" + conversation_id, headers=headers)
+            self.assertEqual(removed.json(), {"deleted": True})
+            missing = self.client.get("/v1/conversations/" + conversation_id, headers=headers)
+            self.assertEqual(missing.status_code, 404)
+
     def make_session(self, secret, **overrides):
         now = int(time.time())
         claims = {
