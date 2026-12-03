@@ -100,6 +100,42 @@ class AgentGatewayTests(unittest.TestCase):
             self.assertEqual(deleted.status_code, 200)
             self.assertTrue(deleted.json()["deleted"])
 
+    def test_artifact_download_requires_owner_and_scanner_approval(self):
+        import zipfile
+        from io import BytesIO
+        secret = "owner-session-signing-secret-at-least-32-bytes"
+        token = self.make_session(secret)
+        archive = BytesIO()
+        with zipfile.ZipFile(archive, "w") as output:
+            output.writestr("src/Main.java", "class Main {}")
+        payload = archive.getvalue()
+        with patch.dict(os.environ, {
+            "UAA_SESSION_SIGNING_SECRET": secret,
+            "UAA_ARTIFACT_ROOT": self.temp.name + "/download-artifacts",
+            "UAA_ARTIFACT_DB_PATH": self.temp.name + "/download-artifacts.sqlite3",
+        }, clear=False):
+            uploaded = self.client.post(
+                "/v1/admin/artifacts?kind=source_archive&filename=jadx-output.zip",
+                content=payload,
+                headers={"Authorization": "Bearer " + token,
+                         "Content-Type": "application/zip"},
+            )
+            self.assertEqual(uploaded.status_code, 200, uploaded.text)
+            artifact_id = uploaded.json()["artifactId"]
+            url = "/v1/admin/artifacts/" + artifact_id + "/download"
+            self.assertEqual(self.client.get(url).status_code, 401)
+            quarantined = self.client.get(url, headers={"Authorization": "Bearer " + token})
+            self.assertEqual(quarantined.status_code, 409)
+
+            with sqlite3.connect(self.temp.name + "/download-artifacts.sqlite3") as db:
+                db.execute("UPDATE artifacts SET status='approved' WHERE artifact_id=?", (artifact_id,))
+                db.commit()
+            downloaded = self.client.get(url, headers={"Authorization": "Bearer " + token})
+            self.assertEqual(downloaded.status_code, 200, downloaded.text)
+            self.assertEqual(downloaded.content, payload)
+            self.assertIn("attachment;", downloaded.headers.get("content-disposition", ""))
+            self.assertEqual(downloaded.headers.get("cache-control"), "no-store")
+
     def test_broker_job_requires_approved_owned_artifact_and_is_idempotent(self):
         import zipfile
         from io import BytesIO
