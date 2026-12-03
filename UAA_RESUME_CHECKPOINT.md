@@ -414,3 +414,11 @@ These are CI checks only. They do not prove a live provider, deployed gateway, p
 - Added regression tests for successful packaging into a quarantined artifact, denial of worker access before scan approval, worker-reported file-count mismatch, and symlink rejection.
 - Important: this does NOT yet provide an owner download route or automatically scan/approve the generated archive. The artifact remains quarantined and inaccessible to workers until the existing trusted source-scanner workflow approves it. Owner-authorized download is a separate next integration task.
 - Changes are committed on work/universal-ai-assistant-foundation; main remains untouched. Tests have been added but have NOT been executed locally or in CI at the time of this checkpoint. No live JADX/APKTool run or device test has been performed.
+
+
+## Owner-authorized artifact download — 2026-12-03
+- Added GET /v1/admin/artifacts/{artifact_id}/download, protected by the signed owner session and exact actor/workspace lookup.
+- Download is denied while an artifact is quarantined, rejected, deleted, expired or otherwise not scanner-approved. The route reuses ArtifactStore.open_for_worker, which rechecks retention and SHA-256 before streaming bytes.
+- Responses use attachment disposition, no-store caching, nosniff, bounded streaming chunks and server-side file-handle cleanup. No public object URL or client-supplied storage path is exposed.
+- Added gateway regression coverage for unauthenticated denial, quarantine denial and approved-owner download response. The test marks the metadata approved directly to isolate the download gate; it is not a real scanner integration test.
+- This creates the secure owner download path after a trusted scanner approval. The generated JADX/APKTool ZIP still requires a real configured source-scanner policy and live scanner before it can be approved. CI has not run for the latest head; tests remain unexecuted.
