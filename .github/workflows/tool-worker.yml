@@ -94,9 +94,9 @@ jobs:
           docker run --rm uaa-security-scan:test gitleaks version
           docker run --rm uaa-security-scan:test trivy --version
           set +e
-          docker run --rm --volume "$GITHUB_WORKSPACE:/repo:ro" --volume "$RUNNER_TEMP:/reports" --entrypoint gitleaks uaa-security-scan:test dir /repo --redact --report-format json --report-path /reports/gitleaks-dir.json
+          docker run --rm --user "$(id -u):$(id -g)" --volume "$GITHUB_WORKSPACE:/repo:ro" --volume "$RUNNER_TEMP:/reports:rw" --entrypoint gitleaks uaa-security-scan:test dir /repo --redact --report-format json --report-path /reports/gitleaks-dir.json
           dir_status=$?
-          docker run --rm --volume "$GITHUB_WORKSPACE:/repo:ro" --volume "$RUNNER_TEMP:/reports" --entrypoint gitleaks uaa-security-scan:test git /repo --redact --report-format json --report-path /reports/gitleaks-git.json
+          docker run --rm --user "$(id -u):$(id -g)" --volume "$GITHUB_WORKSPACE:/repo:ro" --volume "$RUNNER_TEMP:/reports:rw" --entrypoint gitleaks uaa-security-scan:test git /repo --redact --report-format json --report-path /reports/gitleaks-git.json
           git_status=$?
           set -e
           python - <<'PY'
