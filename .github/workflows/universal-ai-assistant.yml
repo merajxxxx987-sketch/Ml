@@ -20,21 +20,14 @@ jobs:
         working-directory: Universal-AI-Assistant/apps/mobile
     steps:
       - uses: actions/checkout@v4
-      - name: Reclaim disposable hosted-runner disk space
+      - name: Check available hosted-runner disk space
         shell: bash
         run: |
           set -euo pipefail
-          echo "Disk before cleanup:"
           df -h /
-          echo "Largest top-level directories:"
-          sudo du -xhd1 /usr /opt /home /root 2>/dev/null | sort -h | tail -n 30 || true
-          # These preinstalled toolchains are not used by this Android build.
-          sudo rm -rf /usr/share/dotnet /usr/local/share/boost /opt/ghc
-          # No Docker images or volumes are needed by this job.
-          docker system prune --all --force --volumes || true
-          sudo apt-get clean
-          echo "Disk after cleanup:"
-          df -h /
+          # Keep the preinstalled toolchains and Docker cache intact. The
+          # hosted runner has ample free space; broad recursive scans and
+          # docker system prune only delay Android dependency installation.
       - uses: actions/setup-node@v4
         with:
           node-version: 22
