@@ -588,7 +588,7 @@ export async function fetchBrokerArtifactJob(
 export function getOwnedArtifactDownloadRequest(
   session: AgentGatewaySession, artifactId: string
 ): {url: string; headers: Record<string,string>} {
-  if (!/^[0-9a-f-]{36}$/i.test(artifactId)) throw new Error("Artifact identifier is invalid.");
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(artifactId)) throw new Error("Artifact identifier is invalid.");
   return {
     url: endpoint(session, "/v1/admin/artifacts/" + encodeURIComponent(artifactId) + "/download"),
     headers: {
