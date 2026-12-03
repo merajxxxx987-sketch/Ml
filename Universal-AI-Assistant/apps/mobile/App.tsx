@@ -1408,7 +1408,7 @@ export default function App() {
         </View>
         <Text style={s.section}>{t("Talk to a specialist agent")}</Text>
         <View style={s.card}>
-          <Text style={s.copy}>Requests go through your private gateway. Tool calls are bound to the currently selected scanner-approved artifact; the model cannot choose file paths or shell commands. Conversation history is stored in your private owner workspace and hidden when you lock.</Text>
+          <Text style={s.copy}>{t("Requests go through your private gateway. Tool calls are bound to the currently selected scanner-approved artifact; the model cannot choose file paths or shell commands. Conversation history is stored in your private owner workspace and hidden when you lock.")}</Text>
           <View style={{flexDirection:"row",gap:8,marginTop:10}}>
             <TouchableOpacity onPress={startNewChat} style={[s.button,{flex:1,marginTop:0}]}><Text style={s.buttonText}>{t("NEW CHAT")}</Text></TouchableOpacity>
             <TouchableOpacity disabled={!ownerToken} onPress={()=>{void refreshChatHistory();}} style={[s.button,{flex:1,marginTop:0},!ownerToken&&s.disabled]}><Text style={s.buttonText}>{t("REFRESH HISTORY")}</Text></TouchableOpacity>
@@ -1424,20 +1424,20 @@ export default function App() {
             </TouchableOpacity>)}
           </View>
           <Text style={s.small}>Selected: {byId[chatAgent].name} · {byId[chatAgent].title}</Text>
-          <Text style={s.label}>ARTIFACT CONTEXT</Text>
+          <Text style={s.label}>{t("ARTIFACT CONTEXT")}</Text>
           <Text style={s.small}>{ownedArtifact?.status==="approved"
             ? ownedArtifact.kind.toUpperCase()+" · "+ownedArtifact.originalName+" · attached to this agent request"
-            : "No approved artifact selected. Normal conversation is available; worker tools will be rejected until an approved artifact is attached in Admin."}</Text>
+            : t("No approved artifact selected. Normal conversation is available; worker tools will be rejected until an approved artifact is attached in Admin.")}</Text>
           {chatMessages.map((message,index)=><View key={index} style={[s.card,{backgroundColor:message.role==="user"?"#1c2a43":"#111a2d",marginTop:9}]}>
             <Text style={s.label}>{message.role==="user"?"YOU":byId[message.agentId ?? chatAgent].name.toUpperCase()}</Text>
             <Text selectable style={s.copy}>{message.content}</Text>
           </View>)}
-          <TextInput value={chatInput} onChangeText={setChatInput} multiline placeholder="Ask your selected agent…" placeholderTextColor="#71809d" style={s.input}/>
+          <TextInput value={chatInput} onChangeText={setChatInput} multiline placeholder={t("Ask your selected agent…")} placeholderTextColor="#71809d" style={s.input}/>
           <TouchableOpacity disabled={chatBusy||!chatInput.trim()} onPress={sendAgentMessage} style={[s.button,(chatBusy||!chatInput.trim())&&s.disabled]}>
-            <Text style={s.buttonText}>{chatBusy?"AGENT IS WORKING…":"SEND TO "+byId[chatAgent].name.toUpperCase()+" →"}</Text>
+            <Text style={s.buttonText}>{chatBusy?t("AGENT IS WORKING…"):t("SEND TO")+" "+byId[chatAgent].name.toUpperCase()+" →"}</Text>
           </TouchableOpacity>
           <Text style={s.small}>{chatMessage}</Text>
-          {chatMessages.some(message=>message.role==="assistant"&&message.content.trim()) ? <TouchableOpacity onPress={saveLastAgentLesson} disabled={personalMemories.length>=100} style={[s.button,personalMemories.length>=100&&s.disabled,{backgroundColor:"#314a70"}]}><Text style={[s.buttonText,{color:"#edf2ff"}]}>SAVE LAST AGENT REPLY TO MY AI MEMORY</Text></TouchableOpacity> : null}
+          {chatMessages.some(message=>message.role==="assistant"&&message.content.trim()) ? <TouchableOpacity onPress={saveLastAgentLesson} disabled={personalMemories.length>=100} style={[s.button,personalMemories.length>=100&&s.disabled,{backgroundColor:"#314a70"}]}><Text style={[s.buttonText,{color:"#edf2ff"}]}>{t("SAVE LAST AGENT REPLY TO MY AI MEMORY")}</Text></TouchableOpacity> : null}
         </View>
         <Text style={s.section}>{t("Agent management")}</Text>
         <View style={s.card}>
