@@ -31,6 +31,13 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+      - name: Cache npm download packages
+        uses: actions/cache@v4
+        with:
+          path: ~/.npm
+          key: ${{ runner.os }}-uaa-mobile-npm-${{ hashFiles('Universal-AI-Assistant/apps/mobile/package.json', 'Universal-AI-Assistant/packages/agent-core/package.json') }}
+          restore-keys: |
+            ${{ runner.os }}-uaa-mobile-npm-
       - name: Install mobile dependencies
         run: npm install --no-audit --no-fund
       - name: Typecheck mobile app
@@ -75,6 +82,11 @@ jobs:
           echo '--- app/build.gradle ---'
           sed -n '1,200p' app/build.gradle
       - uses: gradle/actions/setup-gradle@v4
+        with:
+          # PR builds can reuse and update this PR's merge-ref cache.
+          # The default is read-only on non-default branches, which prevented
+          # Gradle's newly generated native-build state from being saved.
+          cache-read-only: false
       - name: Free unused Android emulator images
         run: |
           df -h /
