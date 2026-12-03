@@ -56,7 +56,7 @@ npm --workspace universal-ai-assistant-mobile run start
 
 The private agent gateway can be run separately from `backend/agent_gateway`; see its README. A local development gateway token is not suitable for an APK or public deployment.
 
-This is source code, not a verified APK. APK generation and real-device verification remain release steps.
+GitHub Actions has successfully generated and verified an ARM64 debug APK for commit `9674031aef0eded383230893b0c4cfea3a53a61f` and uploaded it as the `universal-ai-assistant-debug-apk` artifact (about 60.2 MiB; temporary CI artifact). This is not a signed production release. Installation and fingerprint/PIN-pattern fallback testing on the Redmi 13C, private gateway/worker deployment and live provider execution remain release gates.
 
 
 ## Owner artifact workspace
