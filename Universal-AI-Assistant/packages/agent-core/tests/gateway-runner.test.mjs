@@ -52,9 +52,10 @@ test("Skeptic cannot review a plan when Skeptic was one of its assignees", async
   }), { status: 200, headers: { "Content-Type": "application/json" } });
   try {
     const report = await executeRemotePlan(session, plan("skeptic", true));
-    assert.equal(report.executions[0].status, "completed");
+    assert.equal(report.accepted, false);
+    assert.deepEqual(report.executions, []);
     assert.equal(report.reviewStatus, "failed");
-    assert.match(report.errors[0], /cannot independently review/);
+    assert.match(report.errors[0], /Skeptic must remain unassigned/);
   } finally {
     globalThis.fetch = originalFetch;
   }
