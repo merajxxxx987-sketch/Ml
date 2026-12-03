@@ -300,5 +300,59 @@ class AgentTeamRouteTests(unittest.TestCase):
         )
         self.assertEqual(denied.status_code, 403)
 
+
+    def test_gateway_runs_all_eight_specialists_then_independent_skeptic(self):
+        specialist_ids = ["mira", "scout", "echo", "verity", "atlas", "pixel", "forge", "sentinel"]
+        prompts = []
+        async def fake_run(agent_id, request, principal):
+            prompt = request.messages[0].content
+            prompts.append((agent_id, prompt))
+            if agent_id == "skeptic":
+                for specialist in specialist_ids:
+                    self.assertIn("Finding from " + specialist, prompt)
+                return {"text": json.dumps({
+                    "approved": True, "summary": "Eight specialist results reviewed.", "findings": []
+                }), "finishReason": "stop"}
+            return {"text": "Finding from " + agent_id, "provider": "gemini",
+                    "finishReason": "stop", "toolCalls": []}
+
+        tasks = []
+        previous = None
+        for specialist in specialist_ids:
+            task_id = "full-" + specialist
+            item = {"id": task_id, "title": "Work: " + specialist,
+                    "description": "Complete the " + specialist + " specialist stage.",
+                    "assignedTo": specialist}
+            if previous:
+                item["dependsOn"] = [previous]
+            tasks.append(item)
+            previous = task_id
+
+        token = self.owner_token()
+        with patch.object(app, "_run_agent", new=AsyncMock(side_effect=fake_run)) as runner:
+            response = self.client.post("/v1/teams/run", headers={
+                "Authorization": "Bearer " + token
+            }, json={"goal": "Full specialist integration", "tasks": tasks})
+            self.assertEqual(response.status_code, 202, response.text)
+            run_id = response.json()["runId"]
+            deadline = time.monotonic() + 5
+            status = None
+            while time.monotonic() < deadline:
+                status = self.client.get("/v1/teams/" + run_id, headers={
+                    "Authorization": "Bearer " + token
+                }).json()
+                if status["status"] in {"completed", "failed", "cancelled"}:
+                    break
+                time.sleep(0.02)
+
+        self.assertEqual(status["status"], "completed", status)
+        self.assertEqual(status["report"]["completed"], 8)
+        self.assertEqual(status["report"]["total"], 8)
+        self.assertEqual(status["report"]["reviewStatus"], "passed")
+        self.assertEqual(runner.await_count, 9)
+        self.assertEqual([agent for agent, _ in prompts], specialist_ids + ["skeptic"])
+        for index in range(1, len(specialist_ids)):
+            self.assertIn("Finding from " + specialist_ids[index - 1], prompts[index][1])
+
 if __name__ == "__main__":
     unittest.main()
