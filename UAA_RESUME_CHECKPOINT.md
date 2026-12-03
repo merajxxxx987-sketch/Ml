@@ -422,3 +422,10 @@ These are CI checks only. They do not prove a live provider, deployed gateway, p
 - Responses use attachment disposition, no-store caching, nosniff, bounded streaming chunks and server-side file-handle cleanup. No public object URL or client-supplied storage path is exposed.
 - Added gateway regression coverage for unauthenticated denial, quarantine denial and approved-owner download response. The test marks the metadata approved directly to isolate the download gate; it is not a real scanner integration test.
 - This creates the secure owner download path after a trusted scanner approval. The generated JADX/APKTool ZIP still requires a real configured source-scanner policy and live scanner before it can be approved. CI has not run for the latest head; tests remain unexecuted.
+
+
+## Mobile reverse-output handoff — 2026-12-03
+- Confirmed the gateway already has a trusted `/v1/admin/artifacts/{id}/scan` route: source ZIPs use the private source scanner (Semgrep, Gitleaks, Trivy) and a server-configured explicit verdict policy. Missing policy/worker config fails closed; scanner failure leaves the artifact unavailable in quarantine.
+- Updated mobile `refreshArtifactJob`: after a successful JADX/APKTool broker job, it reads the bounded `output_artifact.artifact_id` metadata from the job result, refreshes the owner's artifact list, and selects the matching quarantined ZIP in the security workspace.
+- The existing SCAN QUARANTINED ARTIFACT action can then run the trusted source scanner; the existing status gate permits download only after approval through the owner-only download API added earlier.
+- No automatic scan is launched without the owner pressing the scan action; this keeps expensive multi-tool scanning explicit. No APK build or test execution has been performed.
