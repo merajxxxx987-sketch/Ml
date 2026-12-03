@@ -771,6 +771,62 @@ class AgentGatewayTests(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.json(), {"status": "ok"})
 
+    def test_provider_status_requires_owner_session_and_never_exposes_credentials(self):
+        secret = "provider-status-session-secret-at-least-32-bytes"
+        token = self.make_session(secret, jti="provider-status-session-0001")
+        denied = self.client.get("/v1/providers/status")
+        self.assertEqual(denied.status_code, 401)
+
+        provider_env = {
+            "UAA_FREE_ONLY": "true",
+            "UAA_ALLOW_FREE_TIER_DATA_SHARING": "false",
+            "GEMINI_API_KEY": "server-only-gemini-secret",
+            "GEMINI_MODEL": app.FREE_TIER_GEMINI_MODEL,
+            "QWEN_API_KEY": "server-only-qwen-secret",
+            "QWEN_MODEL": "qwen-test",
+            "GROQ_API_KEY": "server-only-groq-secret",
+            "GROQ_MODEL": "groq-test",
+            "OPENROUTER_API_KEY": "server-only-openrouter-secret",
+            "OPENROUTER_MODEL": "router-test",
+        }
+        with patch.dict(os.environ, provider_env, clear=True):
+            response = self.client.get("/v1/providers/status", headers={"Authorization": "Bearer " + token})
+        self.assertEqual(response.status_code, 200)
+        payload = response.json()
+        self.assertTrue(payload["freeOnly"])
+        self.assertFalse(payload["freeTierDataSharingAllowed"])
+        self.assertEqual(payload["credentialStorage"], "server-environment-only")
+        self.assertFalse(any(item["configured"] or item["eligible"] for item in payload["providers"].values()))
+        for secret_value in ("server-only-gemini-secret", "server-only-qwen-secret",
+                             "server-only-groq-secret", "server-only-openrouter-secret"):
+            self.assertNotIn(secret_value, response.text)
+
+    def test_provider_status_marks_only_consented_free_model_as_eligible(self):
+        secret = "provider-status-session-secret-at-least-32-bytes"
+        token = self.make_session(secret, jti="provider-status-session-0002")
+        provider_env = {
+            "UAA_FREE_ONLY": "true",
+            "UAA_ALLOW_FREE_TIER_DATA_SHARING": "true",
+            "GEMINI_API_KEY": "server-only-gemini-secret",
+            "GEMINI_MODEL": app.FREE_TIER_GEMINI_MODEL,
+            "QWEN_API_KEY": "server-only-qwen-secret",
+            "QWEN_MODEL": "qwen-test",
+            "GROQ_API_KEY": "server-only-groq-secret",
+            "GROQ_MODEL": "groq-test",
+            "OPENROUTER_API_KEY": "server-only-openrouter-secret",
+            "OPENROUTER_MODEL": "router-test",
+        }
+        with patch.dict(os.environ, provider_env, clear=True):
+            response = self.client.get("/v1/providers/status", headers={"Authorization": "Bearer " + token})
+        self.assertEqual(response.status_code, 200)
+        providers = response.json()["providers"]
+        self.assertTrue(providers["gemini"]["configured"])
+        self.assertTrue(providers["gemini"]["eligible"])
+        for provider in ("qwen", "groq", "openrouter"):
+            self.assertFalse(providers[provider]["configured"])
+            self.assertFalse(providers[provider]["eligible"])
+        self.assertNotIn("server-only-gemini-secret", response.text)
+
     def test_all_nine_agents_are_listed_without_leaking_secrets(self):
         response = self.client.get("/v1/agents", headers=self.headers())
         self.assertEqual(response.status_code, 200)
