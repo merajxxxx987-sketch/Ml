@@ -78,3 +78,10 @@ GitHub Actions has successfully generated and verified an ARM64 debug APK for co
 - Private gateway and worker Compose templates now define ingress/private-worker/broker-egress network separation, persistent data mounts and container hardening. They are templates only; no services, cloud database, object bucket, DNS or TLS CA have been provisioned.
 - The gateway currently runs one in-process team executor backed by private SQLite. Do not scale it horizontally; active runs are marked interrupted on restart.
 - Gemini free-tier execution is privacy-gated and remains disabled until the owner explicitly accepts the provider's free-tier data-sharing terms.
+
+
+## Admin priority orchestration
+- An urgent local task created with `Admin/` now runs a dependency-ordered specialist chain: Atlas → Mira → Scout → Echo → Verity → Pixel → Forge → Sentinel, followed by the separate Skeptic review.
+- Every stage receives the preceding specialist's bounded result as untrusted handoff data. Failed stages block dependent stages; the independent reviewer is not assigned as a normal task.
+- `Admin/` priority affects the local task queue ordering and selects the full specialist chain. It does not preempt an already-running team, bypass owner approval, or authorize repository writes or external actions.
+- Durable team history now marks the run failed, while retaining its bounded report, if a task is incomplete or the independent review is failed / changes-requested. Only a complete run with a passed or explicitly not-required review is marked completed.
