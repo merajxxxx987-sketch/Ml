@@ -1698,7 +1698,7 @@ export default function App() {
           <Text style={s.small}>{projectMessage}</Text>
           <View style={s.taskTop}><Text style={s.label}>YOUR PROJECTS</Text><TouchableOpacity disabled={!ownerToken||projectBusy} onPress={()=>{void refreshProjects();}}><Text style={s.accent}>REFRESH</Text></TouchableOpacity></View>
           {projects.length===0?<Text style={s.copy}>No private projects loaded.</Text>:projects.map(project=><View key={project.projectId} style={[s.command,{alignItems:"center"}]}>
-            <TouchableOpacity onPress={()=>{setSelectedProjectId(project.projectId);setProjectFiles([]);setProjectFilePreview(null);setProjectProposalPreview(null);void loadProjectFiles(project.projectId);void refreshProjectProposals(project.projectId);}} style={{flex:1,marginRight:8}}>
+            <TouchableOpacity onPress={()=>{setSelectedProjectId(project.projectId);setProjectFiles([]);setProjectFilePreview(null);setProjectEditDraft("");setProjectProposals([]);setProjectProposalPreview(null);void loadProjectFiles(project.projectId);void refreshProjectProposals(project.projectId);}} style={{flex:1,marginRight:8}}>
               <Text style={s.commandText}>{project.name}{selectedProjectId===project.projectId?" · ACTIVE":""}</Text>
               <Text style={s.small}>{project.templateId} · {new Date(project.updatedAt).toLocaleString()}</Text>
             </TouchableOpacity>
