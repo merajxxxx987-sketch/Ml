@@ -1034,6 +1034,34 @@ export function deleteRemoteConversation(
   return requestJson(session, "/v1/conversations/" + conversationId, {method:"DELETE"});
 }
 
+export interface RemoteAgentConfig {
+  agentId: AgentId;
+  enabled: boolean;
+  customInstructions: string;
+  providerPreference: ProviderId[];
+  updatedAt: string | null;
+}
+export function listRemoteAgentConfigs(
+  session: AgentGatewaySession
+): Promise<{agents: RemoteAgentConfig[]}> {
+  return requestJson(session, "/v1/admin/agents/config", {method:"GET"});
+}
+export function updateRemoteAgentConfig(
+  session: AgentGatewaySession,
+  agentId: AgentId,
+  config: Pick<RemoteAgentConfig, "enabled" | "customInstructions" | "providerPreference">
+): Promise<RemoteAgentConfig> {
+  if (!/^[a-z]+$/.test(agentId) || typeof config.enabled !== "boolean" ||
+      typeof config.customInstructions !== "string" || config.customInstructions.length > 2000 ||
+      !Array.isArray(config.providerPreference) || config.providerPreference.length < 1 ||
+      config.providerPreference.length > 4) {
+    throw new Error("Agent configuration is invalid.");
+  }
+  return requestJson(session, "/v1/admin/agents/" + agentId + "/config", {
+    method:"PUT", body:JSON.stringify(config)
+  });
+}
+
 export function fetchAgentDirectory(
   session: AgentGatewaySession,
   signal?: AbortSignal
