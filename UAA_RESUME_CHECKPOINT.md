@@ -495,3 +495,25 @@ These are CI checks only. They do not prove a live provider, deployed gateway, p
 - Added a unit test for retention CLI environment/configuration and output, plus isolated the artifact-delete gateway test's broker database path.
 - CI still fails before workflow steps start. Latest run listing at checkpoint time showed Agent Core, Tool Worker and diagnostic runs completing as failures within seconds; prior job metadata showed runner_id 0, empty runner name, no steps/logs. This means none of these new tests, mobile typecheck, Compose validation or builds have executed. The repository concurrency cancellation issue has been fixed, but the remaining Actions dispatch failure is external to app test code and still requires account Actions usage/permissions or GitHub Support investigation.
 - No local test runner, successful CI, APK build, deployment, signing or physical Redmi 13C test was available/performed. PR #1 remains Draft/Open/Unmerged and based on main; main was not modified.
+
+
+## Temporary public visibility + first real CI recovery — 2026-12-03
+- User confirmed the repository was made public temporarily and asked work to continue, with intent to make it private again when finished. Verified through GitHub repository metadata: `visibility=public`. No GitHub connector action is available to change repository visibility; when development is complete, the owner must use GitHub Settings → General → Danger Zone → Change repository visibility → Make private. Remember that making it private later does not erase clones, forks, caches or copies already made while public.
+- Current tree audit found only `.env.example` templates for environment files; values are blank or explicit placeholders. Recursive tree search found no checked-in `.pem`, `.key`, `.p12`, `.jks`, credential or actual `.env` files. This is not a complete scan of all historical commits or GitHub secret-scanning alerts. If any real credential was ever committed, rotate/revoke it; do not rely on later privatization.
+- Public visibility coincided with GitHub Actions runners becoming available again. Diagnostic run `47032489947` for commit `cd4bddf1910a56372c4a18819f8db3c97c3a6263` passed. It executed all four diagnostic steps; the prior zero-runner/no-step condition was no longer present.
+- Retrieved actual CI logs and fixed the failures found:
+  - Broker heartbeat staging test used an obsolete incomplete APK worker result; fixture now supplies the strict canonical APK name, SHA-256, size, manifest flag, entry count and sample entries.
+  - Tool argument parsing accepted extremely deep JSON arrays; now iterative validation limits nesting to 32 and nodes to 10,000, validates UTF-8 strings/keys, rejects non-finite numbers, then applies the 64KB serialized-size cap.
+  - A zero-tool-budget agent returned `tool_limit` for an attempted unauthorized tool call; it now fails closed as `tool_failed` without executing the tool.
+  - Cross-workspace deletion test previously tried a non-personal signed owner session, which is intentionally rejected by the owner-session policy before reaching artifact scoping. The test now overrides only the owner dependency to exercise the storage-layer workspace boundary and expects 404.
+  - Agent Core test expected a Skeptic-assigned plan to execute before failing independent review; current plan validation correctly rejects it before any task runs. Test now asserts that behavior.
+  - Tool-worker Compose validation now explicitly enables the `maintenance` profile and checks the fifth one-shot retention service, its volume, network isolation and absence of worker credentials.
+- Latest CI for commit `cd4bddf1910a56372c4a18819f8db3c97c3a6263`:
+  - Agent Core Unit Tests: SUCCESS.
+  - Agent Gateway security/provider tests: SUCCESS.
+  - Broker tests (139 tests) and broker consumer image: SUCCESS.
+  - Tool Worker workflow: SUCCESS (worker safety tests/base image, JADX/APKTool image, Android SDK/Gradle/ADB image, Semgrep/Gitleaks/Trivy image, MobSF Compose, private gateway Compose, private worker Compose, broker tests).
+  - Agent Core mobile job is still in progress at `Reclaim disposable hosted-runner disk space`; dependency install, TypeScript typecheck, Expo export and ARM64 debug APK build have not started yet as of this checkpoint. Do not claim mobile typecheck or APK build success.
+- No APK link is to be shared until the app is complete and agent communication/management requirements are verified. PR #1 remains Open/Draft/Unmerged, based on main; main is untouched.
+- Current active run IDs: Agent Core `47032489985`; Tool Worker `47032490039` (completed success); Diagnostic `47032489947` (completed success). Mobile job ID `144001041181`.
+- Next: monitor mobile job `144001041181`. If disk cleanup remains stuck, inspect its completed logs before changing the cleanup step; avoid cancelling an active build unless necessary. Then fix any Expo TypeScript/export/Gradle/APK failures, rerun CI, and only later handle private visibility manually with the owner.
