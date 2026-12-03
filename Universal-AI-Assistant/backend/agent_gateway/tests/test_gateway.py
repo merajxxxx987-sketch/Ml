@@ -70,6 +70,7 @@ class AgentGatewayTests(unittest.TestCase):
             "UAA_SESSION_SIGNING_SECRET": secret,
             "UAA_ARTIFACT_ROOT": self.temp.name + "/artifacts",
             "UAA_ARTIFACT_DB_PATH": self.temp.name + "/artifacts.sqlite3",
+            "UAA_JOB_DB_PATH": self.temp.name + "/artifact-delete-jobs.sqlite3",
         }, clear=False):
             denied = self.client.post(
                 "/v1/admin/artifacts?kind=apk&filename=sample.apk",
