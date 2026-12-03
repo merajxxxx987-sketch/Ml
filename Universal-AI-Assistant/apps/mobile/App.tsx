@@ -686,7 +686,7 @@ export default function App() {
       : teamGoalInput.trim();
     const selectedProject = projects.find(item=>item.projectId===selectedProjectId);
     const goalWithProject = selectedProject
-      ? goal + "\\nSelected UAA workspace: " + selectedProject.name + " (project " + selectedProject.projectId + "). This currently provides project metadata only; source-file reading/editing and isolated builds are not connected yet."
+      ? goal + "\nSelected UAA workspace: " + selectedProject.name + " (project " + selectedProject.projectId + "). This currently provides project metadata only; source-file reading/editing and isolated builds are not connected yet."
       : goal;
     if (!goalWithProject || teamBusy) return;
     if (!token || !baseUrl) {
@@ -728,7 +728,7 @@ export default function App() {
       const result = await runRemoteTeam(
         {baseUrl,accessToken:token},
         {
-          goal,
+          goal:goalWithProject,
           tasks,
           requireIndependentReview:true,
           ...(ownedArtifact?.status==="approved" ? {artifactId:ownedArtifact.artifactId} : {})
@@ -774,7 +774,7 @@ export default function App() {
       );
       setTeamMessage(result.completed+"/"+result.total+" agent tasks completed · independent review: "+result.reviewStatus);
       setChatMessages(current=>[...current,
-        {role:"user" as const,content:"TEAM REQUEST: "+goal},
+        {role:"user" as const,content:"TEAM REQUEST: "+goalWithProject},
         {role:"assistant" as const,content:lines.join("\n\n")}
       ].slice(-24));
     } catch (error) {
