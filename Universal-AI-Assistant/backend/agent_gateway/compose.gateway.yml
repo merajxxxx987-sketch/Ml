@@ -18,6 +18,8 @@ services:
       UAA_OBJECT_STORAGE_ENDPOINT: ${UAA_OBJECT_STORAGE_ENDPOINT:-}
       UAA_OBJECT_STORAGE_REGION: ${UAA_OBJECT_STORAGE_REGION:-auto}
       UAA_TEAM_RUN_DB_PATH: /data/uaa-team-runs.sqlite3
+      UAA_CHAT_DB_PATH: /data/uaa-chat.sqlite3
+      UAA_AGENT_CONFIG_DB_PATH: /data/uaa-agent-config.sqlite3
       UAA_ARTIFACT_ROOT: /broker-data/artifacts
       UAA_ARTIFACT_DB_PATH: /broker-data/uaa-artifacts.sqlite3
       UAA_JOB_DB_PATH: /broker-data/uaa-jobs.sqlite3
