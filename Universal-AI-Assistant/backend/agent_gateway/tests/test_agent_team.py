@@ -133,5 +133,34 @@ class AgentTeamTests(unittest.IsolatedAsyncioTestCase):
             await execute_team("goal", [malformed], run, require_review=False)
         self.assertFalse(called)
 
+
+    async def test_full_eight_agent_chain_hands_off_results_to_independent_skeptic(self):
+        agent_ids = ["mira", "scout", "echo", "verity", "atlas", "pixel", "forge", "sentinel"]
+        received = []
+        async def run(agent_id, task_id, prompt):
+            received.append((agent_id, task_id, prompt))
+            return {"agentId": agent_id, "taskId": task_id, "text": "Verified finding from " + agent_id}
+        async def review(agent_id, prompt):
+            self.assertEqual(agent_id, "skeptic")
+            for agent_id in agent_ids:
+                self.assertIn("Verified finding from " + agent_id, prompt)
+            return {"text": '{"approved":true,"summary":"All eight specialist handoffs verified.","findings":[]}'}
+
+        tasks = []
+        previous = None
+        for index, agent_id in enumerate(agent_ids):
+            task_id = "agent-" + agent_id
+            tasks.append(task(task_id, agent_id, [previous] if previous else []))
+            previous = task_id
+
+        report = await execute_team("Run the complete specialist chain", tasks, run, review)
+        self.assertEqual([item[0] for item in received], agent_ids)
+        self.assertEqual(report["completed"], 8)
+        self.assertEqual(report["total"], 8)
+        self.assertEqual(report["reviewStatus"], "passed")
+        self.assertEqual(report["review"]["agentId"], "skeptic")
+        for index in range(1, len(received)):
+            self.assertIn("Verified finding from " + agent_ids[index - 1], received[index][2])
+
 if __name__ == "__main__":
     unittest.main()
