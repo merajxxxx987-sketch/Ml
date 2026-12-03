@@ -54,6 +54,25 @@ jobs:
           java-version: "17"
       - name: Generate Android native project
         run: npx expo prebuild --platform android --no-install
+      - name: Embed JavaScript bundle in the installable debug APK
+        shell: bash
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          from pathlib import Path
+          import re
+          gradle = Path("android/app/build.gradle")
+          content = gradle.read_text()
+          pattern = r"(?m)^react\\s*\\{\\s*$"
+          matches = list(re.finditer(pattern, content))
+          if len(matches) != 1:
+              raise SystemExit("Expected exactly one React Native react block in generated app/build.gradle")
+          start = matches[0].end()
+          content = content[:start] + "\\n  // Embed JS bundle in debug APK; Metro is not required.\\n  debuggableVariants = []" + content[start:]
+          gradle.write_text(content)
+          print("Configured debug variant to embed index.android.bundle")
+          PY
+          grep -n -A8 '^react {' android/app/build.gradle
       - name: Prefer Google-hosted Maven Central mirror for plugin resolution
         shell: bash
         run: |
@@ -128,6 +147,8 @@ jobs:
           "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$apk" | tee "$RUNNER_TEMP/uaa-apk-badging.txt"
           grep -Fq "package: name='com.rxmeraj.universalaiassistant'" "$RUNNER_TEMP/uaa-apk-badging.txt"
           grep -Fq "native-code: 'arm64-v8a'" "$RUNNER_TEMP/uaa-apk-badging.txt"
+          unzip -l "$apk" | grep -F "assets/index.android.bundle"
+          unzip -p "$apk" assets/index.android.bundle | head -c 1 | grep -q .
           ls -lh "$apk"
           sha256sum "$apk"
           df -h /
