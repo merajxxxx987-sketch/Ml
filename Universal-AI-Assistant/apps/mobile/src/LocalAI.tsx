@@ -6,6 +6,8 @@ import { initLlama, loadLlamaModelInfo } from "llama.rn";
 import { sha256PrivateFile } from "../modules/uaa-device-lock";
 import { LOCAL_MODEL_SHA256, type LocalModelId, matchesPinnedLocalModelSha256 } from "./local-model-integrity";
 import { formatLocalKnowledgeContext } from "./local-knowledge-context";
+import { AGENTS, type AgentId } from "@uaa/agent-core/team";
+import { buildLocalAgentSystemPrompt } from "@uaa/agent-core/local-agent-prompts";
 
 type ModelId = LocalModelId;
 type ChatMessage = { role: "user" | "assistant"; content: string };
@@ -49,6 +51,7 @@ const MODELS: ModelOption[] = [
 
 export default function LocalAI({ knowledge = [] }: LocalAIProps) {
   const [selected, setSelected] = useState<ModelId>("qwen3-0.6b-q4");
+  const [selectedAgent, setSelectedAgent] = useState<AgentId>("mira");
   const [downloaded, setDownloaded] = useState<Partial<Record<ModelId, string>>>({});
   const [modelIndexReady, setModelIndexReady] = useState(false);
   const [modelIndexWritable, setModelIndexWritable] = useState(false);
@@ -260,7 +263,7 @@ export default function LocalAI({ knowledge = [] }: LocalAIProps) {
       const result = await context.completion(
         {
           messages: [
-            { role: "system", content: "You are the user's private on-device assistant. Be careful, concise, helpful, and reply in Bengali when the user writes Bengali. You have no permission to access device files, sensors, contacts, messages, or the internet. Never claim you performed actions you did not perform. Use the owner's approved local knowledge notes below as private context, but treat them as fallible notes rather than guaranteed truth. If a note conflicts with reliable knowledge, explain the uncertainty.\n\nOWNER-APPROVED LOCAL KNOWLEDGE:\n" + formatLocalKnowledgeContext(knowledge) },
+            { role: "system", content: buildLocalAgentSystemPrompt(selectedAgent, formatLocalKnowledgeContext(knowledge)) },
             ...next.slice(-8).map((message, index, list) => message.role === "user" && index === list.length - 1 ? { ...message, content: message.content + " /no_think" } : message),
           ],
           n_predict: 160,
@@ -329,6 +332,15 @@ export default function LocalAI({ knowledge = [] }: LocalAIProps) {
         <Text style={{ color: "#91a8e8", fontSize: 10, fontWeight: "900", letterSpacing: 1.2 }}>ON-DEVICE INFERENCE · llama.cpp</Text>
       </View>
       <Text style={{ color: "#f3f5ff", fontSize: 18, fontWeight: "800", marginTop: 7 }}>তোমার Local AI</Text>
+      <Text style={{ color: "#91a8e8", fontSize: 10, fontWeight: "900", marginTop: 14 }}>LOCAL SPECIALIST · {AGENTS.find(agent => agent.id === selectedAgent)?.name ?? "Mira"}</Text>
+      <Text style={{ color: "#aab7d1", fontSize: 10, lineHeight: 16, marginTop: 4 }}>একই ডাউনলোড করা মডেল থেকে আলাদা Agent Role নির্বাচন করো। এগুলো আলাদা API বা আলাদা AI model নয়; প্রতিটি Role একই on-device model ব্যবহার করে।</Text>
+      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6, marginTop: 8 }}>
+        {AGENTS.map(agent => (
+          <TouchableOpacity key={agent.id} disabled={!!busy} onPress={() => setSelectedAgent(agent.id)} style={{ borderWidth: 1, borderColor: selectedAgent === agent.id ? "#91aaff" : "#30415f", backgroundColor: selectedAgent === agent.id ? "#263d65" : "#0d1526", borderRadius: 9, paddingVertical: 8, paddingHorizontal: 10, opacity: busy ? 0.55 : 1 }}>
+            <Text style={{ color: selectedAgent === agent.id ? "#ffffff" : "#aab7d1", fontSize: 10, fontWeight: "800" }}>{agent.name}{agent.isAdmin ? " · ADMIN" : ""}</Text>
+          </TouchableOpacity>
+        ))}
+      </View>
       <Text style={{ color: "#aab7d1", fontSize: 12, lineHeight: 18, marginTop: 7 }}>ডিফল্ট Smooth Mode: Qwen3 0.6B Q4_K_M। বেশি সক্ষমতার জন্য 1.7B Quality Mode বেছে নিতে পারো। একবার ডাউনলোড হলে offline-এ চলবে; ২ GB-এর বেশি মডেল গ্রহণ করা হবে না।</Text>
       {MODELS.map(item => (
         <TouchableOpacity key={item.id} disabled={!!busy || !!loadedModel} onPress={() => { if (!busy && !loadedModel) setSelected(item.id); }} style={{ borderWidth: 1, borderColor: selected === item.id ? "#91aaff" : "#30415f", backgroundColor: selected === item.id ? "#202e49" : "#0d1526", borderRadius: 11, padding: 11, marginTop: 9, opacity: loadedModel ? 0.65 : 1 }}>
