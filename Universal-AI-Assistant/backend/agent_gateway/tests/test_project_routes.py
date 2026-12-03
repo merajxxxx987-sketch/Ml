@@ -131,6 +131,11 @@ class ProjectWorkspaceRouteTests(unittest.TestCase):
         proposal = pending.json()
         self.assertEqual(proposal["status"], "pending")
         self.assertEqual(proposal["preview"], proposed)
+        detail = self.client.get(
+            f"/v1/projects/{project_id}/proposals/{proposal['proposalId']}", headers=headers
+        )
+        self.assertEqual(detail.status_code, 200, detail.text)
+        self.assertEqual(detail.json()["preview"], proposed)
         unchanged = self.client.get(
             f"/v1/projects/{project_id}/files/main.py", headers=headers
         ).json()["content"]
