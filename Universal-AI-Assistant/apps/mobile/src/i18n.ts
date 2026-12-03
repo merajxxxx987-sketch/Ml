@@ -88,7 +88,6 @@ const BN: Record<string, string> = {
   "No saved conversations yet. Start a chat to create one.":"এখনো কোনো সংরক্ষিত চ্যাট নেই। নতুন চ্যাট শুরু করো।",
   "Conversation saved securely in your private owner workspace.":"চ্যাটটি ব্যক্তিগত কর্মক্ষেত্রে নিরাপদে সংরক্ষিত হয়েছে।",
   "The coordinated team API and mobile client are implemented in source. Live provider calls still require the private gateway and a configured free-tier provider.":"সমন্বিত দলের API ও মোবাইল অ্যাপের কোড তৈরি আছে। বাস্তবে AI চালাতে ব্যক্তিগত Gateway ও একটি ফ্রি Provider কনফিগার করতে হবে।",
-  "Normal request: write normally. Highest priority: start with Admin/":"সাধারণ কাজ স্বাভাবিকভাবে লেখো। সর্বোচ্চ অগ্রাধিকারের কাজ Admin/ দিয়ে শুরু করো।",
   "The app uses one owner unlock, not multi-user login.":"এই অ্যাপে শুধু মালিকের আনলক ব্যবস্থা আছে; একাধিক ব্যবহারকারীর লগইন নেই।",
   "Independent from SPIDER · Android-first · Bangla + English planned":"SPIDER থেকে আলাদা · Android-first · বাংলা ও ইংরেজি"
 };
