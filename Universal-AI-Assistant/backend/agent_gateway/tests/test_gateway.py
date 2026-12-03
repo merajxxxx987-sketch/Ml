@@ -99,6 +99,24 @@ class AgentGatewayTests(unittest.TestCase):
             )
             self.assertEqual(deleted.status_code, 200)
             self.assertTrue(deleted.json()["deleted"])
+            repeated = self.client.delete(
+                "/v1/admin/artifacts/" + result["artifactId"],
+                headers={"Authorization": "Bearer " + token},
+            )
+            self.assertEqual(repeated.status_code, 200, repeated.text)
+            self.assertFalse(repeated.json()["deleted"])
+
+            other_workspace_token = self.make_session(
+                secret, workspace_id="other-workspace", jti="other-workspace-delete-session"
+            )
+            now = int(time.time())
+            session_store.register_session("other-workspace-delete-session", now, now + 900)
+            cross_workspace = self.client.delete(
+                "/v1/admin/artifacts/" + result["artifactId"],
+                headers={"Authorization": "Bearer " + other_workspace_token},
+            )
+            self.assertEqual(cross_workspace.status_code, 404)
+
 
     def test_artifact_download_requires_owner_and_scanner_approval(self):
         import zipfile
