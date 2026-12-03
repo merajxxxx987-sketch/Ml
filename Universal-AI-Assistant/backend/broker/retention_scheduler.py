@@ -123,11 +123,6 @@ def main() -> None:
     import json
     import os
 
-    try:
-        from .artifact_store import ArtifactStore
-    except ImportError:
-        from artifact_store import ArtifactStore
-
     store = ArtifactStore(
         os.getenv("UAA_ARTIFACT_ROOT", "/data/uaa-artifacts"),
         os.getenv("UAA_ARTIFACT_DB_PATH", "/data/uaa-artifacts.sqlite3"),
