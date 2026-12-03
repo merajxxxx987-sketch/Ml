@@ -18,6 +18,8 @@ from urllib.parse import quote, urlparse
 import httpx
 from fastapi import Depends, FastAPI, Header, HTTPException, Request
 from starlette.concurrency import run_in_threadpool
+from starlette.background import BackgroundTask
+from starlette.responses import StreamingResponse
 import tempfile
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -920,6 +922,48 @@ def get_quarantined_artifact(
     except ArtifactNotFound as error:
         raise HTTPException(status_code=404, detail="Artifact not found.") from error
     return _artifact_payload(artifact)
+
+
+@app.get("/v1/admin/artifacts/{artifact_id}/download")
+def download_owned_artifact(
+    artifact_id: uuid.UUID,
+    principal: SessionPrincipal = Depends(require_owner_session),
+):
+    """Stream only a scanner-approved artifact belonging to this owner/workspace."""
+    store = _artifact_store()
+    try:
+        artifact = store.get_metadata(
+            artifact_id=str(artifact_id), actor_id=principal.subject,
+            workspace_id=principal.workspace_id,
+        )
+    except ArtifactNotFound as error:
+        raise HTTPException(status_code=404, detail="Artifact not found.") from error
+    if artifact.status != "approved":
+        raise HTTPException(status_code=409, detail="Artifact must be scanner-approved before download.")
+    try:
+        source = store.open_for_worker(
+            artifact_id=str(artifact_id), actor_id=principal.subject,
+            workspace_id=principal.workspace_id,
+        )
+    except ArtifactAccessDenied as error:
+        raise HTTPException(status_code=409, detail="Artifact is not available for download.") from error
+    except (ArtifactError, ArtifactNotFound) as error:
+        raise HTTPException(status_code=503, detail="Artifact storage is temporarily unavailable.") from error
+
+    media_type = ("application/vnd.android.package-archive"
+                  if artifact.kind == "apk" else "application/zip")
+    headers = {
+        "Content-Disposition": "attachment; filename*=UTF-8''" + quote(artifact.original_name, safe=""),
+        "Content-Length": str(artifact.size_bytes),
+        "Cache-Control": "no-store",
+        "X-Content-Type-Options": "nosniff",
+    }
+    return StreamingResponse(
+        iter(lambda: source.read(1024 * 1024), b""),
+        media_type=media_type,
+        headers=headers,
+        background=BackgroundTask(source.close),
+    )
 
 
 @app.delete("/v1/admin/artifacts/{artifact_id}")
