@@ -1,0 +1,78 @@
+# Private FastAPI gateway for the worker stack.
+# No host port is published. Attach a trusted HTTPS reverse proxy to uaa-gateway-ingress.
+# Create the external networks/volumes before starting; never commit .env or TLS material.
+services:
+  gateway:
+    build:
+      context: ../..
+      dockerfile: backend/agent_gateway/Dockerfile
+    restart: unless-stopped
+    env_file:
+      - .env
+    group_add: ["10001"]
+    environment:
+      UAA_DATABASE_URL: ${UAA_DATABASE_URL:?Set the shared private PostgreSQL URL}
+      UAA_OBJECT_STORAGE_BUCKET: ${UAA_OBJECT_STORAGE_BUCKET:?Set the private object bucket}
+      UAA_OBJECT_STORAGE_ACCESS_KEY_ID: ${UAA_OBJECT_STORAGE_ACCESS_KEY_ID:?Set a scoped object-storage key}
+      UAA_OBJECT_STORAGE_SECRET_ACCESS_KEY: ${UAA_OBJECT_STORAGE_SECRET_ACCESS_KEY:?Set the scoped object-storage secret}
+      UAA_OBJECT_STORAGE_ENDPOINT: ${UAA_OBJECT_STORAGE_ENDPOINT:-}
+      UAA_OBJECT_STORAGE_REGION: ${UAA_OBJECT_STORAGE_REGION:-auto}
+      UAA_TEAM_RUN_DB_PATH: /data/uaa-team-runs.sqlite3
+      UAA_CHAT_DB_PATH: /data/uaa-chat.sqlite3
+      UAA_AGENT_CONFIG_DB_PATH: /data/uaa-agent-config.sqlite3
+      UAA_ARTIFACT_ROOT: /broker-data/artifacts
+      UAA_ARTIFACT_DB_PATH: /broker-data/uaa-artifacts.sqlite3
+      UAA_JOB_DB_PATH: /broker-data/uaa-jobs.sqlite3
+      UAA_WORKER_URL: https://general-worker:8080
+      UAA_REVERSE_WORKER_URL: https://reverse-worker:8080
+      UAA_SOURCE_WORKER_URL: https://source-worker:8080
+      UAA_WORKER_WORKSPACE_ROOT: /workspaces
+      SSL_CERT_FILE: /run/worker-ca/ca.crt
+      HOME: /tmp
+    volumes:
+      - gateway-state:/data
+      - broker-scratch:/broker-data
+      - worker-workspaces:/workspaces
+      - type: bind
+        source: ${WORKER_CA_FILE:?Set the private worker CA certificate path}
+        target: /run/worker-ca/ca.crt
+        read_only: true
+        bind: {create_host_path: false}
+    networks: [gateway-ingress, worker-private, broker-egress]
+    expose: ["8080"]
+    healthcheck:
+      test: [CMD, python, -c, "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/health',timeout=3).read()"]
+      interval: 20s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+    read_only: true
+    tmpfs:
+      - /tmp:size=256m,mode=1777
+    security_opt: [no-new-privileges:true]
+    cap_drop: [ALL]
+    pids_limit: 128
+    mem_limit: 2g
+    cpus: 2.0
+
+volumes:
+  gateway-state:
+    external: true
+    name: uaa-gateway-state
+  broker-scratch:
+    external: true
+    name: uaa-broker-scratch
+  worker-workspaces:
+    external: true
+    name: uaa-worker-workspaces
+
+networks:
+  gateway-ingress:
+    external: true
+    name: uaa-gateway-ingress
+  worker-private:
+    external: true
+    name: uaa-worker-private
+  broker-egress:
+    external: true
+    name: uaa-broker-egress

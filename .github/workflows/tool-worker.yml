@@ -1,0 +1,280 @@
+name: Tool worker checks
+
+on:
+  push:
+    branches:
+      - work/universal-ai-assistant-foundation
+    paths:
+      - "Universal-AI-Assistant/backend/worker/**"
+      - "Universal-AI-Assistant/backend/broker/**"
+      - "Universal-AI-Assistant/docs/**"
+      - ".github/workflows/tool-worker.yml"
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - "Universal-AI-Assistant/backend/worker/**"
+      - "Universal-AI-Assistant/backend/broker/**"
+      - "Universal-AI-Assistant/docs/**"
+      - ".github/workflows/tool-worker.yml"
+
+# Avoid spending runners on superseded commits from the same PR/branch.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.head.ref || github.ref_name }}
+  # Keep the current PR run alive; rapid feature-branch commits must not cancel CI before jobs start.
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  worker-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: Universal-AI-Assistant/backend/worker
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: Universal-AI-Assistant/backend/worker/requirements.txt
+      - name: Install worker dependencies
+        run: python -m pip install -r requirements.txt
+      - name: Run worker safety tests
+        run: python -m unittest discover -s tests -v
+      - name: Build base worker image
+        run: |
+          docker build --progress=plain -f Dockerfile -t uaa-tool-worker:test .
+          docker run --rm --entrypoint python uaa-tool-worker:test -c 'import os; m=os.stat("/workspaces").st_mode; assert m & 0o2770 == 0o2770'
+
+  reverse-engineering-image:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: Universal-AI-Assistant/backend/worker
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build and smoke-test JADX and APKTool
+        run: |
+          docker build --progress=plain -f ReverseEngineering.Dockerfile -t uaa-reverse:test .
+          docker run --rm uaa-reverse:test jadx --version
+          docker run --rm uaa-reverse:test apktool --version
+          docker run --rm --entrypoint python uaa-reverse:test -c 'import os; m=os.stat("/workspaces").st_mode; assert m & 0o2770 == 0o2770'
+
+  android-sdk-image:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    defaults:
+      run:
+        working-directory: Universal-AI-Assistant/backend/worker
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build and smoke-test Android SDK, Gradle and ADB
+        run: |
+          docker build --progress=plain -f AndroidBuild.Dockerfile -t uaa-android-build:test .
+          docker run --rm uaa-android-build:test sdkmanager --sdk_root=/opt/android-sdk --version
+          docker run --rm uaa-android-build:test gradle --version
+          docker run --rm uaa-android-build:test adb version
+
+  security-scanner-image:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: Universal-AI-Assistant/backend/worker
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build and smoke-test security scanners
+        run: |
+          docker build --progress=plain -f SecurityScan.Dockerfile -t uaa-security-scan:test .
+          docker run --rm uaa-security-scan:test semgrep --version
+          docker run --rm uaa-security-scan:test gitleaks version
+          docker run --rm uaa-security-scan:test trivy --version
+          set +e
+          docker run --rm --user "$(id -u):$(id -g)" --volume "$GITHUB_WORKSPACE:/repo:ro" --volume "$RUNNER_TEMP:/reports:rw" --entrypoint gitleaks uaa-security-scan:test dir /repo --redact --report-format json --report-path /reports/gitleaks-dir.json
+          dir_status=$?
+          docker run --rm --user "$(id -u):$(id -g)" --volume "$GITHUB_WORKSPACE:/repo:ro" --volume "$RUNNER_TEMP:/reports:rw" --entrypoint gitleaks uaa-security-scan:test git /repo --redact --report-format json --report-path /reports/gitleaks-git.json
+          git_status=$?
+          set -e
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          for name in ("gitleaks-dir.json", "gitleaks-git.json"):
+              path = Path(__import__("os").environ["RUNNER_TEMP"]) / name
+              findings = json.loads(path.read_text()) if path.exists() else []
+              print(f"{name}: {len(findings)} finding(s)")
+              for item in findings:
+                  # Never print secret values to Actions logs.
+                  print("  " + " | ".join(str(item.get(key, "")) for key in ("RuleID", "File", "StartLine", "Description")))
+          PY
+          test "$dir_status" -eq 0
+          test "$git_status" -eq 0
+          docker run --rm --entrypoint python uaa-security-scan:test -c 'import os; m=os.stat("/workspaces").st_mode; assert m & 0o2770 == 0o2770'
+
+  mobsf-compose:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: Universal-AI-Assistant/backend/worker
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate MobSF and internal TLS compose template
+        env:
+          MOBSF_IMAGE: opensecurity/mobile-security-framework-mobsf@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+          MOBSF_TLS_PROXY_IMAGE: nginx@sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+          MOBSF_TLS_CONFIG_FILE: /tmp/mobsf-nginx.conf
+          MOBSF_TLS_CERT_FILE: /tmp/mobsf.crt
+          MOBSF_TLS_KEY_FILE: /tmp/mobsf.key
+        run: |
+          docker compose -f compose.mobsf.yml config --quiet
+          test -s mobsf-tls.conf
+
+  private-worker-compose:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: Universal-AI-Assistant/backend/broker
+    env:
+      UAA_DATABASE_URL: postgresql://uaa_test:uaa_test_only@localhost:5432/uaa_test
+      UAA_OBJECT_STORAGE_BUCKET: uaa-test-private
+      UAA_OBJECT_STORAGE_ACCESS_KEY_ID: test-access-key
+      UAA_OBJECT_STORAGE_SECRET_ACCESS_KEY: test-secret-not-real
+      UAA_OBJECT_STORAGE_ENDPOINT: https://objects.invalid
+      UAA_WORKER_TOKEN: test-general-worker-token-000000000000
+      UAA_REVERSE_WORKER_TOKEN: test-reverse-worker-token-000000000000
+      UAA_SOURCE_WORKER_TOKEN: test-source-worker-token-000000000000
+      WORKER_CA_FILE: /tmp/worker-ca.crt
+      WORKER_TLS_CERT_FILE: /tmp/worker.crt
+      WORKER_TLS_KEY_FILE: /tmp/worker.key
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate private worker stack and security invariants
+        run: |
+          touch /tmp/worker-ca.crt /tmp/worker.crt /tmp/worker.key
+          docker compose --profile maintenance -f compose.workers.yml config --format json > /tmp/uaa-workers-compose.json
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          config = json.loads(Path("/tmp/uaa-workers-compose.json").read_text())
+          services = config["services"]
+          assert set(services) == {"broker-consumer", "general-worker", "reverse-worker", "source-worker", "retention-scheduler"}
+          maintenance = services["retention-scheduler"]
+          assert maintenance.get("profiles") == ["maintenance"]
+          assert maintenance.get("restart") == "no"
+          assert maintenance.get("command") == ["python", "retention_scheduler.py"]
+          assert set(maintenance.get("networks", [])) == {"broker-egress"}
+          assert not maintenance.get("depends_on")
+          assert "UAA_WORKER_TOKEN" not in maintenance.get("environment", {})
+          assert config["networks"]["worker-private"]["internal"] is True
+          assert not config["networks"]["broker-egress"].get("internal", False)
+          assert "10001" in services["broker-consumer"].get("group_add", [])
+          for name, service in services.items():
+              assert service.get("read_only") is True, name
+              assert "ALL" in service.get("cap_drop", []), name
+              assert "no-new-privileges:true" in service.get("security_opt", []), name
+              assert not service.get("ports"), name
+          def has_mount(service, source, target, read_only=None):
+              for mount in service.get("volumes", []):
+                  if isinstance(mount, dict):
+                      if mount.get("source") == source and mount.get("target") == target:
+                          if read_only is None or mount.get("read_only") is read_only:
+                              return True
+                  elif isinstance(mount, str):
+                      parts = mount.split(":")
+                      if len(parts) >= 2 and parts[0] == source and parts[1] == target:
+                          if read_only is None or (len(parts) > 2 and parts[2] == "ro") is read_only:
+                              return True
+              return False
+          assert has_mount(maintenance, "broker-scratch", "/data")
+          assert has_mount(services["broker-consumer"], "worker-workspaces", "/workspaces")
+          assert has_mount(services["general-worker"], "worker-workspaces", "/workspaces")
+          assert has_mount(services["source-worker"], "trivy-cache", "/opt/trivy-cache", True)
+          assert set(services["broker-consumer"]["networks"]) == {"worker-private", "broker-egress"}
+          for name in ("general-worker", "reverse-worker", "source-worker"):
+              assert set(services[name]["networks"]) == {"worker-private"}, name
+          print("Private worker compose invariants validated.")
+          PY
+
+  broker-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: uaa_test
+          POSTGRES_PASSWORD: uaa_test_only
+          POSTGRES_DB: uaa_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U uaa_test -d uaa_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    env:
+      UAA_TEST_POSTGRES_URL: postgresql://uaa_test:uaa_test_only@localhost:5432/uaa_test
+    defaults:
+      run:
+        working-directory: Universal-AI-Assistant/backend/broker
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install broker dependencies
+        run: python -m pip install -r requirements.txt
+      - name: Run broker queue, lease, artifact, consumer and audit tests
+        run: python -m unittest discover -s tests -v
+      - name: Build unprivileged durable broker consumer image
+        run: docker build --progress=plain -f consumer.Dockerfile -t uaa-broker-consumer:test .
+
+
+  private-gateway-compose:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: Universal-AI-Assistant/backend/agent_gateway
+    env:
+      UAA_DATABASE_URL: postgresql://uaa_test:uaa_test_only@localhost:5432/uaa_test
+      UAA_OBJECT_STORAGE_BUCKET: uaa-test-private
+      UAA_OBJECT_STORAGE_ACCESS_KEY_ID: test-access-key
+      UAA_OBJECT_STORAGE_SECRET_ACCESS_KEY: test-secret-not-real
+      UAA_OBJECT_STORAGE_ENDPOINT: https://objects.invalid
+      WORKER_CA_FILE: /tmp/worker-ca.crt
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate private gateway stack and security invariants
+        run: |
+          touch .env /tmp/worker-ca.crt
+          docker compose -f compose.gateway.yml config --format json > /tmp/uaa-gateway-compose.json
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          config = json.loads(Path("/tmp/uaa-gateway-compose.json").read_text())
+          service = config["services"]["gateway"]
+          assert set(config["services"]) == {"gateway"}
+          assert not service.get("ports")
+          assert service.get("expose") == ["8080"]
+          assert service.get("read_only") is True
+          assert "ALL" in service.get("cap_drop", [])
+          assert "no-new-privileges:true" in service.get("security_opt", [])
+          assert "10001" in service.get("group_add", [])
+          assert set(service["networks"]) == {"gateway-ingress", "worker-private", "broker-egress"}
+          assert config["volumes"]["gateway-state"]["external"] is True
+          assert config["volumes"]["broker-scratch"]["external"] is True
+          assert config["volumes"]["worker-workspaces"]["external"] is True
+          assert all(config["networks"][name]["external"] for name in
+                     ("gateway-ingress", "worker-private", "broker-egress"))
+          assert any(m.get("target") == "/workspaces" and m.get("source") == "worker-workspaces"
+                     for m in service.get("volumes", []) if isinstance(m, dict))
+          assert any(m.get("target") == "/run/worker-ca/ca.crt" and m.get("read_only") is True
+                     for m in service.get("volumes", []) if isinstance(m, dict))
+          print("Private gateway compose invariants validated.")
+          PY

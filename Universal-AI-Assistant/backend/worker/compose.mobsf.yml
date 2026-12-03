@@ -1,0 +1,65 @@
+# Optional isolated MobSF service and internal TLS edge.
+# Both images must be supplied as immutable image@sha256 references.
+services:
+  mobsf:
+    image: ${MOBSF_IMAGE:?Set MOBSF_IMAGE to a verified image@sha256 digest}
+    profiles: ["mobsf"]
+    restart: "no"
+    expose:
+      - "8000"
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    read_only: true
+    tmpfs:
+      - /tmp:size=512m,mode=1777
+      - /home/mobsf/.MobSF:size=1g,uid=9901,gid=9901,mode=0700
+    networks:
+      - scanner_internal
+
+  mobsf_tls:
+    image: ${MOBSF_TLS_PROXY_IMAGE:?Set MOBSF_TLS_PROXY_IMAGE to a verified immutable nginx image digest}
+    profiles: ["mobsf"]
+    restart: "no"
+    depends_on:
+      - mobsf
+    expose:
+      - "8443"
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    cap_add:
+      - SETUID
+      - SETGID
+    read_only: true
+    tmpfs:
+      - /var/cache/nginx:size=16m,uid=101,gid=101,mode=0750
+      - /var/run:size=4m,mode=0755
+    volumes:
+      - type: bind
+        source: ${MOBSF_TLS_CONFIG_FILE:?Set MOBSF_TLS_CONFIG_FILE to the reviewed nginx config path}
+        target: /etc/nginx/conf.d/default.conf
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${MOBSF_TLS_CERT_FILE:?Set MOBSF_TLS_CERT_FILE to the internal TLS certificate}
+        target: /run/tls/tls.crt
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${MOBSF_TLS_KEY_FILE:?Set MOBSF_TLS_KEY_FILE to the matching private key}
+        target: /run/tls/tls.key
+        read_only: true
+        bind:
+          create_host_path: false
+    networks:
+      - scanner_internal
+
+networks:
+  scanner_internal:
+    name: uaa_mobsf_scanner_internal
+    internal: true

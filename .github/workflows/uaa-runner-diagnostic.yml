@@ -1,0 +1,40 @@
+name: UAA runner diagnostic
+on:
+  push:
+    branches:
+      - work/universal-ai-assistant-foundation
+    paths:
+      - ".github/workflows/uaa-runner-diagnostic.yml"
+  pull_request:
+    paths:
+      - ".github/workflows/uaa-runner-diagnostic.yml"
+  workflow_dispatch:
+permissions:
+  contents: read
+
+concurrency:
+  group: uaa-runner-diagnostic-${{ github.event.pull_request.number || github.ref_name }}
+  cancel-in-progress: false
+jobs:
+  runner-diagnostic:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Confirm hosted runner allocation
+        run: |
+          set -euo pipefail
+          echo "UAA runner diagnostic started"
+          echo "Runner OS: $RUNNER_OS"
+          echo "Runner architecture: $RUNNER_ARCH"
+          echo "Event: $GITHUB_EVENT_NAME"
+          echo "Disk:"
+          df -h /
+          echo "Memory:"
+          free -h
+      - name: Check toolchain availability
+        run: |
+          set -euo pipefail
+          git --version
+          node --version
+          python3 --version
+          docker --version

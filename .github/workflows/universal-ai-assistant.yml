@@ -1,0 +1,231 @@
+name: Agent core checks
+on:
+  pull_request:
+    paths:
+      - "Universal-AI-Assistant/**"
+      - ".github/workflows/universal-ai-assistant.yml"
+  workflow_dispatch:
+# Avoid spending runners on superseded commits from the same PR/branch.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.head.ref || github.ref_name }}-${{ github.sha }}
+  # Keep the current PR run alive; rapid feature-branch commits must not cancel CI before jobs start.
+  cancel-in-progress: false
+
+jobs:
+  mobile-typecheck:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    defaults:
+      run:
+        working-directory: Universal-AI-Assistant/apps/mobile
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check available hosted-runner disk space
+        shell: bash
+        run: |
+          set -euo pipefail
+          df -h /
+          # Keep the preinstalled toolchains and Docker cache intact. The
+          # hosted runner has ample free space; broad recursive scans and
+          # docker system prune only delay Android dependency installation.
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Cache npm download packages
+        uses: actions/cache@v4
+        with:
+          path: ~/.npm
+          key: ${{ runner.os }}-uaa-mobile-npm-${{ hashFiles('Universal-AI-Assistant/apps/mobile/package.json', 'Universal-AI-Assistant/packages/agent-core/package.json') }}
+          restore-keys: |
+            ${{ runner.os }}-uaa-mobile-npm-
+      - name: Install mobile dependencies
+        run: npm install --no-audit --no-fund
+      - name: Typecheck mobile app
+        run: npm run typecheck
+      - name: Export Android JavaScript bundle
+        run: npx expo export --platform android
+      - name: Remove expendable package-manager cache before native build
+        run: |
+          rm -rf "$HOME/.npm/_cacache"
+          df -h /
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - name: Generate Android native project
+        run: npx expo prebuild --platform android --no-install
+      - name: Embed JavaScript bundle in the installable debug APK
+        shell: bash
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          from pathlib import Path
+          import re
+          gradle = Path("android/app/build.gradle")
+          content = gradle.read_text()
+          pattern = r"(?m)^react\s*\{\s*$"
+          matches = list(re.finditer(pattern, content))
+          if len(matches) != 1:
+              raise SystemExit("Expected exactly one React Native react block in generated app/build.gradle")
+          start = matches[0].end()
+          content = content[:start] + "\n  // Embed JS bundle in debug APK; Metro is not required.\n  debuggableVariants = []" + content[start:]
+          gradle.write_text(content)
+          print("Configured debug variant to embed index.android.bundle")
+          PY
+          grep -n -A8 '^react {' android/app/build.gradle
+      - name: Prefer Google-hosted Maven Central mirror for plugin resolution
+        shell: bash
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          from pathlib import Path
+          settings = Path("android/settings.gradle")
+          content = settings.read_text()
+          needle = "pluginManagement {\n"
+          if content.count(needle) != 1:
+              raise SystemExit("Expected exactly one pluginManagement block in generated settings.gradle")
+          repositories = (
+              needle
+              + "  repositories {\n"
+              + "    maven { url = uri('https://maven-central.storage-download.googleapis.com/maven2/') }\n"
+              + "    gradlePluginPortal()\n"
+              + "  }\n"
+          )
+          settings.write_text(content.replace(needle, repositories, 1))
+          PY
+      - name: Inspect generated Expo autolinking configuration
+        working-directory: Universal-AI-Assistant/apps/mobile/android
+        run: |
+          echo '--- settings.gradle ---'
+          sed -n '1,240p' settings.gradle
+          echo '--- app/build.gradle ---'
+          sed -n '1,200p' app/build.gradle
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          # PR builds can reuse and update this PR's merge-ref cache.
+          # The default is read-only on non-default branches, which prevented
+          # Gradle's newly generated native-build state from being saved.
+          cache-read-only: false
+      - name: Free unused Android emulator images
+        run: |
+          df -h /
+          sudo rm -rf "$ANDROID_HOME/system-images" "$ANDROID_HOME/emulator"
+          df -h /
+      - name: Build installable debug APK (Redmi-compatible ARM64)
+        working-directory: Universal-AI-Assistant/apps/mobile/android
+        shell: bash
+        run: |
+          set -euo pipefail
+          for attempt in 1 2 3; do
+            echo "Gradle build attempt $attempt/3"
+            set +e
+            ./gradlew --no-daemon --max-workers=2 --build-cache -Dorg.gradle.parallel=true -Dorg.gradle.caching=true -PreactNativeArchitectures=arm64-v8a assembleDebug 2>&1 | tee "$RUNNER_TEMP/gradle-attempt-$attempt.log"
+            status=${PIPESTATUS[0]}
+            set -e
+            if [ "$status" -eq 0 ]; then
+              exit 0
+            fi
+            if ! grep -Eqi 'HTTP 429|Too Many Requests|status code 429' "$RUNNER_TEMP/gradle-attempt-$attempt.log"; then
+              exit "$status"
+            fi
+            if [ "$attempt" -lt 3 ]; then
+              delay=$((attempt * 30))
+              echo "Maven Central rate-limited this request; retrying after $delay seconds."
+              sleep "$delay"
+            fi
+          done
+          echo "Gradle dependency resolution remained rate-limited after 3 attempts."
+          exit 1
+      - name: Verify APK integrity, package identity and ARM64 ABI
+        working-directory: Universal-AI-Assistant/apps/mobile/android
+        shell: bash
+        run: |
+          set -euo pipefail
+          apk="app/build/outputs/apk/debug/app-debug.apk"
+          test -s "$apk"
+          unzip -t "$apk" >/dev/null
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$apk" | tee "$RUNNER_TEMP/uaa-apk-badging.txt"
+          grep -Fq "package: name='com.rxmeraj.universalaiassistant'" "$RUNNER_TEMP/uaa-apk-badging.txt"
+          grep -Fq "native-code: 'arm64-v8a'" "$RUNNER_TEMP/uaa-apk-badging.txt"
+          python - <<'PY'
+          from pathlib import Path
+          from zipfile import ZipFile
+          apk = Path("app/build/outputs/apk/debug/app-debug.apk")
+          with ZipFile(apk) as archive:
+              info = archive.getinfo("assets/index.android.bundle")
+              if info.file_size <= 0:
+                  raise SystemExit("Embedded Android JavaScript bundle is empty")
+              with archive.open(info) as bundle:
+                  if not bundle.read(1):
+                      raise SystemExit("Embedded Android JavaScript bundle could not be read")
+              print(f"Verified assets/index.android.bundle ({info.file_size} bytes)")
+          PY
+          ls -lh "$apk"
+          sha256sum "$apk"
+          df -h /
+      - uses: actions/upload-artifact@v4
+        with:
+          name: universal-ai-assistant-debug-apk
+          path: Universal-AI-Assistant/apps/mobile/android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 7
+  unit-tests:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: Universal-AI-Assistant
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Run agent-core tests
+        run: node --experimental-strip-types --test packages/agent-core/tests/*.test.mjs
+
+  gateway-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: uaa_test
+          POSTGRES_PASSWORD: uaa_test_only
+          POSTGRES_DB: uaa_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U uaa_test -d uaa_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    defaults:
+      run:
+        working-directory: Universal-AI-Assistant
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: Universal-AI-Assistant/backend/agent_gateway/requirements.txt
+      - name: Install agent gateway dependencies
+        run: python -m pip install -r backend/agent_gateway/requirements.txt
+      - name: Run agent gateway security and provider tests
+        env:
+          PYTHONPATH: backend/agent_gateway
+          UAA_TEST_POSTGRES_URL: postgresql://uaa_test:uaa_test_only@localhost:5432/uaa_test
+          UAA_TEAM_RUN_DB_PATH: /tmp/uaa-team-runs-ci.sqlite3
+        run: python -m unittest discover -s backend/agent_gateway/tests -v
+      - name: Build private agent gateway image
+        run: docker build --progress=plain -f backend/agent_gateway/Dockerfile -t uaa-agent-gateway:test .
+      - name: Smoke-test gateway liveness without provider credentials
+        run: |
+          docker run --detach --name uaa-agent-gateway-test -p 127.0.0.1:18080:8080 uaa-agent-gateway:test
+          trap 'docker rm --force uaa-agent-gateway-test >/dev/null 2>&1 || true' EXIT
+          for attempt in $(seq 1 20); do
+            if curl --fail --silent http://127.0.0.1:18080/health; then exit 0; fi
+            sleep 2
+          done
+          docker logs uaa-agent-gateway-test
+          exit 1

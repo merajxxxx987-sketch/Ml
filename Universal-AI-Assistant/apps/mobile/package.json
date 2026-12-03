@@ -1,0 +1,34 @@
+{
+  "name": "universal-ai-assistant-mobile",
+  "version": "0.1.0",
+  "private": true,
+  "main": "index.js",
+  "scripts": {
+    "start": "expo start",
+    "android": "expo start --android",
+    "typecheck": "tsc --noEmit",
+    "test:commands": "node --experimental-strip-types --test ../../packages/agent-core/tests/*.test.mjs",
+    "test": "npm run test:commands",
+    "export:android": "expo export --platform android",
+    "build:android:debug": "expo prebuild --platform android --no-install && cd android && ./gradlew assembleDebug"
+  },
+  "dependencies": {
+    "expo": "~54.0.0",
+    "expo-status-bar": "~3.0.0",
+    "react": "19.1.0",
+    "react-native": "0.81.4",
+    "@react-native-async-storage/async-storage": "2.2.0",
+    "@uaa/agent-core": "0.1.0",
+    "react-native-passkeys": "0.4.2",
+    "uaa-device-lock": "file:modules/uaa-device-lock",
+    "expo-document-picker": "~14.0.7",
+    "llama.rn": "0.13.0-rc.12",
+    "expo-file-system": "~19.0.24",
+    "expo-sharing": "~14.0.7",
+    "expo-splash-screen": "~0.30.10"
+  },
+  "devDependencies": {
+    "@types/react": "~19.1.0",
+    "typescript": "~5.9.2"
+  }
+}

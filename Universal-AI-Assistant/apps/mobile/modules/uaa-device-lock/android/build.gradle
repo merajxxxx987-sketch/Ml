@@ -1,0 +1,16 @@
+group = "expo.modules.uaadevicelock"
+version = "0.1.0"
+
+apply plugin: "com.android.library"
+apply plugin: "expo-module-gradle-plugin"
+
+android {
+  namespace "expo.modules.uaadevicelock"
+  defaultConfig {
+    versionName "0.1.0"
+  }
+}
+
+dependencies {
+  implementation "androidx.biometric:biometric:1.1.0"
+}

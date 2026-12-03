@@ -1,0 +1,212 @@
+# Private broker + three specialist workers.
+# Supply all paths, image build inputs and secrets out-of-band; this file publishes no ports.
+services:
+  retention-scheduler:
+    build:
+      context: .
+      dockerfile: consumer.Dockerfile
+    profiles: ["maintenance"]
+    restart: "no"
+    command: ["python", "retention_scheduler.py"]
+    environment:
+      UAA_DATABASE_URL: ${UAA_DATABASE_URL:?Set the shared private PostgreSQL URL}
+      UAA_OBJECT_STORAGE_BUCKET: ${UAA_OBJECT_STORAGE_BUCKET:?Set private object bucket}
+      UAA_OBJECT_STORAGE_ACCESS_KEY_ID: ${UAA_OBJECT_STORAGE_ACCESS_KEY_ID:?Set scoped object-storage key}
+      UAA_OBJECT_STORAGE_SECRET_ACCESS_KEY: ${UAA_OBJECT_STORAGE_SECRET_ACCESS_KEY:?Set scoped object-storage secret}
+      UAA_OBJECT_STORAGE_ENDPOINT: ${UAA_OBJECT_STORAGE_ENDPOINT:-}
+      UAA_OBJECT_STORAGE_REGION: ${UAA_OBJECT_STORAGE_REGION:-auto}
+      UAA_ARTIFACT_ROOT: /data/artifacts
+      UAA_ARTIFACT_DB_PATH: /data/uaa-artifacts.sqlite3
+      UAA_ARTIFACT_RETENTION_DAYS: ${UAA_ARTIFACT_RETENTION_DAYS:-30}
+      UAA_RETENTION_BATCH_SIZE: ${UAA_RETENTION_BATCH_SIZE:-100}
+      UAA_RETENTION_LEASE_SECONDS: ${UAA_RETENTION_LEASE_SECONDS:-900}
+      UAA_RETENTION_MAX_BATCHES: ${UAA_RETENTION_MAX_BATCHES:-10}
+    volumes:
+      - broker-scratch:/data
+    networks: [broker-egress]
+    read_only: true
+    tmpfs:
+      - /tmp:size=128m,mode=1777
+    security_opt: [no-new-privileges:true]
+    cap_drop: [ALL]
+    pids_limit: 64
+    mem_limit: 512m
+    cpus: 0.5
+
+  broker-consumer:
+    build:
+      context: .
+      dockerfile: consumer.Dockerfile
+    restart: unless-stopped
+    group_add: ["10001"]
+    depends_on:
+      general-worker: {condition: service_healthy}
+      reverse-worker: {condition: service_healthy}
+      source-worker: {condition: service_healthy}
+    environment:
+      UAA_DATABASE_URL: ${UAA_DATABASE_URL:?Set the shared private PostgreSQL URL}
+      UAA_OBJECT_STORAGE_BUCKET: ${UAA_OBJECT_STORAGE_BUCKET:?Set private object bucket}
+      UAA_OBJECT_STORAGE_ACCESS_KEY_ID: ${UAA_OBJECT_STORAGE_ACCESS_KEY_ID:?Set scoped object-storage key}
+      UAA_OBJECT_STORAGE_SECRET_ACCESS_KEY: ${UAA_OBJECT_STORAGE_SECRET_ACCESS_KEY:?Set scoped object-storage secret}
+      UAA_OBJECT_STORAGE_ENDPOINT: ${UAA_OBJECT_STORAGE_ENDPOINT:-}
+      UAA_OBJECT_STORAGE_REGION: ${UAA_OBJECT_STORAGE_REGION:-auto}
+      UAA_JOB_DB_PATH: /data/uaa-jobs.sqlite3
+      UAA_ARTIFACT_ROOT: /data/artifacts
+      UAA_ARTIFACT_DB_PATH: /data/uaa-artifacts.sqlite3
+      UAA_WORKER_URL: https://general-worker:8080
+      UAA_WORKER_TOKEN: ${UAA_WORKER_TOKEN:?Set a unique general worker token}
+      UAA_REVERSE_WORKER_URL: https://reverse-worker:8080
+      UAA_REVERSE_WORKER_TOKEN: ${UAA_REVERSE_WORKER_TOKEN:?Set a unique reverse worker token}
+      UAA_SOURCE_WORKER_URL: https://source-worker:8080
+      UAA_SOURCE_WORKER_TOKEN: ${UAA_SOURCE_WORKER_TOKEN:?Set a unique source worker token}
+      UAA_WORKER_WORKSPACE_ROOT: /workspaces
+      UAA_BROKER_WORKER_ID: ${UAA_BROKER_WORKER_ID:-uaa-consumer-1}
+      UAA_JOB_LEASE_SECONDS: ${UAA_JOB_LEASE_SECONDS:-90}
+      UAA_JOB_HEARTBEAT_SECONDS: ${UAA_JOB_HEARTBEAT_SECONDS:-20}
+      SSL_CERT_FILE: /run/worker-ca/ca.crt
+    volumes:
+      - broker-scratch:/data
+      - worker-workspaces:/workspaces
+      - type: bind
+        source: ${WORKER_CA_FILE:?Set the internal CA certificate path}
+        target: /run/worker-ca/ca.crt
+        read_only: true
+        bind: {create_host_path: false}
+    networks: [worker-private, broker-egress]
+    read_only: true
+    tmpfs:
+      - /tmp:size=128m,mode=1777
+    security_opt: [no-new-privileges:true]
+    cap_drop: [ALL]
+    pids_limit: 128
+    mem_limit: 1g
+    cpus: 1.5
+
+  general-worker:
+    build:
+      context: ../worker
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    command: [uvicorn, app:app, --host, 0.0.0.0, --port, "8080", --ssl-certfile, /run/tls/tls.crt, --ssl-keyfile, /run/tls/tls.key]
+    environment:
+      WORKER_TOKEN: ${UAA_WORKER_TOKEN:?Set a unique general worker token}
+      WORKSPACE_ROOT: /workspaces
+      HOME: /workspaces
+    volumes:
+      - worker-workspaces:/workspaces
+      - type: bind
+        source: ${WORKER_TLS_CERT_FILE:?Set worker TLS certificate path}
+        target: /run/tls/tls.crt
+        read_only: true
+        bind: {create_host_path: false}
+      - type: bind
+        source: ${WORKER_TLS_KEY_FILE:?Set worker TLS private key path}
+        target: /run/tls/tls.key
+        read_only: true
+        bind: {create_host_path: false}
+    networks: [worker-private]
+    expose: ["8080"]
+    healthcheck:
+      test: [CMD, python, -c, "import socket; s=socket.create_connection(('127.0.0.1',8080),2); s.close()"]
+      interval: 20s
+      timeout: 3s
+      retries: 3
+    read_only: true
+    tmpfs: [/tmp:size=256m,mode=1777]
+    security_opt: [no-new-privileges:true]
+    cap_drop: [ALL]
+    pids_limit: 96
+    mem_limit: 3g
+    cpus: 2.0
+
+  reverse-worker:
+    build:
+      context: ../worker
+      dockerfile: ReverseEngineering.Dockerfile
+    restart: unless-stopped
+    command: [uvicorn, app:app, --host, 0.0.0.0, --port, "8080", --ssl-certfile, /run/tls/tls.crt, --ssl-keyfile, /run/tls/tls.key]
+    environment:
+      WORKER_TOKEN: ${UAA_REVERSE_WORKER_TOKEN:?Set a unique reverse worker token}
+      WORKSPACE_ROOT: /workspaces
+      HOME: /workspaces
+    volumes:
+      - worker-workspaces:/workspaces
+      - type: bind
+        source: ${WORKER_TLS_CERT_FILE:?Set worker TLS certificate path}
+        target: /run/tls/tls.crt
+        read_only: true
+        bind: {create_host_path: false}
+      - type: bind
+        source: ${WORKER_TLS_KEY_FILE:?Set worker TLS private key path}
+        target: /run/tls/tls.key
+        read_only: true
+        bind: {create_host_path: false}
+    networks: [worker-private]
+    expose: ["8080"]
+    healthcheck:
+      test: [CMD, python, -c, "import socket; s=socket.create_connection(('127.0.0.1',8080),2); s.close()"]
+      interval: 20s
+      timeout: 3s
+      retries: 3
+    read_only: true
+    tmpfs: [/tmp:size=256m,mode=1777]
+    security_opt: [no-new-privileges:true]
+    cap_drop: [ALL]
+    pids_limit: 128
+    mem_limit: 4g
+    cpus: 2.5
+
+  source-worker:
+    build:
+      context: ../worker
+      dockerfile: SecurityScan.Dockerfile
+    restart: unless-stopped
+    command: [uvicorn, app:app, --host, 0.0.0.0, --port, "8080", --ssl-certfile, /run/tls/tls.crt, --ssl-keyfile, /run/tls/tls.key]
+    environment:
+      WORKER_TOKEN: ${UAA_SOURCE_WORKER_TOKEN:?Set a unique source worker token}
+      WORKSPACE_ROOT: /workspaces
+      HOME: /workspaces
+      TRIVY_CACHE_DIR: /opt/trivy-cache
+    volumes:
+      - worker-workspaces:/workspaces
+      - trivy-cache:/opt/trivy-cache:ro
+      - type: bind
+        source: ${WORKER_TLS_CERT_FILE:?Set worker TLS certificate path}
+        target: /run/tls/tls.crt
+        read_only: true
+        bind: {create_host_path: false}
+      - type: bind
+        source: ${WORKER_TLS_KEY_FILE:?Set worker TLS private key path}
+        target: /run/tls/tls.key
+        read_only: true
+        bind: {create_host_path: false}
+    networks: [worker-private]
+    expose: ["8080"]
+    healthcheck:
+      test: [CMD, python, -c, "import socket; s=socket.create_connection(('127.0.0.1',8080),2); s.close()"]
+      interval: 20s
+      timeout: 3s
+      retries: 3
+    read_only: true
+    tmpfs: [/tmp:size=512m,mode=1777]
+    security_opt: [no-new-privileges:true]
+    cap_drop: [ALL]
+    pids_limit: 128
+    mem_limit: 4g
+    cpus: 2.5
+
+volumes:
+  broker-scratch:
+    name: uaa-broker-scratch
+  worker-workspaces:
+    name: uaa-worker-workspaces
+  trivy-cache:
+    external: true
+    name: ${UAA_TRIVY_CACHE_VOLUME:-uaa-trivy-cache}
+
+networks:
+  worker-private:
+    name: uaa-worker-private
+    internal: true
+  broker-egress:
+    name: uaa-broker-egress

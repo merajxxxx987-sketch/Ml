@@ -1,0 +1,16 @@
+{
+  "name": "universal-ai-assistant",
+  "version": "0.1.0",
+  "private": true,
+  "workspaces": [
+    "apps/mobile",
+    "packages/agent-core"
+  ],
+  "scripts": {
+    "test": "npm run test:agent-core",
+    "test:agent-core": "node --experimental-strip-types --test packages/agent-core/tests/*.test.mjs",
+    "typecheck:mobile": "npm --workspace universal-ai-assistant-mobile run typecheck",
+    "export:android": "npm --workspace universal-ai-assistant-mobile run export:android",
+    "build:android:debug": "npm --workspace universal-ai-assistant-mobile run build:android:debug"
+  }
+}
