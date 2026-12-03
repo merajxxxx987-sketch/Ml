@@ -266,7 +266,7 @@ def finish_run(run_id: str, actor_id: str, workspace_id: str, report: dict) -> N
             review_status = report.get("reviewStatus")
             counts_valid = type(completed) is int and type(total) is int and total > 0 and 0 <= completed <= total
             all_tasks_completed = counts_valid and completed == total
-            review_accepted = review_status in {"passed", "not-required"}
+            review_accepted = isinstance(review_status, str) and review_status in {"passed", "not-required"}
             final_status = "completed" if all_tasks_completed and review_accepted else "failed"
             error_code = None if final_status == "completed" else (
                 "team_incomplete" if not all_tasks_completed else "review_not_approved"
