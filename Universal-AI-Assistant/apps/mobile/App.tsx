@@ -1385,7 +1385,7 @@ export default function App() {
     setProjectMessage("Loading private project source files…");
     try {
       const result=await listUaaProjectFiles({baseUrl:gatewayBaseUrl,accessToken:token},projectId);
-      if(ownerTokenRef.current!==token||selectedProjectId!==projectId) return;
+      if(ownerTokenRef.current!==token) return;
       setProjectFiles(result.files);
       setProjectFilePreview(null);
       setProjectMessage(result.files.length+" reviewed starter file(s) available in read-only preview.");
