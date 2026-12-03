@@ -74,6 +74,23 @@ class ProjectWorkspaceRouteTests(unittest.TestCase):
         self.assertTrue(deleted.json()["deleted"])
         self.assertEqual(self.client.get("/v1/projects/" + project_id, headers=headers).status_code, 404)
 
+    def test_owner_can_list_and_read_project_source_files(self):
+        headers = {"Authorization": "Bearer " + self.owner_token()}
+        created = self.client.post("/v1/projects", headers=headers, json={
+            "name": "Browse Source", "templateId": "python-cli"
+        }).json()
+        project_id = created["projectId"]
+        listing = self.client.get(f"/v1/projects/{project_id}/files", headers=headers)
+        self.assertEqual(listing.status_code, 200, listing.text)
+        self.assertIn("main.py", {item["path"] for item in listing.json()["files"]})
+        source = self.client.get(f"/v1/projects/{project_id}/files/main.py", headers=headers)
+        self.assertEqual(source.status_code, 200, source.text)
+        self.assertIn("Hello from your UAA project", source.json()["content"])
+        traversal = self.client.get(f"/v1/projects/{project_id}/files/../outside", headers=headers)
+        self.assertIn(traversal.status_code, (404, 400))
+        other = {"Authorization": "Bearer " + self.owner_token("other", "personal", "project-file-other")}
+        self.assertEqual(self.client.get(f"/v1/projects/{project_id}/files", headers=other).status_code, 401)
+
     def test_project_create_rejects_unreviewed_template_and_extra_fields(self):
         headers = {"Authorization": "Bearer " + self.owner_token()}
         bad_template = self.client.post("/v1/projects", headers=headers, json={
