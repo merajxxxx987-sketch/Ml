@@ -638,3 +638,16 @@ These are CI checks only. They do not prove a live provider, deployed gateway, p
 - The failing CI runs were executed against the earlier head, before the fixes above. No workflow run has yet been returned for the latest feature-branch head at the last poll; these fixes and tests remain UNVERIFIED by CI. Do not report them as passed.
 - PR #1 remains Open/Draft/Unmerged, base `main`; latest head after this batch is `67ab82648b464cccb09a09129ae71b215e23edca`, mergeable=true at last poll. No writes to `main`.
 - No latest-head APK verification/upload, physical Redmi 13C test, provider activation, or gateway/worker deployment is confirmed. Keep the final APK gated on completed agent communication and full integration.
+
+
+## 2026-12-03 CI failure repair — Trivy fixture + single-owner team route semantics
+- Rechecked CI for head `f2394db805b8668034ac98fb99abb2634ead0af0`:
+  - Agent Core Unit Tests SUCCESS; Gateway Tests FAILURE; ARM64 Gradle APK assemble still in progress at poll time.
+  - Tool Worker: broker-tests FAILURE; other completed jobs (MobSF Compose, private gateway/worker Compose, reverse-engineering image) SUCCESS; scanner image, worker tests and Android SDK image still in progress.
+- Gateway test log isolated one failure in the new alternate identity/workspace route test: HTTP 401, not 404. This is correct production behavior because `session_auth.verify_session_token` deliberately only accepts the one owner principal (`sub=owner`, `workspace_id=personal`); other identities are rejected before route lookup. Updated the regression test to assert 401 for GET run, GET events and POST cancel. This preserves the single-owner design rather than loosening auth.
+- Broker test log isolated three positive scanner fixture failures: the production validator requires Trivy's `secret_values_returned=false` inside the `summary` object. Updated all six relevant Trivy success/default fixtures in `test_source_archive_scanner.py` to place this attestation inside summary and removed the redundant top-level Trivy attestation fixture.
+- Latest repair commits: `3c00eaac94d5360b93189868d6b29098c75b7c32` (scanner fixtures), `d465e7112a577fe5e9198874fad24116a362f752` (single-owner route expectations).
+- These are test fixture/expectation corrections based on the real implementation and CI logs; no auth checks were weakened and no production scanner policy was relaxed.
+- No workflow result yet confirmed for the new repair commits at the time of checkpoint update. Keep both repaired suites UNVERIFIED until a CI run on the exact latest head passes.
+- PR #1 remains Open/Draft/Unmerged, base `main`, feature branch only. No changes to `main`.
+- No final APK verification or upload confirmed. Latest observed ARM64 Gradle assemble was still in progress; do not publish an intermediate APK. No physical Redmi 13C test or backend/worker deployment confirmed.
