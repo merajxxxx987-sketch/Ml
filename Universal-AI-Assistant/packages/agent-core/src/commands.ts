@@ -80,3 +80,42 @@ export function parseAdminCommand(raw: string): ParsedCommand {
     requiresApproval: !READ_ONLY.has(mode)
   };
 }
+
+
+export interface AdminPriorityTask {
+  id: string;
+  title: string;
+  description: string;
+  assignedTo: AgentId;
+  dependsOn?: string[];
+}
+
+/**
+ * Admin/ requests deliberately traverse every specialist before the independent
+ * Skeptic review. This is priority routing, not permission to perform gated actions.
+ */
+export function buildAdminPriorityPlan(taskId: string, taskTitle: string, requiresApproval: boolean): AdminPriorityTask[] {
+  if (!/^[A-Za-z0-9_.:-]{1,128}$/.test(taskId) || !taskTitle.trim() || taskTitle.length > 200) {
+    throw new Error("Admin priority task identity or title is invalid.");
+  }
+  const approval = requiresApproval
+    ? "Implementation or external changes require separate explicit owner approval; do not perform them without it."
+    : "This is a read-only task; do not modify files or perform external actions.";
+  const stages: Array<{ id: string; title: string; assignedTo: AgentId; description: string }> = [
+    { id: "atlas", title: "Atlas coordinates the Admin task", assignedTo: "atlas", description: "Coordinate the highest-priority owner task, define acceptance criteria, sequence all specialist reviews, and identify approval boundaries." },
+    { id: "mira", title: "Mira clarifies scope and user intent", assignedTo: "mira", description: "Check the request scope, constraints, expected outcome and any ambiguity. Preserve the owner's stated requirements." },
+    { id: "scout", title: "Scout gathers relevant evidence", assignedTo: "scout", description: "Gather relevant facts and available evidence. Clearly distinguish verified findings from assumptions and unavailable external checks." },
+    { id: "echo", title: "Echo organizes the findings", assignedTo: "echo", description: "Organize specialist findings into a coherent, actionable handoff without inventing missing facts or completed actions." },
+    { id: "verity", title: "Verity checks factual accuracy", assignedTo: "verity", description: "Cross-check claims, identify contradictions and unsupported assumptions, and state remaining uncertainty." },
+    { id: "pixel", title: "Pixel checks user experience impact", assignedTo: "pixel", description: "Review interface, accessibility, mobile usability and user-facing consequences where relevant; state when a UI change is not applicable." },
+    { id: "forge", title: "Forge prepares implementation or action", assignedTo: "forge", description: "Identify concrete code changes or safe actions that can actually be performed with available capabilities. Never claim an unavailable tool ran. " + approval },
+    { id: "sentinel", title: "Sentinel performs security and quality review", assignedTo: "sentinel", description: "Review privacy, security, reliability, test coverage, rollback and approval requirements. Block unsafe or unsupported completion claims." }
+  ];
+  return stages.map((stage, index) => ({
+    id: "admin-" + taskId.slice(0, 80) + "-" + stage.id,
+    title: stage.title,
+    description: stage.description + " Owner task: " + taskTitle,
+    assignedTo: stage.assignedTo,
+    ...(index > 0 ? { dependsOn: ["admin-" + taskId.slice(0, 80) + "-" + stages[index - 1].id] } : {})
+  }));
+}
