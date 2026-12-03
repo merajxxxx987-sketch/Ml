@@ -137,6 +137,29 @@ def list_proposals(project_id: str, actor_id: str, workspace_id: str) -> list[di
         db.close()
 
 
+
+def get_proposal(project_id: str, proposal_id: str, actor_id: str, workspace_id: str) -> dict:
+    if not isinstance(proposal_id, str) or not PROPOSAL_ID_RE.fullmatch(proposal_id):
+        raise KeyError("proposal_not_found")
+    project_store.get_project(project_id, actor_id, workspace_id)
+    db = _connect()
+    try:
+        row = db.execute(
+            """SELECT proposal_id,path,base_sha256,proposed_sha256,proposed_content,status,created_at,expires_at
+            FROM project_edit_proposals
+            WHERE proposal_id=? AND project_id=? AND actor_id=? AND workspace_id=?""",
+            (proposal_id, project_id, actor_id, workspace_id),
+        ).fetchone()
+        if row is None:
+            raise KeyError("proposal_not_found")
+        return {"proposalId": row["proposal_id"], "projectId": project_id, "path": row["path"],
+                "baseSha256": row["base_sha256"], "proposedSha256": row["proposed_sha256"],
+                "preview": bytes(row["proposed_content"]).decode("utf-8", errors="strict"),
+                "status": row["status"], "createdAt": row["created_at"], "expiresAt": row["expires_at"]}
+    finally:
+        db.close()
+
+
 def approve_proposal(project_id: str, proposal_id: str, actor_id: str, workspace_id: str) -> dict:
     if not isinstance(proposal_id, str) or not PROPOSAL_ID_RE.fullmatch(proposal_id):
         raise KeyError("proposal_not_found")
