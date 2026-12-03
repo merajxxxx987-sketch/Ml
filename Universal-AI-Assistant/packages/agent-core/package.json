@@ -15,7 +15,8 @@
     "./gateway-client": "./src/gateway-client.ts",
     "./gateway-runner": "./src/gateway-runner.ts",
     "./execution-mode": "./src/execution-mode.ts",
-    "./local-agent-prompts": "./src/local-agent-prompts.ts"
+    "./local-agent-prompts": "./src/local-agent-prompts.ts",
+    "./local-team-coordinator": "./src/local-team-coordinator.ts"
   },
   "types": "./src/index.ts"
 }
