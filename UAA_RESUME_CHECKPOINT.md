@@ -651,3 +651,24 @@ These are CI checks only. They do not prove a live provider, deployed gateway, p
 - No workflow result yet confirmed for the new repair commits at the time of checkpoint update. Keep both repaired suites UNVERIFIED until a CI run on the exact latest head passes.
 - PR #1 remains Open/Draft/Unmerged, base `main`, feature branch only. No changes to `main`.
 - No final APK verification or upload confirmed. Latest observed ARM64 Gradle assemble was still in progress; do not publish an intermediate APK. No physical Redmi 13C test or backend/worker deployment confirmed.
+
+
+## 2026-12-03 follow-up batch — fix CI failures and task completion truthfulness
+- CI runs for head `f2394db805b8668034ac98fb99abb2634ead0af0` were inspected from job logs:
+  - Gateway test failure: alternate owner/workspace token expected 404 but auth rejected it with 401. The gateway intentionally only accepts the single principal `owner/personal`; changed the route test to assert 401 for run, events and cancel requests from other identities. No auth rule was weakened.
+  - Broker test failure: three positive scanner tests used Trivy fixtures with `secret_values_returned=false` at the top level; the actual scanner contract requires it inside `summary`. Corrected all six normal/default Trivy fixture branches in `test_source_archive_scanner.py`.
+- Follow-up commits: `3c00eaac94d5360b93189868d6b29098c75b7c32` and `d465e7112a577fe5e9198874fad24116a362f752`.
+- Additional production hardening found while tracing agent completion:
+  - `backend/agent_gateway/app.py` previously marked a task `completed` before `execute_team` validated that the result text was non-empty and within the 1,000-character handoff cap. An oversized/empty provider response could therefore appear completed in persisted task events while the final report marked it failed.
+  - Now validates task result type, non-empty content and 1,000-character bound before writing `team.task.completed`; invalid output is marked failed.
+  - The independent reviewer path now validates non-empty string output and a 16,000-character cap before writing reviewer completion.
+  - `backend/agent_gateway/agent_team.py` also bounds raw reviewer text to 16,000 characters before JSON parsing, in addition to existing parsed field/count bounds.
+- New regression tests:
+  - Route-level oversized agent response must produce failed task event, never completed, and must fail independent review closed.
+  - Oversized raw Skeptic response must set reviewStatus=failed.
+  - Scanner positive fixtures match the production Trivy summary attestation.
+  - Non-owner identity/workspace requests are denied by signed-session verification (401).
+- Follow-up implementation/test commits: `a66a42c76c1c337f205c7b05956f61753f99fdaf`, `c0cff516f86a08c5e5c524a44ffa5e9848df6346`, `3b8afc36b335c35043d352da9543c9f165c7022e`, `10adc3d968ac441ad7ee66d79dec3a602b7db591`.
+- The above changes are not yet confirmed by a CI run on their exact latest head. Earlier failing runs are historical evidence only; no claim of a pass is made.
+- PR #1 remains Open/Draft/Unmerged, based on `main`; no writes to `main`. Latest head and mergeability must be rechecked after this checkpoint commit.
+- No final APK artifact verified/uploaded, no physical Redmi 13C test, no provider activation, and no gateway/worker deployment confirmed.
