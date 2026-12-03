@@ -98,3 +98,14 @@ Only mark an item complete after implementation and verification. Mocks and plac
 - [ ] Complete translation coverage across every screen and dynamic status/error message.
 - [ ] Verify new chat/agent APIs and mobile UI on the latest code head in CI.
 - [ ] Deploy gateway/providers/workers and validate a real agent-to-worker operation.
+
+
+## Private project workspace foundation — 2026-12-03
+- [x] Add reviewed starter templates for Python CLI, static web and Android Kotlin source projects.
+- [x] Add private filesystem creation with bounded template files, restrictive permissions and no client-selected paths.
+- [x] Add owner/workspace-scoped project metadata store and authenticated list/create/read/delete API routes.
+- [x] Reject unreviewed template IDs, extra request fields, unsafe names and cross-owner/workspace access.
+- [ ] Run the new project store and gateway route tests in current-head CI.
+- [ ] Add mobile project workspace UI and connect project selection to agent runs.
+- [ ] Migrate project metadata to managed Postgres and provision private persistent storage before production deployment.
+- [ ] Connect project workspace to isolated worker execution; template creation alone does not enable builds or arbitrary file operations.
