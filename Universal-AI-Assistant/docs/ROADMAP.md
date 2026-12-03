@@ -18,15 +18,16 @@
 
 ## Phase 1 — mobile MVP
 - [ ] Install and run Expo app on a real Android device.
-- [ ] Build and test an Android APK.
+- [x] Generate and verify an ARM64 debug APK through GitHub Actions; upload temporary CI artifact (commit `9674031aef0eded383230893b0c4cfea3a53a61f`, about 60.2 MiB).
+- [ ] Install APK and test on the Redmi 13C / Android 15, including fingerprint and device-credential fallback.
 - [ ] Verify AsyncStorage persistence and malformed/corrupt local-history recovery.
 - [ ] Main conversational chat and per-agent chat.
 - [ ] Bangla/English switch and offline/error states.
 - [ ] Live task activity after a real backend runner exists.
 
 ## Phase 2 — real AI and research
-- [ ] Secure backend API, session authentication and secret management.
-  - Source now includes signed single-owner sessions, passwordless passkeys and owner-only privileged routes; domain, secrets, persistent volume and physical-device activation remain pending.
+- [x] Implement signed single-owner sessions, owner-only privileged routes and Android device-lock authentication source.
+  - Private domain, production secrets, persistent volume, deployed gateway and physical-device activation remain pending.
 - [ ] Authenticated owner identity and scoped, expiring approval records.
 - [ ] Integrate Gemini, Qwen, Groq and OpenRouter one at a time, free-first.
 - [ ] Web search with citations, Wikipedia/SearXNG and YouTube search.
@@ -42,7 +43,8 @@
 - [x] Add mobile Developer Tool Library screen with honest not-connected state.
 - [x] Document isolated worker, installation plan, typed adapters and security boundaries.
 - [ ] Provision isolated backend worker and install pinned JADX, APKTool, Android SDK/Platform Tools, Gradle, MobSF and development/security tools.
-- [ ] Implement authenticated typed tool-job API, tool probes, logs, artifacts, cancellation and approval enforcement.
+- [x] Implement authenticated typed tool-job API, tool probes, logs, artifacts, cancellation and approval enforcement in source; latest Tool Worker and gateway CI jobs passed on commit `9674031aef0eded383230893b0c4cfea3a53a61f`.
+  - [ ] Deploy private worker/gateway and verify a real end-to-end job.
 - [ ] Project templates and isolated file workspace.
 - [ ] Authorized GitHub integration and repository-scoped permissions.
   - Fixed-repository bridge now has a persistent 24-hour proposal queue, app preview/approve/reject controls, owner-session enforcement and stale-file SHA protection. Agent model tool-calling into this queue and deployment are still pending CI.
