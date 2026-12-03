@@ -672,3 +672,9 @@ These are CI checks only. They do not prove a live provider, deployed gateway, p
 - The above changes are not yet confirmed by a CI run on their exact latest head. Earlier failing runs are historical evidence only; no claim of a pass is made.
 - PR #1 remains Open/Draft/Unmerged, based on `main`; no writes to `main`. Latest head and mergeability must be rechecked after this checkpoint commit.
 - No final APK artifact verified/uploaded, no physical Redmi 13C test, no provider activation, and no gateway/worker deployment confirmed.
+
+
+## 2026-12-03 final fixture review correction
+- A final source review caught that the first Trivy fixture edit had placed `secret_values_returned=false` inside the `counts` dictionary instead of as a sibling field inside `summary`. Corrected all five positive/default fixture blocks so `counts` contains exactly the four expected counters and the redaction attestation is at `summary.secret_values_returned`.
+- This correction is committed in `6bbf278232f40450d01117e9c93c6affcd66f41a`. The malicious-report fixture remains intentionally invalid for its negative test.
+- Exact latest-head CI is still not available at the last poll. The previous CI runs fail for earlier commits and are not evidence that the current source passes.
