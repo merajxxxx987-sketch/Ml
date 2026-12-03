@@ -13,7 +13,7 @@ import { ADMIN_COMMANDS, buildAdminPriorityPlan, parseAdminCommand } from "@uaa/
 import type { TaskStatus } from "@uaa/agent-core/orchestrator";
 import { TOOL_CATALOG, TOOL_CATEGORIES } from "@uaa/agent-core/toolkit";
 import { TOOL_CAPABILITIES } from "@uaa/agent-core/tool-execution";
-import { unlockOwner, fetchGitHubBridgeStatus, dispatchGitHubBuild, fetchLatestGitHubBuild, fetchProviderRateLimits, fetchProviderConfigurationStatus, fetchWorkerToolProbe, fetchToolAudit, cancelAgentToolJob, revokeOwnerSession, createDeviceLockRegistrationChallenge, verifyDeviceLockRegistration, createDeviceLockAuthenticationChallenge, authenticateOwnerWithDeviceLock, listGitHubChangeProposals, getGitHubChangeProposal, createAgentGitHubProposal, approveGitHubChangeProposal, rejectGitHubChangeProposal, type GitHubChangeProposal, type GitHubChangeProposalDetail, type ProviderRateLimit, type ProviderConfigurationStatus, type WorkerToolAvailability, type ToolAuditEvent, uploadQuarantinedArtifact, scanQuarantinedArtifact, createArtifactJob, fetchBrokerArtifactJob, cancelBrokerArtifactJob, fetchOwnedArtifacts, fetchBrokerJobs, getOwnedArtifactDownloadRequest, deleteOwnedArtifact, runRemoteAgent, runRemoteTeam, cancelRemoteTeamRun, listRemoteTeamRuns, fetchRemoteTeamRun, type AgentTeamRunResult, type AgentTeamRunSummary, type AgentTeamRunEvent, type ArtifactKind, type OwnedArtifact, type BrokerArtifactJob, type ArtifactJobOperation, type ChatConversationMessage, type RemoteConversationSummary, type RemoteAgentConfig, listRemoteConversations, fetchRemoteConversation, createRemoteConversation, updateRemoteConversation, deleteRemoteConversation, listRemoteAgentConfigs, updateRemoteAgentConfig, listUaaProjectTemplates, listUaaProjects, createUaaProject, deleteUaaProject, type UaaProject, type UaaProjectTemplate } from "@uaa/agent-core/gateway-client";
+import { unlockOwner, fetchGitHubBridgeStatus, dispatchGitHubBuild, fetchLatestGitHubBuild, fetchProviderRateLimits, fetchProviderConfigurationStatus, fetchWorkerToolProbe, fetchToolAudit, cancelAgentToolJob, revokeOwnerSession, createDeviceLockRegistrationChallenge, verifyDeviceLockRegistration, createDeviceLockAuthenticationChallenge, authenticateOwnerWithDeviceLock, listGitHubChangeProposals, getGitHubChangeProposal, createAgentGitHubProposal, approveGitHubChangeProposal, rejectGitHubChangeProposal, type GitHubChangeProposal, type GitHubChangeProposalDetail, type ProviderRateLimit, type ProviderConfigurationStatus, type WorkerToolAvailability, type ToolAuditEvent, uploadQuarantinedArtifact, scanQuarantinedArtifact, createArtifactJob, fetchBrokerArtifactJob, cancelBrokerArtifactJob, fetchOwnedArtifacts, fetchBrokerJobs, getOwnedArtifactDownloadRequest, deleteOwnedArtifact, runRemoteAgent, runRemoteTeam, cancelRemoteTeamRun, listRemoteTeamRuns, fetchRemoteTeamRun, type AgentTeamRunResult, type AgentTeamRunSummary, type AgentTeamRunEvent, type ArtifactKind, type OwnedArtifact, type BrokerArtifactJob, type ArtifactJobOperation, type ChatConversationMessage, type RemoteConversationSummary, type RemoteAgentConfig, listRemoteConversations, fetchRemoteConversation, createRemoteConversation, updateRemoteConversation, deleteRemoteConversation, listRemoteAgentConfigs, updateRemoteAgentConfig, listUaaProjectTemplates, listUaaProjects, createUaaProject, deleteUaaProject, listUaaProjectFiles, readUaaProjectFile, type UaaProject, type UaaProjectTemplate, type UaaProjectFile, type UaaProjectFileContent } from "@uaa/agent-core/gateway-client";
 import { getDeviceId, createDevicePublicKey, signWithDeviceLock, isDeviceKeyAvailable } from "uaa-device-lock";
 import { findRemoteRunForTask, resolveRecoveredTaskStatus } from "./src/task-recovery";
 
@@ -109,6 +109,9 @@ export default function App() {
   const [selectedProjectId,setSelectedProjectId] = useState<string|null>(null);
   const [projectMessage,setProjectMessage] = useState("Unlock owner controls to load private projects.");
   const [projectBusy,setProjectBusy] = useState(false);
+  const [projectFiles,setProjectFiles] = useState<UaaProjectFile[]>([]);
+  const [projectFilePreview,setProjectFilePreview] = useState<UaaProjectFileContent|null>(null);
+
   const [chatBusy,setChatBusy] = useState(false);
   const [chatMessage,setChatMessage] = useState("Unlock the owner session and configure the private gateway to chat with an agent.");
   const [teamGoalInput,setTeamGoalInput] = useState("");
@@ -188,6 +191,8 @@ export default function App() {
       setProjects([]);
       setProjectTemplates([]);
       setSelectedProjectId(null);
+      setProjectFiles([]);
+      setProjectFilePreview(null);
       setProjectMessage("Owner session locked. Private projects are hidden.");
       setBrokerJobs([]);
       setOwnedArtifact(null);
@@ -1373,6 +1378,38 @@ export default function App() {
     }
   }
 
+  async function loadProjectFiles(projectId: string) {
+    const token=ownerToken;
+    if(!token||!gatewayBaseUrl) return;
+    setProjectBusy(true);
+    setProjectMessage("Loading private project source files…");
+    try {
+      const result=await listUaaProjectFiles({baseUrl:gatewayBaseUrl,accessToken:token},projectId);
+      if(ownerTokenRef.current!==token||selectedProjectId!==projectId) return;
+      setProjectFiles(result.files);
+      setProjectFilePreview(null);
+      setProjectMessage(result.files.length+" reviewed starter file(s) available in read-only preview.");
+    } catch(error) {
+      if(ownerTokenRef.current===token) setProjectMessage(error instanceof Error?error.message:"Project files could not be loaded.");
+    } finally {
+      if(ownerTokenRef.current===token) setProjectBusy(false);
+    }
+  }
+
+  async function previewProjectFile(file: UaaProjectFile) {
+    const token=ownerToken, projectId=selectedProjectId;
+    if(!token||!gatewayBaseUrl||!projectId) return;
+    setProjectBusy(true);
+    try {
+      const result=await readUaaProjectFile({baseUrl:gatewayBaseUrl,accessToken:token},projectId,file.path);
+      if(ownerTokenRef.current===token&&selectedProjectId===projectId) setProjectFilePreview(result);
+    } catch(error) {
+      if(ownerTokenRef.current===token) setProjectMessage(error instanceof Error?error.message:"Source preview could not be loaded.");
+    } finally {
+      if(ownerTokenRef.current===token) setProjectBusy(false);
+    }
+  }
+
   async function addProject() {
     const token=ownerToken;
     if (!token || !gatewayBaseUrl || projectBusy || !projectName.trim()) return;
@@ -1569,13 +1606,26 @@ export default function App() {
           <Text style={s.small}>{projectMessage}</Text>
           <View style={s.taskTop}><Text style={s.label}>YOUR PROJECTS</Text><TouchableOpacity disabled={!ownerToken||projectBusy} onPress={()=>{void refreshProjects();}}><Text style={s.accent}>REFRESH</Text></TouchableOpacity></View>
           {projects.length===0?<Text style={s.copy}>No private projects loaded.</Text>:projects.map(project=><View key={project.projectId} style={[s.command,{alignItems:"center"}]}>
-            <TouchableOpacity onPress={()=>setSelectedProjectId(project.projectId)} style={{flex:1,marginRight:8}}>
+            <TouchableOpacity onPress={()=>{setSelectedProjectId(project.projectId);setProjectFiles([]);setProjectFilePreview(null);void loadProjectFiles(project.projectId);}} style={{flex:1,marginRight:8}}>
               <Text style={s.commandText}>{project.name}{selectedProjectId===project.projectId?" · ACTIVE":""}</Text>
               <Text style={s.small}>{project.templateId} · {new Date(project.updatedAt).toLocaleString()}</Text>
             </TouchableOpacity>
             <TouchableOpacity disabled={projectBusy} onPress={()=>confirmDeleteProject(project)}><Text style={s.warning}>DELETE</Text></TouchableOpacity>
           </View>)}
-          {selectedProjectId ? <Text style={s.small}>Selected project metadata will be attached to new coordinated team goals. Agents do not yet receive project source files.</Text>:null}
+          {selectedProjectId ? <>
+            <Text style={s.label}>SOURCE FILES · READ ONLY</Text>
+            {projectFiles.map(file=><TouchableOpacity key={file.path} onPress={()=>{void previewProjectFile(file);}} style={s.command}>
+              <View style={{flex:1,marginRight:8}}><Text style={s.commandText}>{file.path}</Text><Text style={s.small}>{file.sizeBytes} bytes</Text></View>
+              <Text style={s.accent}>PREVIEW</Text>
+            </TouchableOpacity>)}
+            {projectFilePreview ? <View style={s.card}>
+              <Text style={s.label}>READ-ONLY SOURCE PREVIEW</Text>
+              <Text style={s.commandText}>{projectFilePreview.path} · {projectFilePreview.sizeBytes} bytes</Text>
+              <Text selectable style={s.copy}>{projectFilePreview.content}</Text>
+              <TouchableOpacity onPress={()=>setProjectFilePreview(null)} style={s.button}><Text style={s.buttonText}>CLOSE PREVIEW</Text></TouchableOpacity>
+            </View>:null}
+            <Text style={s.small}>Project metadata can be attached to team requests. Agents still cannot read or modify these files directly; edits require a future owner-reviewed proposal workflow.</Text>
+          </>:null}
         </View>
       </> : null}
       {tab==="admin" ? <><Text style={s.section}>{t("Private owner control")}</Text><View style={s.card}><Text style={s.label}>{t("SINGLE-OWNER MODE · NO USER ACCOUNTS")}</Text><Text style={s.cardTitle}>{ownerToken ? "Owner session active" : "Owner controls locked"}</Text><Text style={s.copy}>Unlock with Android's built-in fingerprint or the phone's existing PIN / pattern / password. The private key stays inside Android Keystore; your PIN, pattern and biometric data are never sent to the server. The original Admin/ command remains only as first-time enrollment and recovery.</Text>{!ownerToken ? <><TouchableOpacity onPress={handleDeviceLockUnlock} disabled={!gatewayBaseUrl} style={[s.button,!gatewayBaseUrl&&s.disabled]}><Text style={s.buttonText}>{t("UNLOCK WITH FINGERPRINT / PHONE LOCK →")}</Text></TouchableOpacity><Text style={s.small}>{deviceLockMessage}</Text><TextInput value={unlockInput} onChangeText={setUnlockInput} autoCapitalize="none" autoCorrect={false} secureTextEntry placeholder="Admin/ your-private-command" placeholderTextColor="#71809d" style={s.input}/><TouchableOpacity disabled={!unlockInput.trim()} onPress={handleOwnerUnlock} style={[s.button,!unlockInput.trim()&&s.disabled]}><Text style={s.buttonText}>{t("FIRST-TIME / RECOVERY OWNER UNLOCK →")}</Text></TouchableOpacity></> : <><Text style={s.small}>{deviceLockMessage}</Text><TouchableOpacity onPress={handleDeviceLockRegistration} style={s.button}><Text style={s.buttonText}>{t("ENROLL THIS PHONE'S FINGERPRINT / PATTERN")}</Text></TouchableOpacity><TouchableOpacity onPress={handleOwnerLock} style={s.button}><Text style={s.buttonText}>{t("LOCK OWNER CONTROLS")}</Text></TouchableOpacity></>}{unlockStatus ? <Text style={s.small}>{unlockStatus}</Text> : null}{!gatewayBaseUrl ? <Text style={s.urgent}>{t("PRIVATE GATEWAY NOT CONFIGURED · OWNER AUTHENTICATION DISABLED")}</Text> : null}</View><Text style={s.section}>{t("APK / Source ZIP security workspace")}</Text><View style={s.card}><Text style={s.copy}>Uploads remain private and quarantined. Scanning must return a trusted verdict before any worker job can access the file. Source ZIP scans use Semgrep, Gitleaks and Trivy plus the server's explicit verdict policy.</Text><TouchableOpacity disabled={!ownerToken || artifactBusy} onPress={()=>uploadArtifact("apk")} style={[s.button,(!ownerToken || artifactBusy)&&s.disabled]}><Text style={s.buttonText}>{t("SELECT AND UPLOAD APK")}</Text></TouchableOpacity><TouchableOpacity disabled={!ownerToken || artifactBusy} onPress={()=>uploadArtifact("source_archive")} style={[s.button,(!ownerToken || artifactBusy)&&s.disabled]}><Text style={s.buttonText}>{t("SELECT AND UPLOAD SOURCE ZIP")}</Text></TouchableOpacity>{ownedArtifact ? <><Text style={s.label}>{ownedArtifact.kind.toUpperCase()} · {ownedArtifact.status.toUpperCase()}</Text><Text style={s.commandText}>{ownedArtifact.originalName}</Text><Text style={s.small}>{Math.round(ownedArtifact.sizeBytes/1024)} KB · SHA-256 {ownedArtifact.sha256.slice(0,16)}…</Text><TouchableOpacity disabled={!ownerToken || artifactBusy || brokerJobs.some(job=>job.artifactId===ownedArtifact.artifactId && ["queued","leased","running"].includes(job.status))} onPress={confirmDeleteSelectedArtifact} style={[s.button,{backgroundColor:"#53323a"},(!ownerToken || artifactBusy || brokerJobs.some(job=>job.artifactId===ownedArtifact.artifactId && ["queued","leased","running"].includes(job.status)))&&s.disabled]}><Text style={[s.buttonText,{color:"#ffe2e7"}]}>{t("DELETE PRIVATE ARTIFACT")}</Text></TouchableOpacity><TouchableOpacity disabled={!ownerToken || artifactBusy || ownedArtifact.status!=="quarantined"} onPress={scanOwnedArtifact} style={[s.button,(!ownerToken || artifactBusy || ownedArtifact.status!=="quarantined")&&s.disabled]}><Text style={s.buttonText}>{t("SCAN QUARANTINED ARTIFACT")}</Text></TouchableOpacity>{ownedArtifact.status==="approved" ? <TouchableOpacity disabled={artifactBusy || !ownerToken} onPress={downloadOwnedArtifact} style={[s.button,(artifactBusy || !ownerToken)&&s.disabled]}><Text style={s.buttonText}>{t("DOWNLOAD / SHARE APPROVED FILE")}</Text></TouchableOpacity> : null}{ownedArtifact.status==="approved" ? (ownedArtifact.kind==="apk" ? <><TouchableOpacity disabled={artifactBusy} onPress={()=>submitArtifactJob("apk.inspect")} style={[s.button,artifactBusy&&s.disabled]}><Text style={s.buttonText}>{t("RUN APK INSPECTION")}</Text></TouchableOpacity><TouchableOpacity disabled={artifactBusy} onPress={()=>submitArtifactJob("apk.decompile")} style={[s.button,artifactBusy&&s.disabled]}><Text style={s.buttonText}>{t("DECOMPILE APK WITH JADX")}</Text></TouchableOpacity><TouchableOpacity disabled={artifactBusy} onPress={()=>submitArtifactJob("apk.decode_resources")} style={[s.button,artifactBusy&&s.disabled]}><Text style={s.buttonText}>{t("DECODE RESOURCES WITH APKTOOL")}</Text></TouchableOpacity></> : <><TouchableOpacity disabled={artifactBusy} onPress={()=>submitArtifactJob("source.semgrep")} style={[s.button,artifactBusy&&s.disabled]}><Text style={s.buttonText}>{t("RUN SEMGREP")}</Text></TouchableOpacity><TouchableOpacity disabled={artifactBusy} onPress={()=>submitArtifactJob("secrets.gitleaks")} style={[s.button,artifactBusy&&s.disabled]}><Text style={s.buttonText}>{t("RUN GITLEAKS")}</Text></TouchableOpacity><TouchableOpacity disabled={artifactBusy} onPress={()=>submitArtifactJob("filesystem.trivy")} style={[s.button,artifactBusy&&s.disabled]}><Text style={s.buttonText}>{t("RUN TRIVY")}</Text></TouchableOpacity></>) : null}</> : null}<Text style={s.small}>{artifactMessage}</Text><View style={s.taskTop}><Text style={s.label}>{t("SAVED ARTIFACTS")}</Text><TouchableOpacity disabled={!ownerToken} onPress={refreshArtifactHistory}><Text style={s.accent}>REFRESH</Text></TouchableOpacity></View>{ownedArtifacts.map(item=><TouchableOpacity key={item.artifactId} onPress={()=>{setOwnedArtifact(item);setArtifactJob(null);}} style={s.command}><View style={{flex:1}}><Text style={s.commandText}>{item.originalName}</Text><Text style={s.small}>{item.kind} · {item.status} · {Math.round(item.sizeBytes/1024)} KB</Text></View></TouchableOpacity>)}<View style={s.taskTop}><Text style={s.label}>{t("BROKER JOB HISTORY")}</Text><TouchableOpacity disabled={!ownerToken} onPress={()=>{void refreshBrokerJobHistory();}}><Text style={s.accent}>REFRESH</Text></TouchableOpacity></View>{brokerJobs.map(item=><TouchableOpacity key={item.jobId} onPress={()=>setArtifactJob(item)} style={s.command}><View style={{flex:1}}><Text style={s.commandText}>{item.operation} · {item.status.toUpperCase()}</Text><Text style={s.small}>{item.jobId}</Text></View></TouchableOpacity>)}{artifactJob ? <><Text style={s.label}>BROKER JOB · {artifactJob.status.toUpperCase()}</Text><Text style={s.small}>{artifactJob.operation} · attempt {artifactJob.attempt} · {artifactJob.jobId}</Text><TouchableOpacity disabled={artifactBusy} onPress={refreshArtifactJob} style={[s.button,artifactBusy&&s.disabled]}><Text style={s.buttonText}>{t("REFRESH JOB STATUS")}</Text></TouchableOpacity>{["queued","leased","running"].includes(artifactJob.status) ? <TouchableOpacity disabled={artifactBusy} onPress={cancelArtifactJob} style={[s.button,artifactBusy&&s.disabled]}><Text style={s.buttonText}>{t("CANCEL BROKER JOB")}</Text></TouchableOpacity> : null}{artifactJob.errorCode ? <Text style={s.warning}>Error: {artifactJob.errorCode}</Text> : null}{artifactJob.result ? <Text selectable style={s.copy}>{JSON.stringify(artifactJob.result,null,2).slice(0,4000)}</Text> : null}</> : null}</View><View style={s.card}><Text style={s.label}>{t("ATLAS · TEAM LEAD")}</Text><Text style={s.cardTitle}>{t("Priority is not permission")}</Text><Text style={s.copy}>Admin/ also routes urgent development tasks to Atlas. This is separate from owner verification. Sensitive worker operations still require server-side policy checks.</Text></View><Text style={s.section}>Special commands</Text>{Object.keys(ADMIN_COMMANDS).map(mode=>"Admin/"+mode).map(c=><View key={c} style={s.command}><Text style={s.commandText}>{c}</Text><Text style={s.small}>{t("REGISTERED")}</Text></View>)}<Text style={s.section}>{t("Task and worker activity")}</Text><View style={s.card}><Text style={s.copy}>Private server audit for agent tasks and typed worker calls. Only event metadata is shown; prompts, uploaded files and raw worker logs are never displayed here.</Text><Text style={s.small}>{toolAuditMessage}</Text><TouchableOpacity disabled={!ownerToken} onPress={()=>{void refreshToolAudit();}} style={[s.button,!ownerToken&&s.disabled]}><Text style={s.buttonText}>{t("REFRESH TASK / WORKER ACTIVITY")}</Text></TouchableOpacity>{toolAuditEvents.map(event=>{const cancellable=event.eventType==="tool.requested" && !!event.jobId && !toolAuditEvents.some(other=>other.jobId===event.jobId && ["tool.completed","tool.failed","tool.cancelled","tool.cancel_requested"].includes(other.eventType));return <View key={event.eventId} style={s.command}><View style={{flex:1,marginRight:8}}><Text style={s.commandText}>{event.eventType.replace(/\./g," · ").toUpperCase()}</Text><Text style={s.small}>{event.agentId} · {event.operation ?? "agent task"} · {event.status}</Text><Text style={s.small}>Task {event.taskId}{event.jobId?" · Job "+event.jobId.slice(0,8):""}</Text><Text style={s.small}>{new Date(event.createdAt*1000).toLocaleString()}</Text></View>{cancellable?<TouchableOpacity onPress={()=>cancelAuditedJob(event.jobId as string)}><Text style={s.warning}>CANCEL</Text></TouchableOpacity>:null}</View>})}</View></> : null}
