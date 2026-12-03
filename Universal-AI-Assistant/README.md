@@ -102,3 +102,11 @@ GitHub Actions has successfully generated and verified an ARM64 debug APK for co
 
 ## Mobile localization status
 - The app now stores the owner's English/Bengali language selection, defaults new installs to Bengali, and translates navigation plus primary home, personal, agent-management and developer/admin labels. Remaining dynamic provider/status messages, some screen copy and accessibility labels still need full localization; this is not yet a complete bilingual release.
+
+
+## Private project workspaces
+- The signed owner gateway exposes a curated starter-template catalog for Python CLI, static web and Android Kotlin source projects.
+- Project creation writes only reviewed template files beneath a private `UAA_PROJECT_ROOT`, with restrictive directory/file permissions and no client-supplied paths or shell commands.
+- Project metadata and ownership are stored in a private `UAA_PROJECT_DB_PATH` SQLite database; list/read/delete operations are scoped to the signed owner and workspace.
+- The Android Kotlin template is source-only. No project build, arbitrary file editing, GitHub sync or live worker execution is implied; those require the isolated worker and later UI integration.
+- Set `UAA_PROJECT_DB_PATH` and `UAA_PROJECT_ROOT` on a persistent private volume before deployment. These stores are not migrated to Postgres yet.
