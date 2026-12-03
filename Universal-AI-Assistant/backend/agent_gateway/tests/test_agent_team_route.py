@@ -155,6 +155,38 @@ class AgentTeamRouteTests(unittest.TestCase):
 
 
 
+    def test_oversized_agent_result_is_persisted_as_failed_not_completed(self):
+        token = self.owner_token()
+        with patch.object(app, "_run_agent", new=AsyncMock(return_value={
+            "text": "x" * 1001, "provider": "gemini", "finishReason": "stop", "toolCalls": []
+        })):
+            response = self.client.post("/v1/teams/run", headers={
+                "Authorization": "Bearer " + token
+            }, json={
+                "goal": "Check output bounds",
+                "tasks": [{"id": "oversized", "title": "Oversized", "description": "Return bounded output",
+                           "assignedTo": "scout"}]
+            })
+            self.assertEqual(response.status_code, 202)
+            run_id = response.json()["runId"]
+            deadline = time.monotonic() + 3
+            while time.monotonic() < deadline:
+                status = self.client.get("/v1/teams/" + run_id, headers={
+                    "Authorization": "Bearer " + token
+                }).json()
+                if status["status"] == "completed":
+                    break
+                time.sleep(0.02)
+        self.assertEqual(status["status"], "completed", status)
+        self.assertEqual(status["report"]["executions"][0]["status"], "failed")
+        self.assertEqual(status["report"]["reviewStatus"], "failed")
+        events = self.client.get("/v1/teams/" + run_id + "/events", headers={
+            "Authorization": "Bearer " + token
+        }).json()["events"]
+        task_events = [event["eventType"] for event in events if event["eventType"].startswith("team.task.")]
+        self.assertIn("team.task.failed", task_events)
+        self.assertNotIn("team.task.completed", task_events)
+
     def test_team_routes_reject_non_owner_identity_and_workspace(self):
         owner = self.owner_token()
         other_owner = self.owner_token("other", "personal", "team-route-session-other")
