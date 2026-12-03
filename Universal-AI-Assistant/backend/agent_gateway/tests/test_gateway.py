@@ -585,8 +585,17 @@ class AgentGatewayTests(unittest.TestCase):
             calls.append((job_id, operation, input_path))
             return {
                 "job_id": job_id, "operation": operation, "status": "completed",
-                "tool": operation.split(".")[-1], "tool_version": "1.0.0", "scanned_file_count": 1,
-                "scanned_bytes": 12, "summary": {"finding_count": 0, "findings": []},
+                "tool": {"source.semgrep": "semgrep", "secrets.gitleaks": "gitleaks",
+                         "filesystem.trivy": "trivy"}[operation],
+                "tool_version": "1.0.0", "scanned_file_count": 1, "scanned_bytes": 12,
+                "summary": ({"finding_count": 0, "error_count": 0, "findings": []}
+                            if operation == "source.semgrep" else
+                            {"finding_count": 0, "findings": [], "secret_values_returned": False}
+                            if operation == "secrets.gitleaks" else
+                            {"finding_count": 0, "findings": [],
+                             "counts": {"vulnerabilities": 0, "misconfigurations": 0,
+                                        "secrets": 0, "licenses": 0},
+                             "secret_values_returned": False}),
             }
 
         with patch.dict(os.environ, {
@@ -639,8 +648,17 @@ class AgentGatewayTests(unittest.TestCase):
             output.writestr("src/main.py", "print('maybe')")
         def fake_worker(self_backend, job_id, operation, input_path):
             return {"job_id": job_id, "operation": operation, "status": "completed",
-                    "tool": "scanner", "tool_version": "1.0.0", "scanned_file_count": 1, "scanned_bytes": 10,
-                    "summary": {"finding_count": 0, "findings": []}}
+                    "tool": {"source.semgrep": "semgrep", "secrets.gitleaks": "gitleaks",
+                             "filesystem.trivy": "trivy"}[operation],
+                    "tool_version": "1.0.0", "scanned_file_count": 1, "scanned_bytes": 10,
+                    "summary": ({"finding_count": 0, "error_count": 0, "findings": []}
+                                if operation == "source.semgrep" else
+                                {"finding_count": 0, "findings": [], "secret_values_returned": False}
+                                if operation == "secrets.gitleaks" else
+                                {"finding_count": 0, "findings": [],
+                                 "counts": {"vulnerabilities": 0, "misconfigurations": 0,
+                                            "secrets": 0, "licenses": 0},
+                                 "secret_values_returned": False})}
         with patch.dict(os.environ, {
             "UAA_SESSION_SIGNING_SECRET": secret,
             "UAA_ARTIFACT_ROOT": self.temp.name + "/source-reject-artifacts",
