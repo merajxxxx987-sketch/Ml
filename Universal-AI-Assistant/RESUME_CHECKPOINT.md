@@ -1139,3 +1139,11 @@ This section is the authoritative handoff point. If the user opens a new chat/ta
 - Added a unit test for retention CLI environment/configuration and output, plus isolated the artifact-delete gateway test's broker database path.
 - CI still fails before workflow steps start. Latest run listing at checkpoint time showed Agent Core, Tool Worker and diagnostic runs completing as failures within seconds; prior job metadata showed runner_id 0, empty runner name, no steps/logs. This means none of these new tests, mobile typecheck, Compose validation or builds have executed. The repository concurrency cancellation issue has been fixed, but the remaining Actions dispatch failure is external to app test code and still requires account Actions usage/permissions or GitHub Support investigation.
 - No local test runner, successful CI, APK build, deployment, signing or physical Redmi 13C test was available/performed. PR #1 remains Draft/Open/Unmerged and based on main; main was not modified.
+
+
+## Latest verified recovery — 2026-12-03
+- Real hosted-runner CI now runs steps; older "runner_id 0 / no steps" note above is historical, not current.
+- Successful recent gates: Agent Core unit and gateway tests; Tool Worker broker suite (139 tests), worker suite, Android SDK image, reverse-engineering image, MobSF Compose and private gateway/worker Compose.
+- Gitleaks surfaced only two generic-api-key false positives in test fixtures: deterministic proposal signing test secret and base64 WebAuthn challenge. Added explanatory same-line gitleaks:allow annotations; re-run required to verify scan clean. No actual credential has been identified from these findings.
+- ARM64 APK build reached Gradle dependency resolution and failed due Maven Central HTTP 429 for gson:2.9.1. Updated workflow to enable Gradle dependency cache and retry only rate-limit failures up to three times (30/60-second waits). Must verify a fresh run; APK not yet built/verified.
+- PR #1 remains Draft/Open/Unmerged, base main; main unchanged. Repository visibility remains Public until user manually switches it to Private after completion.
