@@ -148,7 +148,8 @@ export function createAgentGitHubProposal(
         goal: request.goal,
         maxOutputTokens: request.maxOutputTokens ?? 8192
       })
-    }
+    },
+    120000
   ).then(result => {
     if (!result || result.requiresOwnerApproval !== true || !result.proposal ||
         result.proposal.status !== "pending" ||
@@ -1020,6 +1021,7 @@ export function runRemoteAgent(
         maxOutputTokens: request.maxOutputTokens ?? 1024,
         temperature: request.temperature ?? 0.4
       })
-    }
+    },
+    120000
   );
 }
