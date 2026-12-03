@@ -9,6 +9,7 @@ import { formatLocalKnowledgeContext } from "./local-knowledge-context";
 import { AGENTS, type AgentId } from "@uaa/agent-core/team";
 import { buildLocalAgentSystemPrompt } from "@uaa/agent-core/local-agent-prompts";
 import { buildLocalTeamPlan, buildLocalStageInput } from "@uaa/agent-core/local-team-coordinator";
+import { resolveExecutionBackend } from "@uaa/agent-core/execution-mode";
 
 type ModelId = LocalModelId;
 type ChatMessage = { role: "user" | "assistant"; content: string };
@@ -120,6 +121,18 @@ export default function LocalAI({ knowledge = [] }: LocalAIProps) {
 
   const model = MODELS.find(item => item.id === selected) ?? MODELS[0];
   const modelPath = downloaded[selected];
+
+  // Local-first release currently runs in explicit local_only mode. No cloud
+  // fallback is possible until a future UI consent flow and provider exist.
+  function getLocalExecutionDecision() {
+    return resolveExecutionBackend({
+      mode: "local_only",
+      localRuntimeAvailable: contextRef.current !== null,
+      cloudConsentEnabled: false,
+      cloudProviderConfigured: false,
+      cloudReachable: false,
+    });
+  }
 
   async function downloadSelectedModel() {
     if (busy) return;
@@ -268,6 +281,8 @@ export default function LocalAI({ knowledge = [] }: LocalAIProps) {
     const prompt = input.trim();
     const context = contextRef.current;
     if (!prompt || !context || busy) return;
+    const decision = getLocalExecutionDecision();
+    if (decision.backend !== "local") { setStatus("Local runtime unavailable; cloud use is disabled."); return; }
     const next = [...messages, { role: "user" as const, content: prompt }];
     setMessages([...next, { role: "assistant", content: "" }]);
     setInput("");
@@ -309,6 +324,8 @@ export default function LocalAI({ knowledge = [] }: LocalAIProps) {
   async function runLocalTeam() {
     const task = input.trim();
     if (!task || !contextRef.current || busy) return;
+    const decision = getLocalExecutionDecision();
+    if (decision.backend !== "local") { setStatus("Local runtime unavailable; cloud use is disabled."); return; }
     const plan = buildLocalTeamPlan(selectedAgent);
     setInput("");
     setBusy("chat");
