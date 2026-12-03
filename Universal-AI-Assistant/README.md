@@ -98,3 +98,7 @@ GitHub Actions has successfully generated and verified an ARM64 debug APK for co
 - The signed owner can enable/disable non-core specialists and save per-agent instructions (up to 2,000 characters) plus a bounded provider preference order.
 - Atlas and Skeptic remain always enabled because the coordinator and independent-review guarantees depend on them.
 - Configuration is stored in a dedicated owner/workspace-scoped SQLite database under the private gateway `/data` volume and is applied to the next agent run. Custom instructions are treated as user-level preferences below safety and privacy rules.
+
+
+## Mobile localization status
+- The app now stores the owner's English/Bengali language selection and translates the navigation and primary workflow labels. Remaining screen copy, dynamic provider/status messages and some accessibility labels still need full localization; this is not yet a complete bilingual release.
