@@ -383,6 +383,22 @@ class JobStore:
             """, (actor_id, workspace_id, limit)).fetchall()
         return [self._job(row) for row in rows]
 
+    def has_active_artifact_job(self, *, actor_id: str, workspace_id: str,
+                                artifact_id: str) -> bool:
+        """Return whether this exact owner/workspace has a live job using the artifact."""
+        if (not isinstance(actor_id, str) or not actor_id.strip() or
+                not isinstance(workspace_id, str) or not workspace_id.strip() or
+                not isinstance(artifact_id, str) or not artifact_id.strip()):
+            raise ValueError("actor, workspace and artifact are required")
+        with self._connect() as db:
+            row = db.execute("""
+                SELECT 1 FROM jobs
+                WHERE actor_id=? AND workspace_id=? AND artifact_id=?
+                  AND status IN ('queued','leased','running')
+                LIMIT 1
+            """, (actor_id, workspace_id, artifact_id)).fetchone()
+        return row is not None
+
     def get_job(self, *, job_id: str, actor_id: str) -> Job:
         # The gateway must enforce workspace membership before exposing job details.
         with self._connect() as db:
