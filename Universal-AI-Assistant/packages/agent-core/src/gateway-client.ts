@@ -560,7 +560,7 @@ export async function scanQuarantinedArtifact(
 export async function createArtifactJob(
   session: AgentGatewaySession, artifactId: string, operation: ArtifactJobOperation
 ): Promise<BrokerArtifactJob> {
-  if (!/^[0-9a-f-]{36}$/i.test(artifactId)) throw new Error("Artifact identifier is invalid.");
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(artifactId)) throw new Error("Artifact identifier is invalid.");
   const retryNonce = Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 12);
   const idempotencyKey = "mobile-" + artifactId.replace(/-/g, "") + "-" +
     operation.replace(/[^a-z.]/g, "") + "-" + retryNonce;
@@ -596,6 +596,21 @@ export function getOwnedArtifactDownloadRequest(
       Authorization: "Bearer " + session.accessToken
     }
   };
+}
+
+export async function deleteOwnedArtifact(
+  session: AgentGatewaySession, artifactId: string
+): Promise<{artifactId: string; deleted: boolean}> {
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(artifactId)) {
+    throw new Error("Artifact identifier is invalid.");
+  }
+  const result = await requestJson<{artifactId: string; deleted: boolean}>(
+    session, "/v1/admin/artifacts/" + encodeURIComponent(artifactId), {method:"DELETE"}
+  );
+  if (result.artifactId !== artifactId || result.deleted !== true) {
+    throw new Error("Gateway did not confirm artifact deletion.");
+  }
+  return result;
 }
 
 export async function fetchOwnedArtifacts(
